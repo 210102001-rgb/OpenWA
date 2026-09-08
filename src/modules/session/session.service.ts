@@ -131,7 +131,7 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
     // down locally and leaves the row alone, because the row is no longer ours to write.
     // The teardown report is not consulted here: losing a claim is not a request anyone is waiting
     // on, and stopOrphanEngines already logs what it could not stop.
-    this.ownership?.onLeaseLoss(async ids => void (await this.engineLifecycle.stopOrphanEngines(ids)));
+    this.ownership?.onLeaseLoss(async ids => void (await this.engineLifecycle.stopOrphanEngines(ids, 'lease_loss')));
     // Claims are only renewed while something still runs for them here, so a claim left behind by
     // an untracked teardown path lapses instead of pinning the session to this node forever.
     this.ownership?.setEngineLiveness(id => this.engineLifecycle.isEngineActive(id));
@@ -639,8 +639,9 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
    */
   async stopOrphanEngines(
     sessionIds: string[],
+    trigger = 'infra_import',
   ): Promise<{ stopped: string[]; notRunning: string[]; failed: string[] }> {
-    return this.engineLifecycle.stopOrphanEngines(sessionIds);
+    return this.engineLifecycle.stopOrphanEngines(sessionIds, trigger);
   }
 
   private delay(ms: number): Promise<void> {

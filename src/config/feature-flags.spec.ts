@@ -102,7 +102,8 @@ describe('feature-flags', () => {
       ['docker-compose.yml', 'openwa-api'],
       ['docker-compose.dev.yml', 'openwa'],
     ])('%s forwards the redirect flag on service %s', (file, serviceName) => {
-      const compose = fs.readFileSync(path.join(__dirname, '../../', file), 'utf8');
+      // Normalize CRLF so a Windows checkout (git `endOfLine: auto`) parses identically to CI.
+      const compose = fs.readFileSync(path.join(__dirname, '../../', file), 'utf8').replace(/\r\n/g, '\n');
       const service = extractTopLevelService(compose, serviceName);
       expect(service).toContain(
         'PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS=${PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS:-false}',

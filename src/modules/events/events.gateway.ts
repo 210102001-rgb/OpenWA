@@ -11,6 +11,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
+import { UserService } from '../auth/user.service';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
 import { resolveCorsPolicy } from '../../config/bootstrap-security';
@@ -128,6 +129,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
   constructor(
     private readonly authService: AuthService,
+    private readonly userService: UserService,
     private readonly auditService: AuditService,
   ) {
     this.rateLimits = readWsRateLimitConfig();
@@ -219,6 +221,33 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     }
   }
 
+  private async validateCredential(apiKey: string, clientIp: string, sessionId?: string): Promise<ApiKey> {
+    const isJwt = apiKey?.split('.').length === 3;
+    if (isJwt) {
+      const user = await this.userService.validateUserToken(apiKey, sessionId, clientIp);
+      return {
+        id: user.id,
+        userId: user.id,
+        name: user.displayName || user.username,
+        role: user.role,
+        allowedSessions: user.allowedSessions,
+        allowedIps: user.allowedIps,
+        isActive: user.isActive,
+        keyHash: '',
+        keyPrefix: 'jwt-user',
+        expiresAt: null,
+        lastUsedAt: new Date(),
+        usageCount: 0,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      };
+    } else {
+      return sessionId !== undefined
+        ? this.authService.validateApiKey(apiKey, clientIp, sessionId)
+        : this.authService.validateApiKey(apiKey, clientIp);
+    }
+  }
+
   async handleConnection(client: Socket) {
     // Resolve the client IP once here so the handshake throttle, the validation, and the
     // audit trail all use the same trusted-proxy-aware value (parity with the REST guard / MCP mount).
@@ -257,7 +286,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
       // path is the catch below — a separate `if (!validKey)` branch here was dead code. The clientIp
       // is passed so an IP-restricted key (allowedIps set) is ENFORCED rather than blanket-rejected
       // for "Client IP could not be determined".
-      const validKey = await this.authService.validateApiKey(apiKey, clientIp);
+      const validKey = await this.validateCredential(apiKey, clientIp);
 
       // Cap simultaneous sockets per key: each socket holds rooms, engine fan-out, and memory,
       // so one key must not open connections without bound. Enough for multi-tab dashboards;
@@ -366,7 +395,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     const clientIp = this.resolveClientIp(client);
     let subscriberKey: { allowedSessions?: string[] | null } | null;
     try {
-      subscriberKey = rawApiKey ? await this.authService.validateApiKey(rawApiKey, clientIp) : null;
+      subscriberKey = rawApiKey ? await this.validateCredential(rawApiKey, clientIp) : null;
     } catch {
       subscriberKey = null;
     }

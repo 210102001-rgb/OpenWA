@@ -44,6 +44,7 @@ import { PluginsApiModule } from './modules/plugins/plugins.module';
 import { AgentToolsModule } from './core/agent-tools/agent-tools.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { SearchModule } from './modules/search/search.module';
+import { OtpModule } from './modules/otp/otp.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -145,6 +146,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
           migrations: [__dirname + '/database/migrations-main/*{.ts,.js}'],
           synchronize,
           migrationsRun: !synchronize,
+          // WAL: concurrent readers never block this connection's single writer.
+          enableWAL: true,
           logging: configService.get<boolean>('database.logging', false),
         };
       },
@@ -167,6 +170,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/integration/**/*.entity{.ts,.js}',
             __dirname + '/modules/status-store/**/*.entity{.ts,.js}',
             __dirname + '/modules/automation/**/*.entity{.ts,.js}',
+            __dirname + '/modules/otp/**/*.entity{.ts,.js}',
           ],
           migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
           logging: configService.get<boolean>('dataDatabase.logging', false),
@@ -231,6 +235,9 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
           database: configService.get<string>('dataDatabase.database', './data/openwa.sqlite'),
           synchronize,
           migrationsRun: !synchronize,
+          // WAL: the gateway reads and writes hot tables (messages, webhook deliveries, sessions) from
+          // many sessions — serialized writer + reader-blocking stdio journal becomes the bottleneck.
+          enableWAL: true,
         };
       },
     }),
@@ -309,6 +316,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     ...searchModules, // Global message search (opt-out via SEARCH_ENABLED=false; default ON)
     ...mcpModules, // MCP Streamable-HTTP server (opt-in via MCP_ENABLED=true)
     ...serveStaticModules, // Bundled dashboard SPA (production single-port setup)
+    OtpModule, // OTP gateway: generate/verify codes and send text via a WhatsApp session
   ],
 })
 export class AppModule {}

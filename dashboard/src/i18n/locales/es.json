@@ -63,7 +63,8 @@
     "infrastructure": "Infraestructura",
     "plugins": "Plugins",
     "logs": "Registros",
-    "templates": "Plantillas"
+    "templates": "Plantillas",
+    "users": "Usuarios"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "¿Necesitas ayuda?",
     "viewDocs": "Ver documentación",
     "footer": "Hecho con ❤️ por Yudhi Armyndharis y la comunidad OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "Panel",
@@ -519,7 +529,9 @@
     "empty": {
       "title": "No se encontraron registros",
       "description": "Los registros de auditoría aparecerán aquí cuando se realicen acciones"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "Probador de mensajes",
@@ -617,7 +629,13 @@
       "progress": "Enviados {{sent}} de {{total}} · {{failed}} fallidos · {{pending}} pendientes",
       "cancel": "Cancelar lote",
       "cancelling": "Cancelando..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "templates": {
     "title": "Plantillas",
@@ -949,5 +967,14 @@
       "current": "Esta sesión"
     },
     "loading": "Buscando…"
+  },
+  "users": {
+    "title": "Usuarios",
+    "subtitle": "Crea y administra credenciales para los roles de operador y espectador",
+    "addBtn": "Añadir usuario",
+    "addTitle": "Crear usuario",
+    "columns": {
+      "allowedSessions": "Sesiones permitidas"
+    }
   }
 }

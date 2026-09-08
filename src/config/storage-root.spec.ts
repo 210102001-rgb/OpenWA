@@ -73,18 +73,22 @@ describe('isStorageRootWritable', () => {
     expect(fs.existsSync(root)).toBe(true);
   });
 
-  it('reports an EXISTING but unwritable root as not writable (the #1065 case existsSync misses)', () => {
-    // Running as root bypasses permission bits entirely, so the negative case is unprovable there.
-    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+  const unwritableRootTest = process.platform === 'win32' ? it.skip : it; // chmod bits are inert under Windows ACLs; POSIX-only test
+  unwritableRootTest(
+    'reports an EXISTING but unwritable root as not writable (the #1065 case existsSync misses)',
+    () => {
+      // Running as root bypasses permission bits entirely, so the negative case is unprovable there.
+      if (typeof process.getuid === 'function' && process.getuid() === 0) return;
 
-    const root = path.join(tmp, 'locked');
-    fs.mkdirSync(root);
-    fs.chmodSync(root, 0o555);
+      const root = path.join(tmp, 'locked');
+      fs.mkdirSync(root);
+      fs.chmodSync(root, 0o555);
 
-    try {
-      expect(isStorageRootWritable(root)).toBe(false);
-    } finally {
-      fs.chmodSync(root, 0o755);
-    }
-  });
+      try {
+        expect(isStorageRootWritable(root)).toBe(false);
+      } finally {
+        fs.chmodSync(root, 0o755);
+      }
+    },
+  );
 });

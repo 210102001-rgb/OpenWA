@@ -73,6 +73,18 @@ export class SessionResponseDto {
   lastError?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    description:
+      'Durable reason for the most recent DISCONNECTED/FAILED transition of this session (engine ' +
+      'disconnect reason, reconnect-budget exhaustion, init timeout). Unlike `lastError`, this is ' +
+      'persisted and survives a restart, so a session found down after downtime stays explainable. ' +
+      'Cleared when a start opens a fresh episode; null while the session runs cleanly.',
+    example: 'connection closed (428: Connection Replaced)',
+    nullable: true,
+  })
+  lastDisconnectReason?: string | null;
+
+  @ApiPropertyOptional({
     type: AccountRestrictionDto,
     description:
       "A restriction WhatsApp itself has placed on this session's account, or null when there is " +
@@ -116,6 +128,7 @@ export class SessionResponseDto {
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
       lastError: session.lastError ?? null,
+      lastDisconnectReason: session.lastDisconnectReason ?? null,
       restriction: session.restriction
         ? {
             kind: session.restriction.kind,

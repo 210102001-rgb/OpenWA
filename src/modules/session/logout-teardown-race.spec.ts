@@ -40,6 +40,7 @@ function createMockSession(overrides: Partial<Session> = {}): Session {
     claimedAt: null,
     leaseExpiresAt: null,
     nodeUrl: null,
+    lastDisconnectReason: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

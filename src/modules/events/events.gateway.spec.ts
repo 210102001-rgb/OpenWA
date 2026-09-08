@@ -2,6 +2,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { EventsGateway, isSessionSubscriptionAllowed } from './events.gateway';
 import { AuthService } from '../auth/auth.service';
+import { UserService } from '../auth/user.service';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
 import { SUBSCRIBABLE_EVENTS, buildRoomName } from './dto/ws-messages.dto';
@@ -64,11 +65,17 @@ describe('EventsGateway connection auth + subscribe re-validation', () => {
     ({ type: 'subscribe', sessionId, events, requestId: 'r1' }) as unknown as WSClientMessage;
 
   let auditService: { logWarn: jest.Mock };
+  let userService: { validateUserToken: jest.Mock };
 
   beforeEach(() => {
     authService = { validateApiKey: jest.fn() };
+    userService = { validateUserToken: jest.fn() };
     auditService = { logWarn: jest.fn().mockResolvedValue(null) };
-    gateway = new EventsGateway(authService as unknown as AuthService, auditService as unknown as AuditService);
+    gateway = new EventsGateway(
+      authService as unknown as AuthService,
+      userService as unknown as UserService,
+      auditService as unknown as AuditService,
+    );
   });
 
   it('rejects a connection with no API key (and never calls validate)', async () => {
@@ -383,6 +390,7 @@ describe('EventsGateway.emitToRooms fan-out', () => {
   const gw = () =>
     new EventsGateway(
       { validateApiKey: jest.fn() } as unknown as AuthService,
+      { validateUserToken: jest.fn() } as unknown as UserService,
       { logWarn: jest.fn().mockResolvedValue(null) } as unknown as AuditService,
     );
 
@@ -419,6 +427,7 @@ describe('event catalog ⇔ emitter invariants (drift guard)', () => {
   const deriveEmittedEvents = (): Set<string> => {
     const gateway = new EventsGateway(
       { validateApiKey: jest.fn() } as unknown as AuthService,
+      { validateUserToken: jest.fn() } as unknown as UserService,
       { logWarn: jest.fn().mockResolvedValue(null) } as unknown as AuditService,
     );
     const captured: string[] = [];
@@ -467,6 +476,7 @@ describe('EventsGateway rate limiting', () => {
 
   let gateway: EventsGateway;
   let authService: { validateApiKey: jest.Mock };
+  let userService: { validateUserToken: jest.Mock };
   let auditService: { logWarn: jest.Mock };
   let savedEnv: Record<string, string | undefined>;
 
@@ -490,6 +500,7 @@ describe('EventsGateway rate limiting', () => {
       delete process.env[key];
     }
     authService = { validateApiKey: jest.fn() };
+    userService = { validateUserToken: jest.fn() };
     auditService = { logWarn: jest.fn().mockResolvedValue(null) };
   });
 
@@ -502,7 +513,11 @@ describe('EventsGateway rate limiting', () => {
   });
 
   const buildGateway = (): EventsGateway => {
-    gateway = new EventsGateway(authService as unknown as AuthService, auditService as unknown as AuditService);
+    gateway = new EventsGateway(
+      authService as unknown as AuthService,
+      userService as unknown as UserService,
+      auditService as unknown as AuditService,
+    );
     return gateway;
   };
 

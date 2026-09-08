@@ -4596,7 +4596,10 @@ describe('WhatsAppWebJsAdapter stale Singleton cleanup (pre-launch)', () => {
   });
 });
 
-describe('WhatsAppWebJsAdapter orphaned Chromium sweep (pre-launch)', () => {
+// The sweep only runs on platforms with `ps`/`kill` (chromium-profile-hygiene.ts skips win32), so
+// the specs that assert its PID-listing behaviour are POSIX-only by design.
+const chromiumSweepOnlyPosix = process.platform === 'win32' ? describe.skip : describe;
+chromiumSweepOnlyPosix('WhatsAppWebJsAdapter orphaned Chromium sweep (pre-launch)', () => {
   const SESSION_ID = 'sess-orphan';
   const newAdapter = (): WhatsAppWebJsAdapter =>
     new WhatsAppWebJsAdapter({ sessionId: SESSION_ID, sessionDataPath: './data/sessions', puppeteer: {} });

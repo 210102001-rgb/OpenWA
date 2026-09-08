@@ -11,6 +11,13 @@ export class ApiKey {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  // When set, this key is bound to a user account (see UserService.createUser): its role and
+  // allowedSessions mirror the user's and are kept in sync by AuthService.syncUserApiKeyScope.
+  // Legacy standalone keys leave this NULL and behave exactly as before.
+  @Index()
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  userId!: string | null;
+
   @Column({ type: 'varchar', length: 100 })
   name!: string;
 

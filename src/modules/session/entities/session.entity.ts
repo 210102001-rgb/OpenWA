@@ -80,6 +80,15 @@ export class Session {
   @Column({ type: dateColumnType(), nullable: true, transformer: DateTransformer })
   leaseExpiresAt!: Date | null;
 
+  /**
+   * Durable reason for the most recent disconnect of this session (engine-reported reason,
+   * reconnect-budget exhaustion, init timeout). Unlike the read-time `lastError` below, this IS a
+   * column: it survives a process restart, so "why was this session down?" stays answerable from
+   * the API after a reboot (#1107's blind spot). Cleared when a start() opens a fresh episode.
+   */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  lastDisconnectReason!: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

@@ -8,6 +8,7 @@ import {
   type MessageResponse,
   type BatchStatus,
   type BatchStatusResponse,
+  type Contact,
 } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
@@ -143,7 +144,33 @@ export function MessageTester() {
   // poll/cancel must keep addressing the session the batch was created on.
   const batchSessionRef = useRef('');
 
+  const [personalMode, setPersonalMode] = useState<'manual' | 'contact'>('manual');
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [loadingContacts, setLoadingContacts] = useState(false);
+
   const { data: groups = [], isLoading: loadingGroups } = useSessionGroupsQuery(session, recipientType === 'group');
+
+  useEffect(() => {
+    if (session && recipientType === 'personal' && personalMode === 'contact') {
+      setLoadingContacts(true);
+      contactApi
+        .list(session)
+        .then(data => {
+          const filtered = data.filter(
+            c => c.id.endsWith('@c.us') || c.id.endsWith('@lid') || (!c.id.includes('@') && c.number),
+          );
+          setContacts(filtered);
+          if (filtered.length > 0) {
+            const firstNum = filtered[0].number || filtered[0].id.split('@')[0];
+            setRecipient(firstNum);
+          } else {
+            setRecipient('');
+          }
+        })
+        .catch(() => setContacts([]))
+        .finally(() => setLoadingContacts(false));
+    }
+  }, [session, recipientType, personalMode]);
 
   useEffect(() => {
     if (sessions.length > 0 && !session) {
@@ -476,6 +503,29 @@ export function MessageTester() {
                 </div>
               </div>
 
+              {recipientType === 'personal' && (
+                <div className="form-group">
+                  <label>{t('messageTester.recipientSelection') || 'Recipient Input Method'}</label>
+                  <div className="toggle-group">
+                    <button
+                      className={personalMode === 'manual' ? 'active' : ''}
+                      onClick={() => {
+                        setPersonalMode('manual');
+                        setRecipient('');
+                      }}
+                    >
+                      {t('messageTester.manualInput') || 'Manual Input'}
+                    </button>
+                    <button
+                      className={personalMode === 'contact' ? 'active' : ''}
+                      onClick={() => setPersonalMode('contact')}
+                    >
+                      {t('messageTester.selectFromContacts') || 'Select from Contacts'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="form-group">
                 <label>
                   {recipientType === 'group' ? t('messageTester.selectGroup') : t('messageTester.recipientPhone')}
@@ -499,7 +549,7 @@ export function MessageTester() {
                     </select>
                     <span className="hint">{t('messageTester.selectGroupHint')}</span>
                   </>
-                ) : (
+                ) : personalMode === 'manual' ? (
                   <>
                     <input
                       type="text"
@@ -508,6 +558,33 @@ export function MessageTester() {
                       placeholder="+62812345678"
                     />
                     <span className="hint">{t('messageTester.phoneHint')}</span>
+                  </>
+                ) : (
+                  <>
+                    <select
+                      value={recipient}
+                      onChange={e => setRecipient(e.target.value)}
+                      disabled={loadingContacts || contacts.length === 0}
+                    >
+                      {loadingContacts && (
+                        <option value="">{t('messageTester.loadingContacts') || 'Loading contacts...'}</option>
+                      )}
+                      {!loadingContacts && contacts.length === 0 && (
+                        <option value="">{t('messageTester.noContactsFound') || 'No contacts found'}</option>
+                      )}
+                      {contacts.map(c => {
+                        const displayName = c.name || c.pushName || c.number || c.id.split('@')[0];
+                        const val = c.number || c.id.split('@')[0];
+                        return (
+                          <option key={c.id} value={val}>
+                            {displayName} ({val})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="hint">
+                      {t('messageTester.selectContactHint') || 'Select from session contacts'}
+                    </span>
                   </>
                 )}
               </div>

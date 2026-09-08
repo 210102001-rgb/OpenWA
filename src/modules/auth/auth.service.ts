@@ -217,6 +217,128 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Auto-generate the API key bound to a user account. Its role + allowedSessions mirror the user
+   * at creation and are kept in sync afterwards by syncUserApiKeyScope. The plaintext is returned
+   * ONCE (callers show it to the operator at creation); only the hash is stored.
+   */
+  async createUserApiKey(
+    userId: string,
+    opts: { name: string; role: ApiKeyRole; allowedSessions: string[] | null; allowedIps?: string[] | null },
+  ): Promise<{ apiKey: ApiKey; rawKey: string }> {
+    const rawKey = `owa_k1_${randomBytes(32).toString('hex')}`;
+    const apiKey = this.apiKeyRepository.create({
+      name: opts.name,
+      keyHash: this.hashKey(rawKey),
+      keyPrefix: rawKey.substring(0, 12),
+      role: opts.role,
+      allowedSessions: opts.allowedSessions,
+      allowedIps: opts.allowedIps ?? null,
+      userId,
+    });
+    const saved = await this.apiKeyRepository.save(apiKey);
+    this.logger.log(`User-bound API key created: ${saved.name}`, {
+      keyId: saved.id,
+      userId,
+      role: saved.role,
+      action: 'user_api_key_created',
+    });
+    return { apiKey: saved, rawKey };
+  }
+
+  /** All API keys bound to a user account (normally exactly one, but never assumed). */
+  async findApiKeysForUser(userId: string): Promise<ApiKey[]> {
+    return this.apiKeyRepository.find({ where: { userId } });
+  }
+
+  /**
+   * Keep a user's bound keys in sync with the user account. User-bound keys are subordinate to
+   * their user — the user lifecycle (update/delete via /auth/users) is the management path — so the
+   * last-usable-admin invariant is deliberately NOT applied here.
+   */
+  async syncUserApiKeyScope(
+    userId: string,
+    changes: { role?: ApiKeyRole; allowedSessions?: string[] | null; allowedIps?: string[] | null; isActive?: boolean },
+  ): Promise<void> {
+    const keys = await this.findApiKeysForUser(userId);
+    for (const key of keys) {
+      let changed = false;
+      if (changes.role !== undefined && changes.role !== key.role) {
+        key.role = changes.role;
+        changed = true;
+      }
+      if (changes.allowedSessions !== undefined) {
+        const a = changes.allowedSessions ? [...changes.allowedSessions].sort() : null;
+        const b = key.allowedSessions ? [...key.allowedSessions].sort() : null;
+        if (JSON.stringify(a) !== JSON.stringify(b)) {
+          key.allowedSessions = changes.allowedSessions;
+          changed = true;
+        }
+      }
+      if (changes.allowedIps !== undefined) {
+        const a = changes.allowedIps ? [...changes.allowedIps].sort() : null;
+        const b = key.allowedIps ? [...key.allowedIps].sort() : null;
+        if (JSON.stringify(a) !== JSON.stringify(b)) {
+          key.allowedIps = changes.allowedIps;
+          changed = true;
+        }
+      }
+      if (changes.isActive !== undefined && changes.isActive !== key.isActive) {
+        key.isActive = changes.isActive;
+        changed = true;
+      }
+      if (changed) {
+        await this.apiKeyRepository.save(key);
+        this.evictActiveSockets(key.id, 'authorization_changed');
+      }
+    }
+  }
+
+  /**
+   * Regenerate a user's bound API key: every existing bound key is revoked (live sockets evicted) and
+   * one fresh key is issued. The plaintext is returned ONCE — the dashboard shows it at rotation time.
+   */
+  async rotateUserApiKey(userId: string, name: string): Promise<{ apiKey: ApiKey; rawKey: string }> {
+    const existing = await this.findApiKeysForUser(userId);
+    for (const key of existing) {
+      this.usageTracker.forget(key.id);
+      await this.apiKeyRepository.remove(key);
+      this.evictActiveSockets(key.id, 'revoked');
+      this.removeBootstrapKeyFileIfMatching(key);
+    }
+    return this.createUserApiKey(userId, {
+      name,
+      role: existing[0]?.role ?? ApiKeyRole.OPERATOR,
+      allowedSessions: existing[0]?.allowedSessions ?? null,
+      allowedIps: existing[0]?.allowedIps ?? null,
+    });
+  }
+
+  /**
+   * Rename a user's bound API key(s) after the account's username changed, keeping the
+   * `user:<username>` naming convention consistent for audit trails and key listings.
+   */
+  async renameUserApiKeys(userId: string, fromName: string, toName: string): Promise<void> {
+    if (fromName === toName) return;
+    const keys = await this.findApiKeysForUser(userId);
+    for (const key of keys) {
+      if (key.name !== fromName) continue; // custom-named keys are left untouched
+      key.name = toName;
+      await this.apiKeyRepository.save(key);
+    }
+  }
+
+  /** Remove every key bound to a deleted user. Bypasses the last-admin invariant (see syncUserApiKeyScope). */
+  async deleteUserApiKeys(userId: string): Promise<void> {
+    const existing = await this.findApiKeysForUser(userId);
+    for (const key of existing) {
+      this.usageTracker.forget(key.id);
+      await this.apiKeyRepository.remove(key);
+      this.evictActiveSockets(key.id, 'deleted');
+      this.removeBootstrapKeyFileIfMatching(key);
+    }
+  }
+
   async findOne(id: string): Promise<ApiKey> {
     const apiKey = await this.apiKeyRepository.findOne({ where: { id } });
     if (!apiKey) {

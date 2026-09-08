@@ -37,6 +37,8 @@ const mainDataSource = new DataSource({
   entities: [__dirname + '/../modules/auth/**/*.entity{.ts,.js}', __dirname + '/../modules/audit/**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/migrations-main/*{.ts,.js}'],
   synchronize: false,
+  // WAL: mirrors the runtime main connection and keeps CLI writes off the reader-blocking stdio journal.
+  enableWAL: true,
   logging: process.env.DATABASE_LOGGING === 'true',
 });
 

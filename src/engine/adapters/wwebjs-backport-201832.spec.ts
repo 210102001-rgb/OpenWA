@@ -31,7 +31,10 @@ const SCRIPT = path.join(__dirname, '..', '..', '..', 'scripts', 'patch-wwebjs-2
  * patched paths): if the patcher ever fails to restore the normalization sites,
  * or drifts on a future whatsapp-web.js bump, these tests fail loudly.
  */
-describe('patch-wwebjs-201832 (build-time backport of upstream #201832)', () => {
+// The patcher shells out to the POSIX `patch` binary; on Windows it is absent, so this suite is
+// Linux/CI-tooling-only (the boot-smoke it guards runs in the Linux image too).
+const backportPosixOnly = process.platform === 'win32' ? describe.skip : describe;
+backportPosixOnly('patch-wwebjs-201832 (build-time backport of upstream #201832)', () => {
   const tmpDirs: string[] = [];
 
   it('normalizes Windows reject paths before matching expected artifacts', () => {

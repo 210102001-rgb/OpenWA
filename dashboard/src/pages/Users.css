@@ -1,0 +1,237 @@
+.users-page {
+  padding: 2rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.users-page .page-header {
+  margin-bottom: 2rem;
+}
+
+.users-page .users-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.users-page .users-table-container {
+  background: var(--bg-white);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border);
+  width: 100%;
+  overflow-x: auto;
+}
+
+.users-page .users-table {
+  width: 100%;
+  font-size: 0.875rem;
+  border-collapse: collapse;
+}
+
+.users-page .users-table thead tr.table-row.header th {
+  background: var(--bg-light);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border);
+  padding: 1.125rem 1.5rem;
+  text-align: left;
+}
+
+.users-page .users-table tbody tr.table-row td {
+  padding: 1.125rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.users-page .users-table tbody tr.table-row:last-child td {
+  border-bottom: none;
+}
+
+.users-page .users-table tbody tr.table-row:hover {
+  background: rgba(37, 211, 102, 0.05);
+}
+
+.users-page .users-table tbody tr.table-row:nth-child(even) {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.users-page .users-table tbody tr.table-row:nth-child(even):hover {
+  background: rgba(37, 211, 102, 0.05);
+}
+
+.users-page .username-cell {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.users-page .display-name-cell {
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.users-page .badge {
+  display: inline-block;
+  padding: 0.25rem 0.625rem;
+  border-radius: 6px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.users-page .badge.admin {
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--info);
+}
+
+.users-page .badge.operator {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--warning);
+}
+
+.users-page .badge.viewer {
+  background: rgba(107, 114, 128, 0.12);
+  color: var(--text-secondary);
+}
+
+.users-page .badge.active {
+  background: rgba(37, 211, 102, 0.12);
+  color: var(--primary);
+}
+
+.users-page .badge.inactive {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--error);
+}
+
+.users-page .actions-cell {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.users-page .icon-btn-sm {
+  padding: 0.25rem;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.2s;
+  flex-shrink: 0;
+}
+
+.users-page .icon-btn-sm:hover {
+  color: var(--text-primary);
+}
+
+/* Modal Form Styles */
+.users-page .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.users-page .form-row label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.users-page .form-row input,
+.users-page .form-row select {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-white);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.users-page .form-row input:focus,
+.users-page .form-row select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.1);
+}
+
+.users-page .session-badges-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  max-width: 300px;
+}
+
+.users-page .session-badge {
+  font-family: monospace;
+  font-size: 0.75rem;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.125rem 0.375rem;
+}
+
+/* Multi-select check list style for allowed sessions */
+.users-page .session-checklist {
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.users-page .session-checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.users-page .session-checklist-item input {
+  width: auto;
+  cursor: pointer;
+}
+
+/* API key display (shown once at create/rotate) */
+.users-page .api-key-display {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.625rem 0.75rem;
+}
+
+.users-page .api-key-display code {
+  flex: 1;
+  font-family: monospace;
+  font-size: 0.8125rem;
+  word-break: break-all;
+  user-select: all;
+}
+
+.users-page .api-key-prefix {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.users-page .api-key-prefix code {
+  font-family: monospace;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}

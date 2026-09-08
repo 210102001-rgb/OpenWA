@@ -60,6 +60,7 @@
     "webhooks": "Webhooks",
     "templates": "Templates",
     "apiKeys": "API Keys",
+    "users": "Users",
     "messageTester": "Message Tester",
     "infrastructure": "Infrastructure",
     "plugins": "Plugins",
@@ -177,7 +178,16 @@
     "help": "Need help?",
     "viewDocs": "View Documentation",
     "footer": "Made with ❤️ by Yudhi Armyndharis and the OpenWA Community",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "No logs found",
       "description": "Audit logs will appear here as actions are performed"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "Message Tester",
@@ -662,7 +674,13 @@
       "progress": "Sent {{sent}} of {{total}} · {{failed}} failed · {{pending}} pending",
       "cancel": "Cancel Batch",
       "cancelling": "Cancelling..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "Infrastructure",
@@ -949,5 +967,14 @@
       "current": "This session"
     },
     "loading": "Searching…"
+  },
+  "users": {
+    "title": "Users",
+    "subtitle": "Create and manage credentials for operator & viewer roles",
+    "addBtn": "Add User",
+    "addTitle": "Create User",
+    "columns": {
+      "allowedSessions": "Allowed Sessions"
+    }
   }
 }

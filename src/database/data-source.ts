@@ -33,6 +33,7 @@ const dataEntities = [
   sourceGlob('..', 'modules', 'integration', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'status-store', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'automation', '**', '*.entity{.ts,.js}'),
+  sourceGlob('..', 'modules', 'otp', '**', '*.entity{.ts,.js}'),
 ];
 const dataMigrations = [sourceGlob('migrations', '*{.ts,.js}')];
 
@@ -43,6 +44,10 @@ const sqliteDataSourceOptions: DataSourceOptions = {
   entities: dataEntities,
   migrations: dataMigrations,
   synchronize: false,
+  // WAL: concurrent readers never block the single writer — the default stdio journal stalls every
+  // other session's read while a webhook/ingest commit is in flight. Negligible cost, big win for a
+  // multi-session gateway.
+  enableWAL: true,
   logging: process.env.DATABASE_LOGGING === 'true',
 };
 

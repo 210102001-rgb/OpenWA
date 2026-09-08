@@ -6,6 +6,8 @@ import { Message } from '../message/entities/message.entity';
 import { MessageBatch } from '../message/entities/message-batch.entity';
 import { Webhook } from '../webhook/entities/webhook.entity';
 import { Template } from '../template/entities/template.entity';
+import { Otp } from '../otp/entities/otp.entity';
+import { OtpRequest } from '../otp/entities/otp-request.entity';
 import { BaileysStoredMessage } from '../../engine/adapters/baileys-stored-message.entity';
 import { EngineFactory } from '../../engine/engine.factory';
 import { EngineRegistry } from '../../engine/engine-registry.service';
@@ -492,6 +494,8 @@ export class SessionEngineControls {
         await manager.delete(MessageBatch, { sessionId: id });
         await manager.delete(Webhook, { sessionId: id });
         await manager.delete(Template, { sessionId: id });
+        await manager.delete(Otp, { sessionId: id });
+        await manager.delete(OtpRequest, { sessionId: id });
         await manager.delete(BaileysStoredMessage, { sessionId: id });
         await manager.remove(session);
       });
@@ -576,6 +580,7 @@ export class SessionEngineControls {
    */
   async stopOrphanEngines(
     sessionIds: string[],
+    trigger = 'unspecified',
   ): Promise<{ stopped: string[]; notRunning: string[]; failed: string[] }> {
     const stopped: string[] = [];
     const notRunning: string[] = [];
@@ -620,6 +625,20 @@ export class SessionEngineControls {
           failed.push(id);
         }
       }),
+    );
+
+    // A successful teardown used to be completely silent — the operator only ever learned about
+    // this path from a session that was suddenly `disconnected` with nothing in the logs explaining
+    // why. Always summarise, and name WHAT asked for the teardown (lease loss vs infra import).
+    this.logger.warn(
+      `Orphan-engine teardown (${trigger}): ${stopped.length} stopped, ${notRunning.length} not running, ${failed.length} failed`,
+      {
+        trigger,
+        stopped,
+        notRunning,
+        failed,
+        action: 'stop_orphan_engines',
+      },
     );
 
     return { stopped, notRunning, failed };

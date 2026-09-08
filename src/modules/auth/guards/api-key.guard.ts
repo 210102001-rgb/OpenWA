@@ -3,7 +3,8 @@ import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { AuthService } from '../auth.service';
-import { ApiKeyRole } from '../entities/api-key.entity';
+import { UserService } from '../user.service';
+import { ApiKey, ApiKeyRole } from '../entities/api-key.entity';
 import { REQUIRED_ROLE_KEY, PUBLIC_KEY, SESSION_SCOPED_KEY, UNSCOPED_KEY } from '../decorators/auth.decorators';
 import { resolveClientIp } from '../../../common/utils/ip';
 import { setRequestActor } from '../../../common/services/request-context';
@@ -14,6 +15,7 @@ import { AuditAction } from '../../audit/entities/audit-log.entity';
 export class ApiKeyGuard implements CanActivate {
   constructor(
     private readonly authService: AuthService,
+    private readonly userService: UserService,
     private readonly reflector: Reflector,
     private readonly configService: ConfigService,
     private readonly auditService: AuditService,
@@ -50,9 +52,9 @@ export class ApiKeyGuard implements CanActivate {
   }
 
   private async authorize(request: Request, context: ExecutionContext): Promise<boolean> {
-    const apiKeyHeader = this.extractApiKey(request);
+    const authCredential = this.extractAuthCredential(request);
 
-    if (!apiKeyHeader) {
+    if (!authCredential) {
       throw new UnauthorizedException('API key is required');
     }
 
@@ -73,10 +75,37 @@ export class ApiKeyGuard implements CanActivate {
       string | undefined;
     const clientIp = this.getClientIp(request);
 
-    // Validate API key
-    const apiKey = await this.authService.validateApiKey(apiKeyHeader, clientIp, sessionId);
+    let authActor: ApiKey;
 
-    if (requiredRole && !this.authService.hasPermission(apiKey, requiredRole)) {
+    // Check if the credential is a JWT token (normally has 3 dot-separated parts)
+    const isJwt = authCredential.split('.').length === 3;
+
+    if (isJwt) {
+      // Validate JWT user token (clientIp enforces an optional per-user IP whitelist)
+      const user = await this.userService.validateUserToken(authCredential, sessionId, clientIp);
+      // Map the user to a duck-typed ApiKey structure to satisfy type assertions and downstream logic
+      authActor = {
+        id: user.id,
+        userId: user.id,
+        name: user.displayName || user.username,
+        role: user.role,
+        allowedSessions: user.allowedSessions,
+        allowedIps: user.allowedIps,
+        isActive: user.isActive,
+        keyHash: '',
+        keyPrefix: 'jwt-user',
+        expiresAt: null,
+        lastUsedAt: new Date(),
+        usageCount: 0,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      };
+    } else {
+      // Validate traditional API key
+      authActor = await this.authService.validateApiKey(authCredential, clientIp, sessionId);
+    }
+
+    if (requiredRole && !this.authService.hasPermission(authActor, requiredRole)) {
       throw new ForbiddenException(`Insufficient permissions. Required: ${requiredRole}`);
     }
 
@@ -88,12 +117,12 @@ export class ApiKeyGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (requireUnscoped && (apiKey.allowedSessions?.length ?? 0) > 0) {
+    if (requireUnscoped && (authActor.allowedSessions?.length ?? 0) > 0) {
       throw new ForbiddenException('Session-scoped API keys are not permitted on this route');
     }
 
-    // Attach API key to request for use in controllers
-    (request as Request & { apiKey: typeof apiKey }).apiKey = apiKey;
+    // Attach credentials to request for use in controllers
+    (request as Request & { apiKey: typeof authActor }).apiKey = authActor;
     // Expose the trusted-proxy-aware client IP so controllers (e.g. the audit trail on key lifecycle
     // ops) reuse the already-resolved value instead of re-deriving it.
     (request as Request & { clientIp?: string }).clientIp = clientIp;
@@ -102,12 +131,12 @@ export class ApiKeyGuard implements CanActivate {
     // which fire from services deep in the call stack without DI access to the key — can attribute
     // the action to this key + IP. Without this every audit row's apiKey/ipAddress column is blank
     // because call sites pass only { sessionId } etc.
-    setRequestActor({ apiKeyId: apiKey.id, apiKeyName: apiKey.name, ipAddress: clientIp });
+    setRequestActor({ apiKeyId: authActor.id, apiKeyName: authActor.name, ipAddress: clientIp });
 
     return true;
   }
 
-  private extractApiKey(request: Request): string | undefined {
+  private extractAuthCredential(request: Request): string | undefined {
     // Support both X-API-Key header and Authorization Bearer
     const xApiKey = request.headers['x-api-key'] as string;
     if (xApiKey) return xApiKey;

@@ -63,7 +63,8 @@
     "messageTester": "בדיקת הודעות",
     "infrastructure": "תשתית",
     "plugins": "תוספים",
-    "logs": "לוגים"
+    "logs": "לוגים",
+    "users": "משתמשים"
   },
   "chats": {
     "media": {
@@ -184,7 +185,16 @@
     "help": "צריך עזרה?",
     "viewDocs": "לצפייה בתיעוד",
     "footer": "נבנה באהבה על ידי Yudhi Armyndharis וקהילת OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "דאשבורד",
@@ -573,7 +583,9 @@
     "empty": {
       "title": "לא נמצאו לוגים",
       "description": "הלוגים יופיעו כאן ככל שיבוצעו פעולות"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "בדיקת הודעות",
@@ -671,7 +683,13 @@
       "progress": "נשלחו {{sent}} מתוך {{total}} · {{failed}} נכשלו · {{pending}} ממתינים",
       "cancel": "ביטול אצווה",
       "cancelling": "מבטל..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "תשתית",
@@ -958,5 +976,14 @@
       "current": "הפעלה זו"
     },
     "loading": "מחפש…"
+  },
+  "users": {
+    "title": "משתמשים",
+    "subtitle": "צור ונהל אישורי כניסה לתפקידי מפעיל וצופה",
+    "addBtn": "הוסף משתמש",
+    "addTitle": "צור משתמש",
+    "columns": {
+      "allowedSessions": "סשנים מורשים"
+    }
   }
 }

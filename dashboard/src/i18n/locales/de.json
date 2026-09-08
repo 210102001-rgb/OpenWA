@@ -63,7 +63,8 @@
     "messageTester": "Nachrichtentester",
     "infrastructure": "Infrastruktur",
     "plugins": "Plugins",
-    "logs": "Protokolle"
+    "logs": "Protokolle",
+    "users": "Benutzer"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "Brauchst du Hilfe?",
     "viewDocs": "Dokumentation ansehen",
     "footer": "Mit ❤️ erstellt von Yudhi Armyndharis und der OpenWA-Community",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "Keine Protokolle gefunden",
       "description": "Audit-Protokolle werden hier angezeigt, sobald Aktionen ausgeführt werden"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "Nachrichtentester",
@@ -662,7 +674,13 @@
       "progress": "{{sent}} von {{total}} gesendet · {{failed}} fehlgeschlagen · {{pending}} ausstehend",
       "cancel": "Batch abbrechen",
       "cancelling": "Wird abgebrochen..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "Infrastruktur",
@@ -949,5 +967,14 @@
       "current": "Diese Sitzung"
     },
     "loading": "Suche läuft…"
+  },
+  "users": {
+    "title": "Benutzer",
+    "subtitle": "Anmeldedaten für Operator- & Viewer-Rollen erstellen und verwalten",
+    "addBtn": "Benutzer hinzufügen",
+    "addTitle": "Benutzer erstellen",
+    "columns": {
+      "allowedSessions": "Zugelassene Sitzungen"
+    }
   }
 }

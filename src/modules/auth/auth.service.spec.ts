@@ -19,6 +19,7 @@ function createMockApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
   return {
     id: 'uuid-1',
     name: 'Test Key',
+    userId: null,
     keyHash: hashKey('test-key'),
     keyPrefix: 'test-key-pre',
     role: ApiKeyRole.OPERATOR,

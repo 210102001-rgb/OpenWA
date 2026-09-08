@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { ApiKeyGuard } from './api-key.guard';
 import { AuthService } from '../auth.service';
+import { UserService } from '../user.service';
 import { ApiKey, ApiKeyRole } from '../entities/api-key.entity';
 import { AuditService } from '../../audit/audit.service';
 import { AuditAction } from '../../audit/entities/audit-log.entity';
@@ -11,6 +12,7 @@ function createMockApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
   return {
     id: 'uuid-1',
     name: 'Test Key',
+    userId: null,
     keyHash: 'hash',
     keyPrefix: 'owa_k1_xxxx',
     role: ApiKeyRole.OPERATOR,
@@ -50,6 +52,7 @@ function createMockContext(
 describe('ApiKeyGuard', () => {
   let guard: ApiKeyGuard;
   let authService: jest.Mocked<Partial<AuthService>>;
+  let userService: jest.Mocked<Partial<UserService>>;
   let reflector: jest.Mocked<Reflector>;
   let configService: jest.Mocked<Partial<ConfigService>>;
   let auditService: jest.Mocked<Partial<AuditService>>;
@@ -60,6 +63,7 @@ describe('ApiKeyGuard', () => {
     };
     return new ApiKeyGuard(
       authService as AuthService,
+      userService as UserService,
       reflector,
       configService as ConfigService,
       auditService as AuditService,
@@ -70,6 +74,10 @@ describe('ApiKeyGuard', () => {
     authService = {
       validateApiKey: jest.fn(),
       hasPermission: jest.fn(),
+    };
+
+    userService = {
+      validateUserToken: jest.fn(),
     };
 
     reflector = {

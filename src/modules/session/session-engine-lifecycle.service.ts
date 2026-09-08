@@ -387,8 +387,11 @@ export class SessionEngineLifecycle {
   }
 
   /** Delegate: SessionEngineControls.stopOrphanEngines. */
-  stopOrphanEngines(sessionIds: string[]): Promise<{ stopped: string[]; notRunning: string[]; failed: string[] }> {
-    return this.controls.stopOrphanEngines(sessionIds);
+  stopOrphanEngines(
+    sessionIds: string[],
+    trigger = 'unspecified',
+  ): Promise<{ stopped: string[]; notRunning: string[]; failed: string[] }> {
+    return this.controls.stopOrphanEngines(sessionIds, trigger);
   }
 
   // --- Fence delegates (SessionLifecycleFences) ------------------------------------------------
@@ -507,6 +510,9 @@ export class SessionEngineLifecycle {
     // reconnect loop, re-announcing one unchanged block on every pass. It is dropped where it is
     // actually disproved (handleEngineReady) or reported lifted.
     this.sessionErrors.clear(id);
+    // Same fresh-episode rule for the durable reason: whatever disconnected the PREVIOUS episode
+    // must not keep implying the current one is unhealthy. Cleared here and re-set on disconnect.
+    void this.sessionRepository.update(id, { lastDisconnectReason: null });
 
     // Mark INITIALIZING before engine.initialize(): the engine drives status forward
     // (QR_READY -> AUTHENTICATING -> READY) through the callbacks below while it
@@ -601,6 +607,7 @@ export class SessionEngineLifecycle {
         // Force-kill whatever got launched so a retry doesn't collide with an orphaned browser.
         // teardownEngineSafely is itself time-bound, so this can't wedge a second time.
         await this.teardownEngineSafely(id, engine, e => e.forceDestroy(), 'force-destroy');
+        void this.sessionRepository.update(id, { lastDisconnectReason: err.message });
         await this.updateStatus(id, SessionStatus.DISCONNECTED);
         // Map to a diagnostic 504 like the auth-timeout branch below, so a wedged init doesn't escape as a
         // bare 500 (#733 follow-up). The browser stalled mid-startup — usually a container memory/resource
@@ -807,6 +814,9 @@ export class SessionEngineLifecycle {
     );
 
     void this.updateStatus(id, SessionStatus.DISCONNECTED);
+    // Persist WHY durably (survives restarts — #1107): a `disconnected` row with no reason is
+    // undiagnosable the morning after. Cheap column write on an already-written status transition.
+    void this.sessionRepository.update(id, { lastDisconnectReason: reason });
 
     // Pre-schedule fence: scheduleReconnect's timer eventually calls executeReconnect, which does
     // a fresh engines.get(id) and destroys whatever engine currently owns the id. If this engine
@@ -845,6 +855,7 @@ export class SessionEngineLifecycle {
       // Don't leave the session silently stuck DISCONNECTED — mark it terminally FAILED with a reason
       // so findOne/findAll surface it via `lastError` and the dashboard shows it needs a restart.
       this.sessionErrors.set(id, decision.reason);
+      void this.sessionRepository.update(id, { lastDisconnectReason: decision.reason });
       void this.updateStatus(id, SessionStatus.FAILED);
       // Terminal path — evict the dead engine so it neither holds a concurrency slot nor makes a
       // subsequent start() reject the session as "already started". This mirrors onError's terminal

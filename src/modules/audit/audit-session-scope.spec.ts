@@ -5,6 +5,7 @@
 import { DataSource } from 'typeorm';
 import { AuditService } from './audit.service';
 import { AuditLog, AuditAction, AuditSeverity } from './entities/audit-log.entity';
+import { ApiCallLog } from './entities/api-call-log.entity';
 
 describe('AuditService session-scoped findAll', () => {
   let ds: DataSource;
@@ -14,12 +15,13 @@ describe('AuditService session-scoped findAll', () => {
     ds = new DataSource({
       type: 'better-sqlite3',
       database: ':memory:',
-      entities: [AuditLog],
+      entities: [AuditLog, ApiCallLog],
       synchronize: true,
     });
     await ds.initialize();
     const repo = ds.getRepository(AuditLog);
-    service = new AuditService(repo);
+    const apiCallLogRepo = ds.getRepository(ApiCallLog);
+    service = new AuditService(repo, apiCallLogRepo);
     for (const sessionId of ['sessA', 'sessB']) {
       await repo.save(repo.create({ action: AuditAction.SESSION_CREATED, severity: AuditSeverity.INFO, sessionId }));
     }

@@ -63,7 +63,8 @@
     "messageTester": "消息测试器",
     "infrastructure": "基础设施",
     "plugins": "插件",
-    "logs": "日志"
+    "logs": "日志",
+    "users": "用户"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "需要帮助？",
     "viewDocs": "查看文档",
     "footer": "由 Yudhi Armyndharis 和 OpenWA 社区用 ❤️ 打造",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "仪表盘",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "未找到日志",
       "description": "执行操作后，审计日志将显示在这里"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "消息测试器",
@@ -662,7 +674,13 @@
       "progress": "已发送 {{sent}}/{{total}} · {{failed}} 失败 · {{pending}} 待发送",
       "cancel": "取消批次",
       "cancelling": "取消中..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "基础设施",
@@ -949,5 +967,14 @@
       "current": "当前会话"
     },
     "loading": "搜索中…"
+  },
+  "users": {
+    "title": "用户",
+    "subtitle": "为操作员和查看者角色创建和管理凭据",
+    "addBtn": "添加用户",
+    "addTitle": "创建用户",
+    "columns": {
+      "allowedSessions": "允许的会话"
+    }
   }
 }

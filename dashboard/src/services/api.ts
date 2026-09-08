@@ -142,21 +142,6 @@ export interface TemplatePayload {
   footer?: string | null;
 }
 
-export interface ApiKey {
-  id: string;
-  name: string;
-  keyPrefix: string;
-  role: 'admin' | 'operator' | 'viewer';
-  allowedIps?: string[];
-  allowedSessions?: string[];
-  isActive: boolean;
-  expiresAt?: string;
-  lastUsedAt?: string;
-  usageCount: number;
-  createdAt: string;
-  apiKey?: string; // Only returned on creation
-}
-
 export interface AuditLog {
   id: string;
   action: string;
@@ -170,6 +155,22 @@ export interface AuditLog {
   path?: string;
   statusCode?: number;
   errorMessage?: string;
+  createdAt: string;
+}
+
+export interface ApiCallLog {
+  id: string;
+  method: string;
+  path: string;
+  sessionId?: string;
+  callerId?: string;
+  callerName?: string;
+  ipAddress?: string;
+  requestBody?: string;
+  responseBody?: string;
+  statusCode: number;
+  errorMessage?: string;
+  durationMs: number;
   createdAt: string;
 }
 
@@ -585,45 +586,44 @@ export interface SearchResults {
 // API Client
 // =============================================================================
 
+function getAuthHeaders(): Record<string, string> {
+  const token = sessionStorage.getItem('openwa_api_key');
+  if (!token) return {};
+  const authType = sessionStorage.getItem('openwa_auth_type');
+  if (authType === 'jwt') {
+    return { Authorization: `Bearer ${token}` };
+  }
+  return { 'X-API-Key': token };
+}
+
+function clearAuthAndRedirect(): void {
+  sessionStorage.removeItem('openwa_api_key');
+  sessionStorage.removeItem('openwa_auth_type');
+  if (typeof window !== 'undefined') {
+    window.location.assign('/');
+  }
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
-
-  // Get API key from sessionStorage for authentication
-  const apiKey = sessionStorage.getItem('openwa_api_key');
 
   // For FormData (file uploads) let the browser set multipart/form-data + boundary itself.
   const isFormData = options.body instanceof FormData;
   const headers: HeadersInit = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(apiKey ? { 'X-API-Key': apiKey } : {}),
+    ...getAuthHeaders(),
     ...options.headers,
   };
 
   const response = await fetch(url, { ...options, headers });
 
   if (response.status === 401) {
-    // The stored API key is invalid/expired/revoked — clear it and return to login
-    // so the user isn't stuck on a dashboard that 401s every request.
-    sessionStorage.removeItem('openwa_api_key');
-    if (typeof window !== 'undefined') {
-      window.location.assign('/');
-      // The page is navigating away — halt this request's promise chain so callers neither
-      // throw the generic error below (flashing a toast) nor receive an undefined payload.
-      return new Promise<T>(() => {});
-    }
+    clearAuthAndRedirect();
+    return new Promise<T>(() => {});
   }
 
   if (!response.ok) {
-    // On a non-JSON body (e.g. a reverse-proxy 502/503 HTML page) fall through to `HTTP <status>`
-    // rather than statusText: the status code is what the toast connection-lost de-dup matches on,
-    // and statusText is empty over HTTP/2 anyway.
     const error = await response.json().catch(() => ({}));
-    // Carry the HTTP status on the Error (message unchanged, so the toast de-dup still matches) so
-    // callers can tell apart a permission 403 from a real server 5xx instead of guessing from text.
-    // Carry the machine `code` too: the gateway's stable codes (SESSION_LOGOUT_INCOMPLETE,
-    // SESSION_NAME_TEARDOWN_PENDING, …) drive specific recovery UI, and a reverse-proxy 502 that
-    // never reached the gateway carries no code at all — that distinction is exactly what the unlink
-    // classifier keys on instead of fragile message heuristics.
     const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
       status?: number;
       code?: string;
@@ -642,17 +642,13 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 /** Like {@link request} but returns the raw response text — e.g. a plugin's HTML config-UI bundle. */
 async function requestText(endpoint: string): Promise<string> {
-  const apiKey = sessionStorage.getItem('openwa_api_key');
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    headers: { ...(apiKey ? { 'X-API-Key': apiKey } : {}) },
+    headers: getAuthHeaders(),
   });
 
   if (response.status === 401) {
-    sessionStorage.removeItem('openwa_api_key');
-    if (typeof window !== 'undefined') {
-      window.location.assign('/');
-      return new Promise<string>(() => {});
-    }
+    clearAuthAndRedirect();
+    return new Promise<string>(() => {});
   }
 
   if (!response.ok) {
@@ -667,23 +663,13 @@ async function requestText(endpoint: string): Promise<string> {
 async function requestBlob(endpoint: string): Promise<Blob> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  // Get API key from sessionStorage for authentication
-  const apiKey = sessionStorage.getItem('openwa_api_key');
-
-  const headers: HeadersInit = {
-    ...(apiKey ? { 'X-API-Key': apiKey } : {}),
-  };
+  const headers: HeadersInit = getAuthHeaders();
 
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    // The stored API key is invalid/expired/revoked — clear it and return to login
-    sessionStorage.removeItem('openwa_api_key');
-    if (typeof window !== 'undefined') {
-      window.location.assign('/');
-      // Halt this request's promise chain so callers neither throw nor receive an undefined payload.
-      return new Promise<Blob>(() => {});
-    }
+    clearAuthAndRedirect();
+    return new Promise<Blob>(() => {});
   }
 
   if (!response.ok) {
@@ -866,33 +852,6 @@ export const contactApi = {
 };
 
 // =============================================================================
-// API Key API
-// =============================================================================
-
-export const apiKeyApi = {
-  list: () => request<ApiKey[]>('/auth/api-keys'),
-  get: (id: string) => request<ApiKey>(`/auth/api-keys/${id}`),
-  create: (data: {
-    name: string;
-    role: string;
-    allowedIps?: string[];
-    allowedSessions?: string[];
-    expiresAt?: string;
-  }) =>
-    request<ApiKey>('/auth/api-keys', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  update: (id: string, data: Partial<ApiKey>) =>
-    request<ApiKey>(`/auth/api-keys/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-  delete: (id: string) => request<void>(`/auth/api-keys/${id}`, { method: 'DELETE' }),
-  revoke: (id: string) => request<ApiKey>(`/auth/api-keys/${id}/revoke`, { method: 'POST' }),
-};
-
-// =============================================================================
 // Audit/Logs API
 // =============================================================================
 
@@ -905,6 +864,24 @@ export const auditApi = {
     if (params?.offset) query.set('offset', String(params.offset));
     const queryStr = query.toString();
     return request<{ data: AuditLog[]; total: number }>(`/audit${queryStr ? `?${queryStr}` : ''}`);
+  },
+  apiCallsList: (params?: {
+    method?: string;
+    path?: string;
+    sessionId?: string;
+    statusCode?: number;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.method) query.set('method', params.method);
+    if (params?.path) query.set('path', params.path);
+    if (params?.sessionId) query.set('sessionId', params.sessionId);
+    if (params?.statusCode) query.set('statusCode', String(params.statusCode));
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.offset) query.set('offset', String(params.offset));
+    const queryStr = query.toString();
+    return request<{ data: ApiCallLog[]; total: number }>(`/audit/api-calls${queryStr ? `?${queryStr}` : ''}`);
   },
 };
 
@@ -1327,4 +1304,57 @@ export interface MessageStats {
 export const statsApi = {
   getOverview: () => request<OverviewStats>('/stats/overview'),
   getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${period}`),
+};
+
+// =============================================================================
+// User Management API
+// =============================================================================
+
+export interface User {
+  id: string;
+  username: string;
+  displayName?: string;
+  role: string;
+  allowedSessions?: string[];
+  isActive: boolean;
+  apiKey?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserApiKey {
+  id: string;
+  keyPrefix: string;
+  role: string;
+  allowedSessions?: string[];
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface RotatedUserApiKey extends UserApiKey {
+  apiKey: string;
+}
+
+export const userApi = {
+  list: () => request<User[]>('/auth/users'),
+  get: (id: string) => request<User>(`/auth/users/${id}`),
+  create: (data: {
+    username: string;
+    password?: string;
+    displayName?: string;
+    role: string;
+    allowedSessions?: string[];
+  }) =>
+    request<User>('/auth/users', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: Partial<User> & { password?: string }) =>
+    request<User>(`/auth/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/auth/users/${id}`, { method: 'DELETE' }),
+  getApiKey: (id: string) => request<UserApiKey | null>(`/auth/users/${id}/api-key`),
+  rotateApiKey: (id: string) => request<RotatedUserApiKey>(`/auth/users/${id}/api-key/rotate`, { method: 'POST' }),
 };

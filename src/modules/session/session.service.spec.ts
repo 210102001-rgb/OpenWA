@@ -72,6 +72,7 @@ function createMockSession(overrides: Partial<Session> = {}): Session {
     claimedAt: null,
     leaseExpiresAt: null,
     nodeUrl: null,
+    lastDisconnectReason: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -648,6 +649,35 @@ describe('SessionService', () => {
       await service.stopOrphanEngines(['g1']);
 
       expect(reconnectStates.has('g1')).toBe(false);
+    });
+
+    // A successful teardown used to be completely silent — the only trace of a lease-loss teardown
+    // was a session sitting at `disconnected` with nothing in the logs saying why. The summary warn
+    // must name WHAT asked for it, or the operator cannot tell an infra import from a lost lease.
+    it('logs a teardown summary carrying the trigger and the per-bucket outcome', async () => {
+      const good = { destroy: jest.fn().mockResolvedValue(undefined) };
+      enginesOf().set('good', good);
+      // The summary warn is emitted by SessionEngineControls, whose logger IS the lifecycle's
+      // logger (passed as a dep) — not SessionService's own.
+      const logger = (lifecycle as unknown as { logger: { warn: (...args: unknown[]) => void } }).logger;
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      const result = await service.stopOrphanEngines(['good', 'gone'], 'lease_loss');
+
+      // Assert while the spy is still installed: mockRestore() resets the recorded calls.
+      expect(result.stopped).toEqual(['good']);
+      expect(result.notRunning).toEqual(['gone']);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('(lease_loss): 1 stopped, 1 not running, 0 failed'),
+        expect.objectContaining({
+          trigger: 'lease_loss',
+          stopped: ['good'],
+          notRunning: ['gone'],
+          failed: [],
+          action: 'stop_orphan_engines',
+        }),
+      );
+      warnSpy.mockRestore();
     });
   });
 
@@ -2686,6 +2716,23 @@ describe('SessionService', () => {
       await disconnectAndFlush(callbacks, reason);
 
       expect(auditService.logWarn).not.toHaveBeenCalled();
+    });
+
+    // The durable half of #1107's blind spot: the disconnect reason is now persisted as
+    // lastDisconnectReason (a real column), so a session found down after downtime stays
+    // explainable from the API even after the process restarts and the ephemeral lastError map dies.
+    it('persists the disconnect reason as lastDisconnectReason', async () => {
+      const callbacks = await startAndCapture();
+      jest
+        .spyOn(lifecycle as unknown as { scheduleReconnect: (id: string, s: unknown) => void }, 'scheduleReconnect')
+        .mockImplementation(() => {});
+      (repository.update as jest.Mock).mockClear();
+
+      await disconnectAndFlush(callbacks, 'socket closed');
+
+      expect(repository.update).toHaveBeenCalledWith('sess-uuid-1', {
+        lastDisconnectReason: 'socket closed',
+      });
     });
 
     // The audit row is a disconnect side effect like the webhook and the socket emit, so it belongs

@@ -63,7 +63,8 @@
     "messageTester": "訊息測試器",
     "infrastructure": "基礎架構",
     "plugins": "外掛",
-    "logs": "記錄"
+    "logs": "記錄",
+    "users": "用戶"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "需要協助？",
     "viewDocs": "查看文件",
     "footer": "由 Yudhi Armyndharis 及 OpenWA 社群用 ❤️ 打造",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "控制面板",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "找不到記錄",
       "description": "執行操作後，審計記錄會顯示在這裡"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "訊息測試器",
@@ -662,7 +674,13 @@
       "progress": "已發送 {{sent}}/{{total}} · {{failed}} 失敗 · {{pending}} 待發送",
       "cancel": "取消批次",
       "cancelling": "取消中..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "基礎架構",
@@ -949,5 +967,14 @@
       "current": "目前工作階段"
     },
     "loading": "搜尋中…"
+  },
+  "users": {
+    "title": "用戶",
+    "subtitle": "為操作員和查看者角色建立和管理憑據",
+    "addBtn": "新增用戶",
+    "addTitle": "建立用戶",
+    "columns": {
+      "allowedSessions": "允許的工作階段"
+    }
   }
 }

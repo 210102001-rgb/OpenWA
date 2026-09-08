@@ -52,7 +52,7 @@ export async function* iterateLocalFiles(localPath: string, prefix = ''): AsyncG
     }
 
     for (const entry of entries) {
-      const relativePath = dir ? path.join(dir, entry.name) : entry.name;
+      const relativePath = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         queue.push({ dir: relativePath, depth: depth + 1 });
       } else if (entry.isFile()) {

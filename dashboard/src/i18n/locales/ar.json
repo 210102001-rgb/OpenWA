@@ -63,7 +63,8 @@
     "messageTester": "اختبار الرسائل",
     "infrastructure": "البنية التحتية",
     "plugins": "الإضافات",
-    "logs": "السجلات"
+    "logs": "السجلات",
+    "users": "المستخدمون"
   },
   "chats": {
     "media": {
@@ -188,7 +189,16 @@
     "help": "هل تحتاج مساعدة؟",
     "viewDocs": "عرض التوثيق",
     "footer": "صُنع بـ ❤️ بواسطة Yudhi Armyndharis ومجتمع OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "لوحة التحكم",
@@ -579,7 +589,9 @@
     "empty": {
       "title": "لا توجد سجلات",
       "description": "ستظهر سجلات التدقيق هنا عند تنفيذ الإجراءات"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "اختبار الرسائل",
@@ -677,7 +689,13 @@
       "progress": "تم إرسال {{sent}} من {{total}} · {{failed}} فشلت · {{pending}} قيد الانتظار",
       "cancel": "إلغاء الدفعة",
       "cancelling": "جارٍ الإلغاء..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "البنية التحتية",
@@ -964,5 +982,14 @@
       "current": "هذه الجلسة"
     },
     "loading": "جارٍ البحث…"
+  },
+  "users": {
+    "title": "المستخدمون",
+    "subtitle": "أنشئ وأدر بيانات الدخول لأدوار المشغل والمشاهد",
+    "addBtn": "إضافة مستخدم",
+    "addTitle": "إنشاء مستخدم",
+    "columns": {
+      "allowedSessions": "الجلسات المسموحة"
+    }
   }
 }

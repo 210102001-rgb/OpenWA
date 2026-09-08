@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, In } from 'typeorm';
 import { AuditLog, AuditAction, AuditSeverity } from './entities/audit-log.entity';
+import { ApiCallLog } from './entities/api-call-log.entity';
 import { ApiKey } from '../auth/entities/api-key.entity';
 import { createLogger } from '../../common/services/logger.service';
 import { getRequestId, getRequestActor } from '../../common/services/request-context';
@@ -34,6 +35,16 @@ export interface AuditQueryOptions {
   offset?: number;
 }
 
+export interface ApiCallQueryOptions {
+  method?: string;
+  path?: string;
+  sessionId?: string;
+  callerId?: string;
+  statusCode?: number;
+  limit?: number;
+  offset?: number;
+}
+
 @Injectable()
 export class AuditService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = createLogger('AuditService');
@@ -42,29 +53,50 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectRepository(AuditLog, 'main')
     private readonly auditRepository: Repository<AuditLog>,
+    @InjectRepository(ApiCallLog, 'main')
+    private readonly apiCallLogRepository: Repository<ApiCallLog>,
   ) {}
 
   /**
-   * Periodically prune audit logs older than AUDIT_RETENTION_DAYS (default 90; set <= 0 to disable).
-   * Runs once at startup, then daily. Without this the audit_logs table grows without bound — the
-   * existing cleanup() method was never scheduled or called anywhere.
+   * Periodically prune audit logs older than AUDIT_RETENTION_DAYS (default 90; set <= 0 to disable)
+   * and api call logs older than API_CALL_LOG_RETENTION_DAYS. The API-call table is much noisier
+   * than the audit trail, so it gets its own retention knob; when unset it simply follows
+   * AUDIT_RETENTION_DAYS (previous behaviour). Runs once at startup, then daily.
    */
   onModuleInit(): void {
-    const parsed = Number.parseInt(process.env.AUDIT_RETENTION_DAYS ?? '', 10);
-    const retentionDays = Number.isInteger(parsed) ? Math.max(0, parsed) : 90;
-    if (retentionDays <= 0) {
+    const parsedAudit = Number.parseInt(process.env.AUDIT_RETENTION_DAYS ?? '', 10);
+    const auditRetentionDays = Number.isInteger(parsedAudit) ? Math.max(0, parsedAudit) : 90;
+
+    const rawApiDays = process.env.API_CALL_LOG_RETENTION_DAYS;
+    const parsedApiDays = rawApiDays !== undefined && rawApiDays !== '' ? Number.parseInt(rawApiDays, 10) : NaN;
+    // Unset/invalid → inherit the audit window; explicit <= 0 disables only this prune.
+    const apiLogRetentionDays = Number.isInteger(parsedApiDays) ? Math.max(0, parsedApiDays) : auditRetentionDays;
+
+    if (auditRetentionDays <= 0 && apiLogRetentionDays <= 0) {
       this.logger.log('Audit-log retention disabled (AUDIT_RETENTION_DAYS <= 0)');
       return;
     }
-    const runCleanup = (): void => {
-      this.cleanup(retentionDays)
-        .then(n => {
-          if (n > 0) this.logger.log(`Pruned ${n} audit log(s) older than ${retentionDays} day(s)`);
-        })
-        .catch(err => this.logger.error('Audit-log cleanup failed', err instanceof Error ? err.stack : String(err)));
+    const runPruning = async (): Promise<void> => {
+      if (auditRetentionDays > 0) {
+        const n = await this.cleanup(auditRetentionDays);
+        if (n > 0) this.logger.log(`Pruned ${n} audit log(s) older than ${auditRetentionDays} day(s)`);
+      }
+      if (apiLogRetentionDays > 0) {
+        const n = await this.pruneApiCallLogs(apiLogRetentionDays);
+        if (n > 0) this.logger.log(`Pruned ${n} API call log(s) older than ${apiLogRetentionDays} day(s)`);
+      }
     };
-    runCleanup(); // prune once at startup
-    this.cleanupTimer = setInterval(runCleanup, 24 * 60 * 60 * 1000);
+    runPruning().catch(err =>
+      this.logger.error('Audit-log cleanup failed', err instanceof Error ? err.stack : String(err)),
+    ); // prune once at startup
+    this.cleanupTimer = setInterval(
+      () => {
+        runPruning().catch(err =>
+          this.logger.error('Audit-log cleanup failed', err instanceof Error ? err.stack : String(err)),
+        );
+      },
+      24 * 60 * 60 * 1000,
+    );
     this.cleanupTimer.unref?.();
   }
 
@@ -79,14 +111,7 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
     context: AuditContext = {},
     severity: AuditSeverity = AuditSeverity.INFO,
   ): Promise<AuditLog | null> {
-    // Stamp the active request id into metadata so an audit row traces back to the same request as
-    // the log lines. Absent outside a request scope (so no metadata blob is created for worker/cron).
     const requestId = getRequestId();
-    // Auto-attribute the row to the resolved API key + client IP from the per-request async context
-    // when the call site didn't pass them explicitly. Most call sites fire from deep services that
-    // legitimately don't have the key in scope; without this the apiKey/ipAddress columns are always
-    // blank, defeating the audit trail. Explicit context values still win (e.g. a worker that stamps
-    // a system key, or the AUTH_FAILED case which only has an IP).
     const actor = getRequestActor();
     const apiKeyId = context.apiKey?.id ?? actor?.apiKeyId;
     const apiKeyName = context.apiKey?.name ?? actor?.apiKeyName;
@@ -109,8 +134,6 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
       errorMessage: context.errorMessage || null,
     });
 
-    // Audit logging is best-effort: a failed insert must never turn a succeeded operation into a 500
-    // (callers await this after the primary side-effect). Log and swallow.
     try {
       return await this.auditRepository.save(auditLog);
     } catch (error) {
@@ -146,12 +169,9 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
 
     if (options.action) where.action = options.action;
     if (options.apiKeyId) where.apiKeyId = options.apiKeyId;
-    // The calling key's allowedSessions is authoritative; the query sessionId may only narrow within it.
-    // Without this, a session-scoped ADMIN key reads every tenant's rows (no param => where.sessionId
-    // unset => all), because the ApiKeyGuard fence only inspects route params, not the query string.
     const sessionScope = resolveSessionScope(allowedSessions, options.sessionId);
     if (sessionScope !== null) {
-      if (sessionScope.length === 0) return { data: [], total: 0 }; // requested session outside the key's scope
+      if (sessionScope.length === 0) return { data: [], total: 0 };
       where.sessionId = In(sessionScope);
     }
     if (options.severity) where.severity = options.severity;
@@ -160,7 +180,6 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
       where.createdAt = Between(options.startDate, options.endDate);
     }
 
-    // Clamp the page size so an arbitrarily large `limit` can't load the whole table into one response.
     const requested = options.limit && options.limit > 0 ? options.limit : 50;
     const take = Math.min(requested, MAX_AUDIT_PAGE_SIZE);
 
@@ -168,8 +187,39 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
       where,
       order: { createdAt: 'DESC' },
       take,
-      // Clamp to a non-negative skip: a negative offset (e.g. from an unvalidated `?offset=-5`) would
-      // otherwise reach the query driver verbatim.
+      skip: options.offset && options.offset > 0 ? options.offset : 0,
+    });
+
+    return { data, total };
+  }
+
+  async findAllApiCallLogs(
+    options: ApiCallQueryOptions = {},
+    allowedSessions?: string[] | null,
+  ): Promise<{
+    data: ApiCallLog[];
+    total: number;
+  }> {
+    const where: Record<string, unknown> = {};
+
+    if (options.method) where.method = options.method;
+    if (options.path) where.path = options.path;
+    if (options.callerId) where.callerId = options.callerId;
+    if (options.statusCode) where.statusCode = options.statusCode;
+
+    const sessionScope = resolveSessionScope(allowedSessions, options.sessionId);
+    if (sessionScope !== null) {
+      if (sessionScope.length === 0) return { data: [], total: 0 };
+      where.sessionId = In(sessionScope);
+    }
+
+    const requested = options.limit && options.limit > 0 ? options.limit : 50;
+    const take = Math.min(requested, MAX_AUDIT_PAGE_SIZE);
+
+    const [data, total] = await this.apiCallLogRepository.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      take,
       skip: options.offset && options.offset > 0 ? options.offset : 0,
     });
 
@@ -197,6 +247,18 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
     cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
 
     const result = await this.auditRepository.delete({
+      createdAt: LessThan(cutoffDate),
+    });
+
+    return result.affected || 0;
+  }
+
+  /** Prune the high-volume api_call_logs table on its own retention window (see onModuleInit). */
+  async pruneApiCallLogs(olderThanDays = 30): Promise<number> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
+
+    const result = await this.apiCallLogRepository.delete({
       createdAt: LessThan(cutoffDate),
     });
 

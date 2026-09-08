@@ -63,7 +63,8 @@
     "messageTester": "మెసేజ్ టెస్టర్",
     "infrastructure": "ఇన్‌ఫ్రాస్ట్రక్చర్",
     "plugins": "ప్లగిన్స్",
-    "logs": "లాగ్స్"
+    "logs": "లాగ్స్",
+    "users": "వినియోగదారులు"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "సహాయం కావాలా?",
     "viewDocs": "డాక్యుమెంటేషన్ చూడండి",
     "footer": "Yudhi Armyndharis మరియు OpenWA కమ్యూనిటీ ద్వారా ❤️ తో తయారు చేయబడింది",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "డ్యాష్‌బోర్డ్",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "ఎలాంటి లాగ్‌లు కనుగొనబడలేదు",
       "description": "చర్యలు జరిగినప్పుడు ఆడిట్ లాగ్‌లు ఇక్కడ కనిపిస్తాయి"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "మెసేజ్ టెస్టర్",
@@ -662,7 +674,13 @@
       "progress": "{{total}}లో {{sent}} పంపబడ్డాయి · {{failed}} విఫలమయ్యాయి · {{pending}} పెండింగ్‌లో ఉన్నాయి",
       "cancel": "బ్యాచ్‌ను రద్దు చేయండి",
       "cancelling": "రద్దు చేస్తోంది..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "ఇన్‌ఫ్రాస్ట్రక్చర్",
@@ -949,5 +967,14 @@
       "current": "ఈ సెషన్"
     },
     "loading": "శోధిస్తోంది…"
+  },
+  "users": {
+    "title": "వినియోగదారులు",
+    "subtitle": "ఆపరేటర్ & వీక్షకుల పాత్రల కోసం ఆధారాలను సృష్టించండి మరియు నిర్వహించండి",
+    "addBtn": "వినియోగదారుని జోడించండి",
+    "addTitle": "వినియోగదారుని సృష్టించండి",
+    "columns": {
+      "allowedSessions": "అనుమతించిన సెషన్లు"
+    }
   }
 }

@@ -1,10 +1,12 @@
 import { Repository, Between } from 'typeorm';
 import { AuditService } from './audit.service';
 import { AuditLog, AuditAction, AuditSeverity } from './entities/audit-log.entity';
+import { ApiCallLog } from './entities/api-call-log.entity';
 
 describe('AuditService', () => {
   let service: AuditService;
   let repo: { create: jest.Mock; save: jest.Mock; findAndCount: jest.Mock; delete: jest.Mock };
+  let apiCallLogRepo: { create: jest.Mock; save: jest.Mock; findAndCount: jest.Mock; delete: jest.Mock };
 
   beforeEach(() => {
     repo = {
@@ -13,7 +15,16 @@ describe('AuditService', () => {
       findAndCount: jest.fn().mockResolvedValue([[], 0]),
       delete: jest.fn().mockResolvedValue({ affected: 0 }),
     };
-    service = new AuditService(repo as unknown as Repository<AuditLog>);
+    apiCallLogRepo = {
+      create: jest.fn((e: Partial<ApiCallLog>) => e),
+      save: jest.fn((e: Partial<ApiCallLog>) => Promise.resolve({ id: 'acl1', ...e })),
+      findAndCount: jest.fn().mockResolvedValue([[], 0]),
+      delete: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    service = new AuditService(
+      repo as unknown as Repository<AuditLog>,
+      apiCallLogRepo as unknown as Repository<ApiCallLog>,
+    );
   });
 
   it('log() persists the action/severity and null-coalesces absent context fields', async () => {

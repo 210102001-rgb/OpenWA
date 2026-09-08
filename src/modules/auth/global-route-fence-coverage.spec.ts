@@ -36,6 +36,12 @@ const ALLOWLIST = new Map<string, string>([
   // Self-validation only: the route returns {valid, role} for the calling key and reads/writes no
   // resource, so a session-restricted key validating itself is harmless (it cannot broaden scope).
   ['auth-validate.controller.ts :: validate', 'self-validation of the calling key; no resource access'],
+  // Self-service identity routes on the JWT caller's OWN user row: requireUserContext() rejects raw
+  // API keys outright, and no session-scoped resource is touched — a restricted operator reading or
+  // re-securing their own account cannot broaden anyone's scope.
+  ['user.controller.ts :: getMe', 'profile of the calling JWT user only; raw keys rejected'],
+  ['user.controller.ts :: changeOwnPassword', 'mutates the calling JWT user only, after current-password proof'],
+  ['user.controller.ts :: logoutAll', 'revokes tokens of the calling JWT user only'],
 ]);
 
 /**

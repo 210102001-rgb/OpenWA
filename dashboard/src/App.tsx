@@ -19,7 +19,7 @@ const Chats = lazy(() => import('./pages/Chats').then(m => ({ default: m.Chats }
 const Webhooks = lazy(() => import('./pages/Webhooks').then(m => ({ default: m.Webhooks })));
 const Templates = lazy(() => import('./pages/Templates').then(m => ({ default: m.Templates })));
 const Logs = lazy(() => import('./pages/Logs').then(m => ({ default: m.Logs })));
-const ApiKeys = lazy(() => import('./pages/ApiKeys').then(m => ({ default: m.ApiKeys })));
+const Users = lazy(() => import('./pages/Users').then(m => ({ default: m.Users })));
 const MessageTester = lazy(() => import('./pages/MessageTester').then(m => ({ default: m.MessageTester })));
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
@@ -37,27 +37,44 @@ const queryClient = new QueryClient({
 function AppContent() {
   // Initialize from sessionStorage to avoid setState in effect
   const savedKey = sessionStorage.getItem('openwa_api_key');
+  const savedAuthType = sessionStorage.getItem('openwa_auth_type') as 'apiKey' | 'jwt' | null;
   const [isAuthenticated, setIsAuthenticated] = useState(!!savedKey);
   const [, setApiKey] = useState(savedKey || '');
   const { setRole, role } = useRole();
 
-  const handleLogin = async (key: string) => {
+  const handleLogin = async (key: string, authType: 'apiKey' | 'jwt' = 'apiKey') => {
     setApiKey(key);
     sessionStorage.setItem('openwa_api_key', key);
+    sessionStorage.setItem('openwa_auth_type', authType);
 
-    // Fetch the role from API
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/validate`, {
-        method: 'POST',
-        headers: { 'X-API-Key': key },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setRole(data.role as UserRole);
+    if (authType === 'jwt') {
+      // JWT login already returned role info, decode from token or re-validate
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/validate`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}` },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setRole(data.role as UserRole);
+        }
+      } catch {
+        setRole('viewer');
       }
-    } catch {
-      // Default to viewer if we can't fetch role
-      setRole('viewer');
+    } else {
+      // Fetch the role from API (API key flow)
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/validate`, {
+          method: 'POST',
+          headers: { 'X-API-Key': key },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setRole(data.role as UserRole);
+        }
+      } catch {
+        setRole('viewer');
+      }
     }
 
     setIsAuthenticated(true);
@@ -68,6 +85,7 @@ function AppContent() {
     setIsAuthenticated(false);
     setRole(null);
     sessionStorage.removeItem('openwa_api_key');
+    sessionStorage.removeItem('openwa_auth_type');
     // Wipe the React Query cache too: it is keyed by resource, not actor, so without a full
     // clear a logout → login in the same tab with a different key/scope shows the previous
     // actor's sessions/messages/apiKeys/audit rows.
@@ -78,9 +96,12 @@ function AppContent() {
   useEffect(() => {
     if (!savedKey) return;
 
+    const headers: Record<string, string> =
+      savedAuthType === 'jwt' ? { Authorization: `Bearer ${savedKey}` } : { 'X-API-Key': savedKey };
+
     fetch(`${API_BASE_URL}/auth/validate`, {
       method: 'POST',
-      headers: { 'X-API-Key': savedKey },
+      headers,
     })
       .then(async res => {
         const decision = resolveStartupValidation(res.status, await res.json().catch(() => null));
@@ -94,7 +115,7 @@ function AppContent() {
         // Network failure (API unreachable): keep the cached role so a transient outage at
         // page load doesn't eject the user — an explicit 401/403 above still logs out.
       });
-  }, [savedKey, setRole, handleLogout]);
+  }, [savedKey, savedAuthType, setRole, handleLogout]);
 
   const loadingFallback = (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
@@ -121,7 +142,7 @@ function AppContent() {
               <Route path="chats" element={<Chats />} />
               <Route path="webhooks" element={<Webhooks />} />
               <Route path="templates" element={<Templates />} />
-              {role === 'admin' && <Route path="api-keys" element={<ApiKeys />} />}
+              {role === 'admin' && <Route path="users" element={<Users />} />}
               <Route path="logs" element={<Logs />} />
               <Route path="message-tester" element={<MessageTester />} />
               {role === 'admin' && <Route path="infrastructure" element={<Infrastructure />} />}

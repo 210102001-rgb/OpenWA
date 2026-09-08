@@ -63,7 +63,8 @@
     "messageTester": "메시지 테스터",
     "infrastructure": "인프라",
     "plugins": "플러그인",
-    "logs": "로그"
+    "logs": "로그",
+    "users": "사용자"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "도움이 필요하신가요?",
     "viewDocs": "문서 보기",
     "footer": "Yudhi Armyndharis와 OpenWA 커뮤니티가 ❤️로 만들었습니다",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "대시보드",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "로그가 없습니다",
       "description": "작업이 수행되면 감사 로그가 여기에 표시됩니다"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "메시지 테스터",
@@ -662,7 +674,13 @@
       "progress": "{{total}}개 중 {{sent}}개 전송됨 · {{failed}}개 실패 · {{pending}}개 대기 중",
       "cancel": "배치 취소",
       "cancelling": "취소 중..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "인프라",
@@ -949,5 +967,14 @@
       "current": "현재 세션"
     },
     "loading": "검색하는 중…"
+  },
+  "users": {
+    "title": "사용자",
+    "subtitle": "운영자 및 뷰어 역할에 대한 자격 증명 생성 및 관리",
+    "addBtn": "사용자 추가",
+    "addTitle": "사용자 생성",
+    "columns": {
+      "allowedSessions": "허용된 세션"
+    }
   }
 }

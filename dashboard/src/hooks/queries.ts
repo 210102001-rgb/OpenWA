@@ -3,18 +3,19 @@ import {
   sessionApi,
   webhookApi,
   templateApi,
-  apiKeyApi,
   auditApi,
   infraApi,
   pluginsApi,
   pluginInstancesApi,
   statsApi,
+  userApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
   type StatsPeriod,
   type CreateInstanceInput,
   type UpdateInstanceInput,
+  type User,
 } from '../services/api';
 
 // ── Query Keys ────────────────────────────────────────────────────────
@@ -26,8 +27,10 @@ export const queryKeys = {
   sessionChats: (sessionId: string) => ['sessions', sessionId, 'chats'] as const,
   webhooks: ['webhooks'] as const,
   templates: (sessionId: string) => ['sessions', sessionId, 'templates'] as const,
-  apiKeys: ['apiKeys'] as const,
+  users: ['users'] as const,
   logs: (params: { severity?: string; page: number; limit: number }) => ['logs', params] as const,
+  apiCallLogs: (params: { method?: string; statusCode?: number; sessionId?: string; page: number; limit: number }) =>
+    ['apiCallLogs', params] as const,
   infraStatus: ['infra', 'status'] as const,
   plugins: ['plugins'] as const,
   pluginInstances: (pluginId: string) => ['plugins', pluginId, 'instances'] as const,
@@ -172,52 +175,6 @@ export function useDeleteTemplateMutation() {
   });
 }
 
-// ── API Key Queries ───────────────────────────────────────────────────
-
-export function useApiKeysQuery() {
-  return useQuery({
-    queryKey: queryKeys.apiKeys,
-    queryFn: apiKeyApi.list,
-    staleTime: 30_000,
-  });
-}
-
-export function useCreateApiKeyMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: {
-      name: string;
-      role: string;
-      allowedIps?: string[];
-      allowedSessions?: string[];
-      expiresAt?: string;
-    }) => apiKeyApi.create(data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys });
-    },
-  });
-}
-
-export function useDeleteApiKeyMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiKeyApi.delete(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys });
-    },
-  });
-}
-
-export function useRevokeApiKeyMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiKeyApi.revoke(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys });
-    },
-  });
-}
-
 // ── Logs Queries ──────────────────────────────────────────────────────
 
 export function useLogsQuery(params: { severity?: string; page: number; limit: number }) {
@@ -226,6 +183,27 @@ export function useLogsQuery(params: { severity?: string; page: number; limit: n
     queryFn: () =>
       auditApi.list({
         severity: params.severity,
+        limit: params.limit,
+        offset: (params.page - 1) * params.limit,
+      }),
+    staleTime: 15_000,
+  });
+}
+
+export function useApiCallLogsQuery(params: {
+  method?: string;
+  statusCode?: number;
+  sessionId?: string;
+  page: number;
+  limit: number;
+}) {
+  return useQuery({
+    queryKey: queryKeys.apiCallLogs(params),
+    queryFn: () =>
+      auditApi.apiCallsList({
+        method: params.method,
+        statusCode: params.statusCode,
+        sessionId: params.sessionId,
         limit: params.limit,
         offset: (params.page - 1) * params.limit,
       }),
@@ -345,5 +323,69 @@ export function useStatsMessagesQuery(period: StatsPeriod) {
     queryFn: () => statsApi.getMessages(period),
     staleTime: 30_000,
     retry: false,
+  });
+}
+
+export function useUsersQuery() {
+  return useQuery({
+    queryKey: queryKeys.users,
+    queryFn: userApi.list,
+    staleTime: 30_000,
+  });
+}
+
+export function useCreateUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      username: string;
+      password?: string;
+      displayName?: string;
+      role: string;
+      allowedSessions?: string[];
+    }) => userApi.create(data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
+export function useUpdateUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: Partial<User> & { password?: string } }) =>
+      userApi.update(params.id, params.data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
+export function useDeleteUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => userApi.delete(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
+export function useUserApiKeyQuery(userId: string | null) {
+  return useQuery({
+    queryKey: ['userApiKey', userId],
+    queryFn: () => userApi.getApiKey(userId as string),
+    enabled: !!userId,
+    staleTime: 30_000,
+  });
+}
+
+export function useRotateUserApiKeyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => userApi.rotateApiKey(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
   });
 }

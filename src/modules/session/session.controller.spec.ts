@@ -27,6 +27,7 @@ describe('SessionController — create() response contract', () => {
     claimedAt: null,
     nodeUrl: null,
     leaseExpiresAt: null,
+    lastDisconnectReason: null,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
   };
@@ -69,6 +70,7 @@ describe('SessionController — create() response contract', () => {
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       lastError: null,
+      lastDisconnectReason: null,
       restriction: null,
       engineLoaded: false,
     });
@@ -114,6 +116,7 @@ describe('SessionController — logout() audit + error forwarding contract', () 
     claimedAt: null,
     nodeUrl: null,
     leaseExpiresAt: null,
+    lastDisconnectReason: null,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
   };

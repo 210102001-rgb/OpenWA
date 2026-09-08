@@ -63,7 +63,8 @@
     "messageTester": "Testeur de messages",
     "infrastructure": "Infrastructure",
     "plugins": "Plugins",
-    "logs": "Journaux"
+    "logs": "Journaux",
+    "users": "Utilisateurs"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "Besoin d'aide ?",
     "viewDocs": "Voir la documentation",
     "footer": "Fait avec ❤️ par Yudhi Armyndharis et la communauté OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "Aucun journal trouvé",
       "description": "Les journaux d'audit apparaîtront ici au fur et à mesure des actions"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "Testeur de messages",
@@ -662,7 +674,13 @@
       "progress": "Envoyés {{sent}} sur {{total}} · {{failed}} échoués · {{pending}} en attente",
       "cancel": "Annuler le lot",
       "cancelling": "Annulation..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "Infrastructure",
@@ -949,5 +967,14 @@
       "current": "Cette session"
     },
     "loading": "Recherche…"
+  },
+  "users": {
+    "title": "Utilisateurs",
+    "subtitle": "Créez et gérez des identifiants pour les rôles opérateur et observateur",
+    "addBtn": "Ajouter un utilisateur",
+    "addTitle": "Créer un utilisateur",
+    "columns": {
+      "allowedSessions": "Sessions autorisées"
+    }
   }
 }

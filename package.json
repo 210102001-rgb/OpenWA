@@ -84,6 +84,7 @@
     "bullmq": "^5.81.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "cron-parser": "^5.10.0",
     "dockerode": "^5.0.1",
     "helmet": "^8.3.0",
     "https-proxy-agent": "^7.0.6",
@@ -324,6 +325,12 @@
         "lines": 68,
         "statements": 65
       },
+      "./src/modules/otp/": {
+        "branches": 40,
+        "functions": 58,
+        "lines": 56,
+        "statements": 56
+      },
       "./src/modules/plugins/": {
         "branches": 67,
         "functions": 63,
@@ -386,5 +393,15 @@
     "brace-expansion": "^5.0.9",
     "ip-address": "^10.4.0",
     "js-yaml": "^5.2.2"
+  },
+  "allowScripts": {
+    "unrs-resolver@1.11.1": true,
+    "ssh2@1.17.0": true,
+    "puppeteer@24.38.0": true,
+    "protobufjs@7.6.5": true,
+    "better-sqlite3@12.11.1": true,
+    "msgpackr-extract@3.0.4": true,
+    "@scarf/scarf@1.4.0": true,
+    "@whiskeysockets/baileys@7.0.0-rc13": true
   }
 }

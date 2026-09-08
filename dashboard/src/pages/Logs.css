@@ -355,3 +355,60 @@
     padding: 0.75rem;
   }
 }
+
+/* Tabs & API Call log custom styles */
+.logs-page .logs-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.logs-page .logs-tab {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.logs-page .logs-tab:hover {
+  background: var(--bg-white);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.logs-page .logs-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+  font-weight: 600;
+}
+
+/* Expandable detail styling matching global theme */
+.logs-page .api-call-detail-container {
+  grid-column: 1 / -1;
+  background: var(--bg-light);
+  border-bottom: 1px solid var(--border);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.logs-page .api-call-pre {
+  background: var(--bg-white);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: var(--radius);
+  overflow-x: auto;
+  max-height: 250px;
+  margin-top: 0.25rem;
+  font-family: monospace;
+  font-size: 0.8125rem;
+  box-shadow: var(--shadow-sm);
+}

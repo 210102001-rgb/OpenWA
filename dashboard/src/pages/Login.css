@@ -76,6 +76,47 @@
   text-align: left;
 }
 
+.login-container .login-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.login-container .login-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--bg-light);
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.login-container .login-tab:first-child {
+  border-right: 1px solid var(--border);
+}
+
+.login-container .login-tab.active {
+  background: var(--bg-white);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.login-container .login-tab:hover:not(.active) {
+  background: var(--bg-white);
+}
+
 .login-container [dir='rtl'] .login-form {
   text-align: right;
 }

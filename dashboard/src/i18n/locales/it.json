@@ -63,7 +63,8 @@
     "messageTester": "Messaggio di prova",
     "infrastructure": "Infrastruttura",
     "plugins": "Plugin",
-    "logs": "Log"
+    "logs": "Log",
+    "users": "Utenti"
   },
   "chats": {
     "media": {
@@ -177,7 +178,16 @@
     "help": "Serve aiuto?",
     "viewDocs": "Visualizza la documentazione",
     "footer": "Fatto con il ❤️ da Yudhi Armyndharis e dalla Community di OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "userLogin": "User Login",
+    "apiKeyLogin": "API Key Login",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "credentialsRequired": "Username and password are required",
+    "invalidCredentials": "Invalid username or password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign In"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -564,7 +574,9 @@
     "empty": {
       "title": "Nessun log trovato",
       "description": "I log di audit appariranno qui man mano che verranno eseguite le azioni"
-    }
+    },
+    "auditTab": "System Audit Logs",
+    "apiCallsTab": "API Call Logs"
   },
   "messageTester": {
     "title": "Messaggio di prova",
@@ -662,7 +674,13 @@
       "progress": "Inviati {{sent}} di {{total}} · {{failed}} non riusciti · {{pending}} in attesa",
       "cancel": "Annulla batch",
       "cancelling": "Annullamento..."
-    }
+    },
+    "recipientSelection": "Recipient Input Method",
+    "manualInput": "Manual Input",
+    "selectFromContacts": "Select from Contacts",
+    "selectContactHint": "Select from session contacts",
+    "loadingContacts": "Loading contacts...",
+    "noContactsFound": "No contacts found"
   },
   "infrastructure": {
     "title": "Infrastruttura",
@@ -949,5 +967,14 @@
       "current": "Questa sessione"
     },
     "loading": "Ricerca…"
+  },
+  "users": {
+    "title": "Utenti",
+    "subtitle": "Crea e gestisci le credenziali per i ruoli operatore e spettatore",
+    "addBtn": "Aggiungi utente",
+    "addTitle": "Crea utente",
+    "columns": {
+      "allowedSessions": "Sessioni consentite"
+    }
   }
 }

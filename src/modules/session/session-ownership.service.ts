@@ -41,6 +41,12 @@ export class SessionOwnershipService {
   private heartbeat?: ReturnType<typeof setInterval>;
   /** Sessions this process believes it owns, so the heartbeat knows what to renew. */
   private readonly owned = new Set<string>();
+
+  /**
+   * Claim ids whose deliberate non-renewal (no live engine) has already been logged. Cleared when
+   * the engine comes back or the claim changes hands, so each lapse episode logs exactly once.
+   */
+  private readonly lapseNotified = new Set<string>();
   /** Notified when a renewal proves this process no longer holds sessions it thought it did. */
   private onLeaseLost?: (sessionIds: string[]) => Promise<void> | void;
 
@@ -247,6 +253,27 @@ export class SessionOwnershipService {
     // the loss is still noticed below once a peer actually takes the row.
     const live = this.engineLiveness ? held.filter(id => this.engineLiveness!(id)) : held;
 
+    // The deliberate lapse above used to be completely silent, which made "why is this session
+    // down with nobody holding it?" unanswerable from logs alone. Log it once per id until its
+    // engine comes back or the claim changes hands — a reconnect episode re-checks every tick, so
+    // an unconditional line would repeat every heartbeat for the whole backoff window.
+    if (this.engineLiveness) {
+      const skipped = held.filter(id => !live.includes(id));
+      const fresh = skipped.filter(id => !this.lapseNotified.has(id));
+      if (fresh.length > 0) {
+        for (const id of fresh) this.lapseNotified.add(id);
+        this.logger.warn(
+          `Not renewing the lease for ${fresh.length} session claim(s): no live engine on this node — the claim will be allowed to lapse`,
+          {
+            nodeId: this.nodeId,
+            sessionIds: fresh,
+            action: 'lease_lapse_allowed',
+          },
+        );
+      }
+      for (const id of live) this.lapseNotified.delete(id);
+    }
+
     let kept: Set<string>;
     try {
       if (live.length > 0) {
@@ -278,10 +305,14 @@ export class SessionOwnershipService {
 
     const lost = held.filter(id => !kept.has(id));
     if (lost.length === 0) return;
-    for (const id of lost) this.owned.delete(id);
-    this.logger.warn(`Lost the claim on ${lost.length} session(s); another node now holds them`, {
+    for (const id of lost) {
+      this.owned.delete(id);
+      this.lapseNotified.delete(id);
+    }
+    this.logger.warn(`Lost the claim on ${lost.length} session(s); the row now belongs to another node`, {
       nodeId: this.nodeId,
       sessionIds: lost,
+      action: 'lease_lost',
     });
     try {
       await this.onLeaseLost?.(lost);
