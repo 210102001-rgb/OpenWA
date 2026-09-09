@@ -9,6 +9,12 @@ export class CreateOtpTables1786200000000 implements MigrationInterface {
   name = 'CreateOtpTables1786200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // The migration ledger lives on both dialects: SQLite (`datetime` + `datetime('now')`) and
+    // PostgreSQL (`timestamp` + `NOW()`). Everything else in the DDL below is portable.
+    const isPostgres = queryRunner.dataSource.options.type === 'postgres';
+    const ts = isPostgres ? 'timestamp' : 'datetime';
+    const now = isPostgres ? 'NOW()' : "(datetime('now'))";
+
     await queryRunner.query(
       `CREATE TABLE IF NOT EXISTS "otps" (` +
         `"id" varchar PRIMARY KEY NOT NULL, ` +
@@ -16,9 +22,9 @@ export class CreateOtpTables1786200000000 implements MigrationInterface {
         `"chatId" varchar(40) NOT NULL, ` +
         `"otp" varchar(8) NOT NULL, ` +
         `"status" integer NOT NULL, ` +
-        `"expiresAt" datetime NOT NULL, ` +
-        `"createdAt" datetime NOT NULL DEFAULT (datetime('now')), ` +
-        `"updatedAt" datetime NOT NULL DEFAULT (datetime('now'))` +
+        `"expiresAt" ${ts} NOT NULL, ` +
+        `"createdAt" ${ts} NOT NULL DEFAULT (${now}), ` +
+        `"updatedAt" ${ts} NOT NULL DEFAULT (${now})` +
         `)`,
     );
     await queryRunner.query(
@@ -33,7 +39,7 @@ export class CreateOtpTables1786200000000 implements MigrationInterface {
         `"path" varchar(32), ` +
         `"body" text, ` +
         `"ipAddress" varchar(45), ` +
-        `"createdAt" datetime NOT NULL DEFAULT (datetime('now'))` +
+        `"createdAt" ${ts} NOT NULL DEFAULT (${now})` +
         `)`,
     );
     await queryRunner.query(

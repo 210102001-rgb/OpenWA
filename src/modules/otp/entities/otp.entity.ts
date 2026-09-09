@@ -9,6 +9,8 @@ import {
   Index,
 } from 'typeorm';
 import { Session } from '../../session/entities/session.entity';
+import { DateTransformer } from '../../../common/transformers/date.transformer';
+import { dateColumnType } from '../../../common/utils/column-types';
 
 /**
  * OTP lifecycle statuses, mirroring the legacy gateway's state machine:
@@ -48,7 +50,7 @@ export class Otp {
   @Column({ type: 'int' })
   status!: OtpStatus;
 
-  @Column({ type: 'datetime' })
+  @Column({ type: dateColumnType(), transformer: DateTransformer })
   expiresAt!: Date;
 
   @CreateDateColumn()
