@@ -3,7 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { AuditService, AuditQueryOptions, ApiCallQueryOptions } from './audit.service';
 import { AuditLog, AuditAction, AuditSeverity } from './entities/audit-log.entity';
 import { ApiCallLog } from './entities/api-call-log.entity';
-import { RequireRole, RequireUnscopedKey, CurrentApiKey } from '../auth/decorators/auth.decorators';
+import { RequireRole, CurrentApiKey } from '../auth/decorators/auth.decorators';
 import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
 
 @ApiTags('audit')
@@ -46,7 +46,6 @@ export class AuditController {
 
   @Get('api-calls')
   @RequireRole(ApiKeyRole.ADMIN)
-  @RequireUnscopedKey()
   @ApiOperation({ summary: 'List API call logs with optional filters' })
   @ApiQuery({ name: 'method', required: false })
   @ApiQuery({ name: 'path', required: false })

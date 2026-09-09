@@ -18,6 +18,7 @@ import { basename, join, sep } from 'path';
  */
 const ALLOWLIST = new Map<string, string>([
   ['audit.controller.ts :: findAll', 'scope-filters rows via resolveSessionScope'],
+  ['audit.controller.ts :: findAllApiCallLogs', 'scope-filters rows via resolveSessionScope'],
   ['webhooks-list.controller.ts :: findAll', 'scope-filters rows via the calling key'],
   ['webhooks-list.controller.ts :: deliveryFailures', 'scope-filters rows via the calling key'],
   ['search.controller.ts :: search', 'scope-filters results via the calling key'],

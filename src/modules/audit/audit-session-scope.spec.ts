@@ -25,6 +25,18 @@ describe('AuditService session-scoped findAll', () => {
     for (const sessionId of ['sessA', 'sessB']) {
       await repo.save(repo.create({ action: AuditAction.SESSION_CREATED, severity: AuditSeverity.INFO, sessionId }));
     }
+    for (const sessionId of ['sessA', 'sessB']) {
+      await apiCallLogRepo.save(
+        apiCallLogRepo.create({
+          method: 'POST',
+          path: '/api/messages',
+          sessionId,
+          callerId: 'key-1',
+          statusCode: 200,
+          durationMs: 12,
+        }),
+      );
+    }
   });
 
   afterEach(async () => {
@@ -56,5 +68,72 @@ describe('AuditService session-scoped findAll', () => {
   it('an unrestricted key can still narrow to a single session via the query param', async () => {
     const { data } = await service.findAll({ sessionId: 'sessB' }, null);
     expect(data.map(r => r.sessionId)).toEqual(['sessB']);
+  });
+});
+
+describe('AuditService session-scoped findAllApiCallLogs', () => {
+  let ds: DataSource;
+  let service: AuditService;
+
+  // The fence on the route (@RequireUnscopedKey) was lifted so a session-confined ADMIN key can read
+  // API call logs for its OWN sessions only — the service must scope rows exactly like findAll does.
+  beforeEach(async () => {
+    ds = new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [AuditLog, ApiCallLog],
+      synchronize: true,
+    });
+    await ds.initialize();
+    const repo = ds.getRepository(AuditLog);
+    const apiCallLogRepo = ds.getRepository(ApiCallLog);
+    service = new AuditService(repo, apiCallLogRepo);
+    // No audit rows needed here, only API call logs.
+    await apiCallLogRepo.save(
+      apiCallLogRepo.create({
+        method: 'POST',
+        path: '/api/messages',
+        sessionId: 'sessA',
+        callerId: 'key-1',
+        statusCode: 200,
+        durationMs: 12,
+      }),
+    );
+    await apiCallLogRepo.save(
+      apiCallLogRepo.create({
+        method: 'GET',
+        path: '/api/status',
+        sessionId: 'sessB',
+        callerId: 'key-1',
+        statusCode: 200,
+        durationMs: 5,
+      }),
+    );
+  });
+
+  afterEach(async () => {
+    await ds.destroy();
+  });
+
+  it('a key scoped to sessA sees only sessA call rows, never sessB', async () => {
+    const { data, total } = await service.findAllApiCallLogs({}, ['sessA']);
+    expect(data.map(r => r.sessionId)).toEqual(['sessA']);
+    expect(total).toBe(1);
+  });
+
+  it('a scoped key with NO sessionId param does not leak other tenants', async () => {
+    const { data } = await service.findAllApiCallLogs({}, ['sessA']);
+    expect(data.every(r => r.sessionId === 'sessA')).toBe(true);
+  });
+
+  it('a scoped key requesting sessB (outside its scope) gets nothing, not sessB rows', async () => {
+    const { data, total } = await service.findAllApiCallLogs({ sessionId: 'sessB' }, ['sessA']);
+    expect(data).toEqual([]);
+    expect(total).toBe(0);
+  });
+
+  it('an unrestricted key (null allowlist) still sees all call rows', async () => {
+    const { total } = await service.findAllApiCallLogs({}, null);
+    expect(total).toBe(2);
   });
 });
