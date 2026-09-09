@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-09-09
+
+### Fixed
+
+- **The dashboard login page is scrollable again** — `.login-container` was `position: fixed` pinned to the viewport, so once the card's content grew taller than the visible window (a narrow laptop viewport, a visible error message, or the JWT tab's extra fields) the page had no scrollable area at all. The wrapper now flows with the document (`min-height: 100vh`), so login scrolls on any screen size while staying centered and full-height on large displays.
+
 ## [0.14.4] - 2026-09-09
 
 ### Added
