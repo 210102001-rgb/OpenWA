@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Message History session selector shows the phone number next to each session** (`Name (number)`, falling back to "No phone") so accounts pinned to several sessions can tell them apart at a glance.
+
 ## [0.14.5] - 2026-09-09
 
 ### Fixed
