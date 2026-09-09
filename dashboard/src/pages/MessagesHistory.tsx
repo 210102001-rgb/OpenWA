@@ -184,7 +184,10 @@ export function MessagesHistory() {
               setPage(1);
               setConfirmClear(false);
             }}
-            options={allSessions.map(s => ({ value: s.id, label: s.name }))}
+            options={allSessions.map(s => ({
+              value: s.id,
+              label: `${s.name} (${s.phone || t('messageTester.sessionOptionPhoneNone')})`,
+            }))}
           />
         </div>
 
