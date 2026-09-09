@@ -1349,7 +1349,12 @@ export const userApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  update: (id: string, data: Partial<User> & { password?: string }) =>
+  // `allowedSessions: null` widens a scoped user to all sessions (Superadmin). The API response
+  // omits the field for unrestricted users, so `allowedSessions` stays optional here.
+  update: (
+    id: string,
+    data: Omit<Partial<User>, 'allowedSessions'> & { password?: string; allowedSessions?: string[] | null },
+  ) =>
     request<User>(`/auth/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),

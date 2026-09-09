@@ -353,8 +353,10 @@ export function useCreateUserMutation() {
 export function useUpdateUserMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (params: { id: string; data: Partial<User> & { password?: string } }) =>
-      userApi.update(params.id, params.data),
+    mutationFn: (params: {
+      id: string;
+      data: Omit<Partial<User>, 'allowedSessions'> & { password?: string; allowedSessions?: string[] | null };
+    }) => userApi.update(params.id, params.data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },

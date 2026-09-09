@@ -70,6 +70,7 @@ export function Users() {
     displayName: '',
     role: 'operator',
     allowedSessions: [] as string[],
+    isSuperAdmin: false,
   });
 
   const [editUser, setEditUser] = useState<{
@@ -79,8 +80,15 @@ export function Users() {
     displayName: string;
     role: string;
     allowedSessions: string[];
+    isSuperAdmin: boolean;
     isActive: boolean;
   } | null>(null);
+
+  // Superadmin applies only to the Administrator role: checked = All Sessions (Unscoped) — no
+  // session picker; unchecked = at least one session is mandatory. Operator/Viewer are always
+  // scoped and must select at least one session.
+  const isNewSuperAdmin = newUser.role === 'admin' && newUser.isSuperAdmin;
+  const isEditSuperAdmin = editUser !== null && editUser.role === 'admin' && editUser.isSuperAdmin;
 
   // Toggle Session Selection helper
   const handleToggleSession = (sessionId: string, isEdit: boolean) => {
@@ -102,13 +110,17 @@ export function Users() {
       toast.error('Validation Error', 'Username and password are required.');
       return;
     }
+    if (!isNewSuperAdmin && newUser.allowedSessions.length === 0) {
+      toast.error('Validation Error', 'Please select at least one session, or check Superadmin.');
+      return;
+    }
     try {
       const created = await createMutation.mutateAsync({
         username: newUser.username,
         password: newUser.password,
         displayName: newUser.displayName || undefined,
         role: newUser.role,
-        allowedSessions: newUser.allowedSessions.length > 0 ? newUser.allowedSessions : undefined,
+        allowedSessions: isNewSuperAdmin ? undefined : newUser.allowedSessions,
       });
       setShowAddModal(false);
       setNewUser({
@@ -117,6 +129,7 @@ export function Users() {
         displayName: '',
         role: 'operator',
         allowedSessions: [],
+        isSuperAdmin: false,
       });
       if (created?.apiKey) {
         setCreatedKey({ username: created.username, apiKey: created.apiKey });
@@ -135,6 +148,10 @@ export function Users() {
       toast.error('Validation Error', 'Username is required.');
       return;
     }
+    if (!isEditSuperAdmin && editUser.allowedSessions.length === 0) {
+      toast.error('Validation Error', 'Please select at least one session, or check Superadmin.');
+      return;
+    }
     try {
       await updateMutation.mutateAsync({
         id: editUser.id,
@@ -143,7 +160,7 @@ export function Users() {
           displayName: editUser.displayName || undefined,
           role: editUser.role,
           isActive: editUser.isActive,
-          allowedSessions: editUser.allowedSessions.length > 0 ? editUser.allowedSessions : [],
+          allowedSessions: isEditSuperAdmin ? null : editUser.allowedSessions,
           password: editUser.password || undefined,
         },
       });
@@ -231,10 +248,10 @@ export function Users() {
         header: t('users.columns.allowedSessions') || 'Allowed Sessions',
         cell: info => {
           const sessionsList = info.getValue();
-          if (!sessionsList || sessionsList.length === 0) {
+          if (sessionsList == null || sessionsList.length === 0) {
             return (
               <span className="display-name-cell" style={{ fontSize: '0.75rem' }}>
-                All Sessions (Unscoped)
+                {sessionsList ? 'No sessions' : 'All Sessions (Unscoped)'}
               </span>
             );
           }
@@ -283,7 +300,8 @@ export function Users() {
                     username: u.username,
                     displayName: u.displayName || '',
                     role: u.role,
-                    allowedSessions: u.allowedSessions || [],
+                    isSuperAdmin: u.allowedSessions == null || u.allowedSessions?.length === 0,
+                    allowedSessions: u.allowedSessions ?? [],
                     isActive: u.isActive,
                   });
                   setShowEditModal(true);
@@ -418,33 +436,56 @@ export function Users() {
         </div>
         <div className="form-row">
           <label>Role</label>
-          <select value={newUser.role} onChange={e => setNewUser({ ...newUser, role: e.target.value })}>
+          <select
+            value={newUser.role}
+            onChange={e =>
+              setNewUser({
+                ...newUser,
+                role: e.target.value,
+                isSuperAdmin: e.target.value === 'admin' ? newUser.isSuperAdmin : false,
+              })
+            }
+          >
             <option value="admin">Administrator</option>
             <option value="operator">Operator (Read-Write)</option>
             <option value="viewer">Viewer (Read-Only)</option>
           </select>
         </div>
-        <div className="form-row">
-          <label>Allowed Sessions (Check to restrict, leave empty for ALL)</label>
-          <div className="session-checklist">
-            {allSessions.length === 0 ? (
-              <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>No sessions created yet.</span>
-            ) : (
-              allSessions.map(s => (
-                <label key={s.id} className="session-checklist-item">
-                  <input
-                    type="checkbox"
-                    checked={newUser.allowedSessions.includes(s.id)}
-                    onChange={() => handleToggleSession(s.id, false)}
-                  />
-                  <span>
-                    {s.name} ({s.id})
-                  </span>
-                </label>
-              ))
-            )}
+        {newUser.role === 'admin' && (
+          <div className="form-row">
+            <label className="session-checklist-item" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <input
+                type="checkbox"
+                checked={newUser.isSuperAdmin}
+                onChange={e => setNewUser({ ...newUser, isSuperAdmin: e.target.checked })}
+              />
+              <span>Superadmin — All Sessions (Unscoped)</span>
+            </label>
           </div>
-        </div>
+        )}
+        {!isNewSuperAdmin && (
+          <div className="form-row">
+            <label>Allowed Sessions (Select at least one)</label>
+            <div className="session-checklist">
+              {allSessions.length === 0 ? (
+                <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>No sessions created yet.</span>
+              ) : (
+                allSessions.map(s => (
+                  <label key={s.id} className="session-checklist-item">
+                    <input
+                      type="checkbox"
+                      checked={newUser.allowedSessions.includes(s.id)}
+                      onChange={() => handleToggleSession(s.id, false)}
+                    />
+                    <span>
+                      {s.name} ({s.id})
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
           <button className="btn-secondary" onClick={() => setShowAddModal(false)}>
             Cancel
@@ -492,33 +533,59 @@ export function Users() {
           </div>
           <div className="form-row">
             <label>Role</label>
-            <select value={editUser.role} onChange={e => setEditUser({ ...editUser, role: e.target.value })}>
+            <select
+              value={editUser.role}
+              onChange={e =>
+                setEditUser({
+                  ...editUser,
+                  role: e.target.value,
+                  isSuperAdmin: e.target.value === 'admin' ? editUser.isSuperAdmin : false,
+                })
+              }
+            >
               <option value="admin">Administrator</option>
               <option value="operator">Operator (Read-Write)</option>
               <option value="viewer">Viewer (Read-Only)</option>
             </select>
           </div>
-          <div className="form-row">
-            <label>Allowed Sessions (Check to restrict, leave empty for ALL)</label>
-            <div className="session-checklist">
-              {allSessions.length === 0 ? (
-                <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>No sessions created yet.</span>
-              ) : (
-                allSessions.map(s => (
-                  <label key={s.id} className="session-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={editUser.allowedSessions.includes(s.id)}
-                      onChange={() => handleToggleSession(s.id, true)}
-                    />
-                    <span>
-                      {s.name} ({s.id})
-                    </span>
-                  </label>
-                ))
-              )}
+          {editUser.role === 'admin' && (
+            <div className="form-row">
+              <label
+                className="session-checklist-item"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={editUser.isSuperAdmin}
+                  onChange={e => setEditUser({ ...editUser, isSuperAdmin: e.target.checked })}
+                />
+                <span>Superadmin — All Sessions (Unscoped)</span>
+              </label>
             </div>
-          </div>
+          )}
+          {!isEditSuperAdmin && (
+            <div className="form-row">
+              <label>Allowed Sessions (Select at least one)</label>
+              <div className="session-checklist">
+                {allSessions.length === 0 ? (
+                  <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>No sessions created yet.</span>
+                ) : (
+                  allSessions.map(s => (
+                    <label key={s.id} className="session-checklist-item">
+                      <input
+                        type="checkbox"
+                        checked={editUser.allowedSessions.includes(s.id)}
+                        onChange={() => handleToggleSession(s.id, true)}
+                      />
+                      <span>
+                        {s.name} ({s.id})
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
             <button
               className="btn-secondary"
