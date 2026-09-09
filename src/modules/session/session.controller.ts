@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Delete, Param, Query, Body, HttpCode, HttpStatus, ParseUUIDPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Param,
+  Query,
+  Body,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe,
+  Optional,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { SessionService } from './session.service';
 import {
@@ -19,8 +31,9 @@ import { Session } from './entities/session.entity';
 import { ChatSummary } from '../../engine/interfaces/whatsapp-engine.interface';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
-import { RequireRole, CurrentApiKey, SessionScoped, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
+import { RequireRole, CurrentApiKey, SessionScoped } from '../auth/decorators/auth.decorators';
 import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
+import { AuthService } from '../auth/auth.service';
 
 @ApiTags('sessions')
 @Controller('sessions')
@@ -31,6 +44,10 @@ export class SessionController {
   constructor(
     private readonly sessionService: SessionService,
     private readonly auditService: AuditService,
+    // Optional so the response-contract specs can construct the controller without it; the running
+    // app always provides it. Nullable because create() also runs when the credential is unrestricted.
+    @Optional()
+    private readonly authService?: AuthService,
   ) {}
 
   private transformSession(session: Session): SessionResponseDto {
@@ -41,10 +58,10 @@ export class SessionController {
 
   @Post()
   @RequireRole(ApiKeyRole.OPERATOR)
-  // Creating a session has no existing session id for the class-level @SessionScoped fence to check,
-  // and the new session is outside the caller's allowlist by construction — so a key restricted to
-  // specific sessions cannot create one. Different metadata key from @SessionScoped; they coexist.
-  @RequireUnscopedKey()
+  // A session-confined credential has no existing session id for the class-level @SessionScoped
+  // fence to check, but it may still create one: the handler immediately grants the new session
+  // back to the caller's own allowlist, so the creator becomes the operator of exactly the session
+  // it just made and can pair/start it — it never crosses into another tenant's session.
   @ApiOperation({ summary: 'Create a new WhatsApp session' })
   @ApiResponse({
     status: 201,
@@ -52,12 +69,15 @@ export class SessionController {
     type: SessionResponseDto,
   })
   @ApiResponse({ status: 409, description: 'Session name already exists' })
-  async create(@Body() dto: CreateSessionDto): Promise<SessionResponseDto> {
+  async create(@Body() dto: CreateSessionDto, @CurrentApiKey() apiKey?: ApiKey): Promise<SessionResponseDto> {
     const session = await this.sessionService.create(dto);
     await this.auditService.logInfo(AuditAction.SESSION_CREATED, {
       sessionId: session.id,
       sessionName: session.name,
     });
+    // A session-confined caller must be able to operate the session it just created: widen its
+    // own allowlist with the new id (jwt-user ⇒ user row + bound keys, raw key ⇒ key row).
+    await this.authService?.grantSessionToActor(apiKey, session.id);
     return this.transformSession(session);
   }
 

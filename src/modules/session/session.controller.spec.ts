@@ -5,6 +5,8 @@ import type { Session } from './entities/session.entity';
 import type { SessionService } from './session.service';
 import type { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
+import type { AuthService } from '../auth/auth.service';
+import type { ApiKey } from '../auth/entities/api-key.entity';
 import { BadGatewayException } from '@nestjs/common';
 
 // POST /sessions declared a SessionResponseDto in its Swagger metadata but returned the raw
@@ -158,5 +160,75 @@ describe('SessionController — logout() audit + error forwarding contract', () 
 
     await expect(controller.logout('sess-uuid-1')).rejects.toBe(incomplete);
     expect(auditService.logInfo).not.toHaveBeenCalled();
+  });
+});
+
+// POST /sessions was fenced to session-confined credentials (@RequireUnscopedKey). Now a scoped key
+// may create a session — the handler must hand the NEW id back to the caller's own allowlist so the
+// creator can immediately pair/start it, and must NOT touch the allowlist for an unrestricted caller.
+describe('SessionController — create() auto-grants the new session to a scoped credential', () => {
+  const entity: Session = {
+    id: 'sess-uuid-1',
+    name: 'test-session',
+    status: SessionStatus.CREATED,
+    phone: null,
+    pushName: null,
+    config: {},
+    proxyUrl: null,
+    proxyType: null,
+    connectedAt: null,
+    lastActiveAt: null,
+    nodeId: null,
+    claimedAt: null,
+    nodeUrl: null,
+    leaseExpiresAt: null,
+    lastDisconnectReason: null,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+  };
+
+  let sessionService: { create: jest.Mock; isActive: jest.Mock };
+  let auditService: { logInfo: jest.Mock };
+  let authService: { grantSessionToActor: jest.Mock };
+  let controller: SessionController;
+
+  beforeEach(() => {
+    sessionService = { create: jest.fn().mockResolvedValue({ ...entity }), isActive: jest.fn().mockReturnValue(false) };
+    auditService = { logInfo: jest.fn().mockResolvedValue(undefined) };
+    authService = { grantSessionToActor: jest.fn().mockResolvedValue(undefined) };
+    controller = new SessionControllerClass(
+      sessionService as unknown as SessionService,
+      auditService as unknown as AuditService,
+      authService as unknown as AuthService,
+    );
+  });
+
+  it('writes the grant for a session-confined API key', async () => {
+    const scopedKey = { keyPrefix: 'owa_k1_', id: 'key-1', allowedSessions: ['sess-a'] } as Partial<ApiKey>;
+
+    await controller.create({ name: 'test-session' }, scopedKey as ApiKey);
+
+    expect(authService.grantSessionToActor).toHaveBeenCalledWith(scopedKey, entity.id);
+  });
+
+  it('writes the grant for a session-confined dashboard user (jwt-user actor)', async () => {
+    const scopedUser = {
+      keyPrefix: 'jwt-user',
+      id: 'u-1',
+      userId: 'u-1',
+      allowedSessions: ['sess-a'],
+    } as Partial<ApiKey>;
+
+    await controller.create({ name: 'test-session' }, scopedUser as ApiKey);
+
+    expect(authService.grantSessionToActor).toHaveBeenCalledWith(scopedUser, entity.id);
+  });
+
+  it('still delegates for an unrestricted credential (the scope no-op lives in AuthService)', async () => {
+    const unscoped = { keyPrefix: 'jwt-user', id: 'u-1', userId: 'u-1', allowedSessions: null } as Partial<ApiKey>;
+
+    await controller.create({ name: 'test-session' }, unscoped as ApiKey);
+
+    expect(authService.grantSessionToActor).toHaveBeenCalledWith(unscoped, entity.id);
   });
 });

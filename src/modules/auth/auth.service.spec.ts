@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import { AuthService, resolveSeedApiKey, bannerKeyLine } from './auth.service';
 import { ApiKeyUsageTracker } from './api-key-usage-tracker.service';
 import { ApiKey, ApiKeyRole } from './entities/api-key.entity';
+import { User } from './entities/user.entity';
 
 // Helpers
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -110,6 +111,10 @@ describe('AuthService', () => {
         {
           provide: getRepositoryToken(ApiKey, 'main'),
           useValue: repository,
+        },
+        {
+          provide: getRepositoryToken(User, 'main'),
+          useValue: { findOne: jest.fn(), save: jest.fn() },
         },
       ],
     }).compile();
@@ -1027,5 +1032,83 @@ describe('AuthService', () => {
       const queried = await queriedHash('owa_raw_key');
       expect(queried).toBe(createHash('sha256').update('owa_raw_key').digest('hex'));
     });
+  });
+});
+
+describe('AuthService — grantSessionToActor (session creation auto-grant)', () => {
+  let service: AuthService;
+  let apiKeyRepo: jest.Mocked<Partial<Repository<ApiKey>>>;
+  let userRepo: jest.Mocked<Partial<Repository<User>>>;
+
+  beforeEach(async () => {
+    apiKeyRepo = { findOne: jest.fn(), save: jest.fn() };
+    userRepo = { findOne: jest.fn(), save: jest.fn() };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        ApiKeyUsageTracker,
+        { provide: getRepositoryToken(ApiKey, 'main'), useValue: apiKeyRepo },
+        { provide: getRepositoryToken(User, 'main'), useValue: userRepo },
+      ],
+    }).compile();
+    service = module.get<AuthService>(AuthService);
+  });
+
+  it('is a no-op for an unrestricted credential (null allowlist)', async () => {
+    await service.grantSessionToActor(createMockApiKey({ allowedSessions: null }), 'sess-1');
+    expect(apiKeyRepo.findOne).not.toHaveBeenCalled();
+    expect(userRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it('is a no-op when the session is already in the allowlist', async () => {
+    const key = createMockApiKey({ id: 'key-1', allowedSessions: ['sess-1'] });
+    await service.grantSessionToActor(key, 'sess-1');
+    expect(apiKeyRepo.findOne).not.toHaveBeenCalled();
+    expect(apiKeyRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('grants to the raw API key row and evicts its live sockets', async () => {
+    const key = createMockApiKey({ id: 'key-1', allowedSessions: ['sess-a'] });
+    const evictSpy = jest
+      .spyOn(
+        service as unknown as { evictActiveSockets: (keyId: string, reason: string) => void },
+        'evictActiveSockets',
+      )
+      .mockImplementation(() => undefined);
+    (apiKeyRepo.findOne as jest.Mock).mockResolvedValue(key);
+    (apiKeyRepo.save as jest.Mock).mockImplementation(k => Promise.resolve(k));
+
+    await service.grantSessionToActor(key, 'sess-new');
+
+    expect(key.allowedSessions).toEqual(['sess-a', 'sess-new']);
+    expect(apiKeyRepo.save).toHaveBeenCalledWith(key);
+    expect(evictSpy).toHaveBeenCalledWith('key-1', 'authorization_changed');
+  });
+
+  it('grants to the user row for a jwt-user actor and re-syncs its bound keys', async () => {
+    const user = { id: 'user-1', allowedSessions: ['sess-a'] } as User;
+    const syncSpy = jest.spyOn(service, 'syncUserApiKeyScope').mockResolvedValue(undefined);
+    (userRepo.findOne as jest.Mock).mockResolvedValue(user);
+    (userRepo.save as jest.Mock).mockImplementation(u => Promise.resolve(u));
+
+    await service.grantSessionToActor(
+      createMockApiKey({ id: 'user-1', userId: 'user-1', keyPrefix: 'jwt-user', allowedSessions: ['sess-a'] }),
+      'sess-new',
+    );
+
+    expect(user.allowedSessions).toEqual(['sess-a', 'sess-new']);
+    expect(userRepo.save).toHaveBeenCalledWith(user);
+    expect(syncSpy).toHaveBeenCalledWith('user-1', { allowedSessions: ['sess-a', 'sess-new'] });
+  });
+
+  it('throws when the user to grant to does not exist', async () => {
+    (userRepo.findOne as jest.Mock).mockResolvedValue(null);
+
+    await expect(
+      service.grantSessionToActor(
+        createMockApiKey({ id: 'u1', userId: 'u1', keyPrefix: 'jwt-user', allowedSessions: ['sess-a'] }),
+        'sess-new',
+      ),
+    ).rejects.toThrow(NotFoundException);
   });
 });

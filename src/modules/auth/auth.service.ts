@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto';
 import { ipMatches } from '../../common/utils/ip';
 import { hashApiKey } from './api-key-hash';
 import { ApiKey, ApiKeyRole } from './entities/api-key.entity';
+import { User } from './entities/user.entity';
 import { CreateApiKeyDto, UpdateApiKeyDto } from './dto';
 import { createLogger } from '../../common/services/logger.service';
 import { readBootstrapKey, removeBootstrapKey, writeBootstrapKey } from './bootstrap-key-file';
@@ -70,6 +71,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectRepository(ApiKey, 'main')
     private readonly apiKeyRepository: Repository<ApiKey>,
+    @InjectRepository(User, 'main')
+    private readonly userRepository: Repository<User>,
     private readonly usageTracker: ApiKeyUsageTracker,
     private readonly moduleRef: ModuleRef,
   ) {}
@@ -292,6 +295,50 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         this.evictActiveSockets(key.id, 'authorization_changed');
       }
     }
+  }
+
+  /**
+   * Grant a freshly created session to a session-confined credential so the creator can immediately
+   * pair and operate it. Unrestricted credentials (no allowlist) already see every session and are
+   * left untouched; a no-op on an allowlist that already admits the session. Dispatches on the actor:
+   * a dashboard JWT user is granted on the user row (with its bound keys re-synced so the mirror
+   * invariant holds), a raw API key on the key row.
+   */
+  async grantSessionToActor(actor?: ApiKey | null, sessionId?: string | null): Promise<void> {
+    if (!actor || !sessionId) return;
+    // Unrestricted credentials (no allowlist) already see every session — no grant needed.
+    if (!actor.allowedSessions || actor.allowedSessions.length === 0) return;
+    // Already in the allowlist (duplicate create): nothing to widen, skip the DB round-trip.
+    if (actor.allowedSessions.includes(sessionId)) return;
+    if (actor.keyPrefix === 'jwt-user') {
+      await this.grantSessionToUser(actor.userId ?? actor.id, sessionId);
+    } else {
+      await this.grantSessionToKey(actor.id, sessionId);
+    }
+  }
+
+  private async grantSessionToUser(userId: string, sessionId: string): Promise<void> {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User with id '${userId}' not found`);
+    const next = user.allowedSessions && user.allowedSessions.length > 0 ? [...user.allowedSessions] : [];
+    if (next.includes(sessionId)) return;
+    next.push(sessionId);
+    user.allowedSessions = next;
+    await this.userRepository.save(user);
+    await this.syncUserApiKeyScope(userId, { allowedSessions: next });
+  }
+
+  private async grantSessionToKey(keyId: string, sessionId: string): Promise<void> {
+    const key = await this.apiKeyRepository.findOne({ where: { id: keyId } });
+    if (!key) throw new NotFoundException(`API key with id '${keyId}' not found`);
+    const next = key.allowedSessions && key.allowedSessions.length > 0 ? [...key.allowedSessions] : [];
+    if (next.includes(sessionId)) return;
+    next.push(sessionId);
+    key.allowedSessions = next;
+    await this.apiKeyRepository.save(key);
+    // A live socket subscribed with the pre-grant scope cannot see the new session until it
+    // reconnects with the widened allowlist — same treatment as any other scope change.
+    this.evictActiveSockets(keyId, 'authorization_changed');
   }
 
   /**
