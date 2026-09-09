@@ -40,7 +40,7 @@ function AppContent() {
   const savedAuthType = sessionStorage.getItem('openwa_auth_type') as 'apiKey' | 'jwt' | null;
   const [isAuthenticated, setIsAuthenticated] = useState(!!savedKey);
   const [, setApiKey] = useState(savedKey || '');
-  const { setRole, role } = useRole();
+  const { setRole, setScoped, role, scoped } = useRole();
 
   const handleLogin = async (key: string, authType: 'apiKey' | 'jwt' = 'apiKey') => {
     setApiKey(key);
@@ -57,6 +57,7 @@ function AppContent() {
         if (response.ok) {
           const data = await response.json();
           setRole(data.role as UserRole);
+          setScoped(data.scoped ?? false);
         }
       } catch {
         setRole('viewer');
@@ -71,6 +72,7 @@ function AppContent() {
         if (response.ok) {
           const data = await response.json();
           setRole(data.role as UserRole);
+          setScoped(data.scoped ?? false);
         }
       } catch {
         setRole('viewer');
@@ -84,13 +86,14 @@ function AppContent() {
     setApiKey('');
     setIsAuthenticated(false);
     setRole(null);
+    setScoped(false);
     sessionStorage.removeItem('openwa_api_key');
     sessionStorage.removeItem('openwa_auth_type');
     // Wipe the React Query cache too: it is keyed by resource, not actor, so without a full
     // clear a logout → login in the same tab with a different key/scope shows the previous
     // actor's sessions/messages/apiKeys/audit rows.
     clearActorState(queryClient);
-  }, [setRole]);
+  }, [setRole, setScoped]);
 
   // Re-validate and refresh the role on mount if already authenticated
   useEffect(() => {
@@ -109,13 +112,14 @@ function AppContent() {
           handleLogout();
         } else if (decision.action === 'role') {
           setRole(decision.role);
+          setScoped(decision.scoped);
         }
       })
       .catch(() => {
         // Network failure (API unreachable): keep the cached role so a transient outage at
         // page load doesn't eject the user — an explicit 401/403 above still logs out.
       });
-  }, [savedKey, savedAuthType, setRole, handleLogout]);
+  }, [savedKey, savedAuthType, setRole, setScoped, handleLogout]);
 
   const loadingFallback = (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
@@ -136,17 +140,17 @@ function AppContent() {
       <BrowserRouter>
         <Suspense fallback={loadingFallback}>
           <Routes>
-            <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} />}>
+            <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} scoped={scoped} />}>
               <Route index element={<Dashboard />} />
               <Route path="sessions" element={<Sessions />} />
               <Route path="chats" element={<Chats />} />
               <Route path="webhooks" element={<Webhooks />} />
               <Route path="templates" element={<Templates />} />
-              {role === 'admin' && <Route path="users" element={<Users />} />}
+              {role === 'admin' && !scoped && <Route path="users" element={<Users />} />}
               <Route path="logs" element={<Logs />} />
               <Route path="message-tester" element={<MessageTester />} />
-              {role === 'admin' && <Route path="infrastructure" element={<Infrastructure />} />}
-              {role === 'admin' && <Route path="plugins" element={<Plugins />} />}
+              {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
+              {role === 'admin' && !scoped && <Route path="plugins" element={<Plugins />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

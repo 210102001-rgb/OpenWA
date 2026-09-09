@@ -31,31 +31,35 @@ import './Layout.css';
 interface LayoutProps {
   onLogout: () => void;
   userRole: UserRole | null;
+  // Session-confined credentials (allowedSessions set) cannot reach @RequireUnscopedKey routes.
+  scoped: boolean;
 }
 
 const allNavItems = [
-  { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, adminOnly: false },
-  { to: '/sessions', icon: Smartphone, key: 'sessions' as const, adminOnly: false },
-  { to: '/chats', icon: MessageSquare, key: 'chats' as const, adminOnly: false },
-  { to: '/webhooks', icon: Webhook, key: 'webhooks' as const, adminOnly: false },
-  { to: '/templates', icon: ClipboardList, key: 'templates' as const, adminOnly: false },
-  { to: '/users', icon: Users, key: 'users' as const, adminOnly: true },
-  { to: '/message-tester', icon: Send, key: 'messageTester' as const, adminOnly: false },
+  { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, adminOnly: false, scopedHidden: false },
+  { to: '/sessions', icon: Smartphone, key: 'sessions' as const, adminOnly: false, scopedHidden: false },
+  { to: '/chats', icon: MessageSquare, key: 'chats' as const, adminOnly: false, scopedHidden: false },
+  { to: '/webhooks', icon: Webhook, key: 'webhooks' as const, adminOnly: false, scopedHidden: false },
+  { to: '/templates', icon: ClipboardList, key: 'templates' as const, adminOnly: false, scopedHidden: false },
+  { to: '/users', icon: Users, key: 'users' as const, adminOnly: true, scopedHidden: true },
+  { to: '/message-tester', icon: Send, key: 'messageTester' as const, adminOnly: false, scopedHidden: false },
   // Backend /infra/* is ADMIN-only; hide the nav item from non-admins (UX + defense-in-depth).
-  { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, adminOnly: true },
-  { to: '/plugins', icon: Puzzle, key: 'plugins' as const, adminOnly: true },
-  { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: false },
+  { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, adminOnly: true, scopedHidden: true },
+  { to: '/plugins', icon: Puzzle, key: 'plugins' as const, adminOnly: true, scopedHidden: true },
+  { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: false, scopedHidden: false },
 ];
 
 const themeIcons = { light: Sun, dark: Moon, system: Monitor };
 
-export function Layout({ onLogout, userRole }: LayoutProps) {
+export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
   const { t, i18n } = useTranslation();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const ThemeIcon = themeIcons[theme];
   const themeLabel = t(`theme.${theme}`);
 
-  const navItems = allNavItems.filter(item => !item.adminOnly || userRole === 'admin');
+  const navItems = allNavItems.filter(
+    item => (!item.adminOnly || userRole === 'admin') && !(item.scopedHidden && scoped),
+  );
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);

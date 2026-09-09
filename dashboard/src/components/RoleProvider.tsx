@@ -7,6 +7,10 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     const saved = localStorage.getItem('openwa_user_role');
     return (saved as UserRole) || null;
   });
+  const [scoped, setScopedState] = useState(() => {
+    const saved = sessionStorage.getItem('openwa_scoped');
+    return saved === '1' || saved === 'true';
+  });
 
   const setRole = useCallback((newRole: UserRole | null) => {
     setRoleState(newRole);
@@ -17,9 +21,20 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setScoped = useCallback((newScoped: boolean) => {
+    setScopedState(newScoped);
+    if (newScoped) {
+      sessionStorage.setItem('openwa_scoped', '1');
+    } else {
+      sessionStorage.removeItem('openwa_scoped');
+    }
+  }, []);
+
   const value: RoleContextType = {
     role,
     setRole,
+    scoped,
+    setScoped,
     isAdmin: role === 'admin',
     isOperator: role === 'operator',
     isViewer: role === 'viewer',

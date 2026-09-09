@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, Search, Filter, Loader2, FileText, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import type { AuditLog, ApiCallLog } from '../services/api';
 import { auditApi } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLogsQuery, useApiCallLogsQuery, useSessionsQuery } from '../hooks/queries';
+import { useRole } from '../hooks/useRole';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { pageWindow } from '../utils/pageWindow';
@@ -16,8 +17,17 @@ type LogTab = 'audit' | 'apiCalls';
 
 export function Logs() {
   const { t } = useTranslation();
+  const { scoped } = useRole();
   useDocumentTitle(t('logs.title'));
   const [activeTab, setActiveTab] = useState<LogTab>('audit');
+
+  // API-call logs are fenced (@RequireUnscopedKey) and 403 for session-confined credentials, so the
+  // tab is hidden entirely — a scoped user never gets a "failed to load" no matter how they arrive.
+  useEffect(() => {
+    if (scoped && activeTab === 'apiCalls') {
+      setActiveTab('audit');
+    }
+  }, [scoped, activeTab]);
 
   // Audit Logs States
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,6 +83,7 @@ export function Logs() {
     sessionId: sessionParam,
     page: apiCallPage,
     limit,
+    enabled: !scoped,
   });
   const apiCallLogs: ApiCallLog[] = apiCallData?.data ?? [];
   const apiCallTotal: number = apiCallData?.total ?? 0;
@@ -241,16 +252,18 @@ export function Logs() {
         >
           {t('logs.auditTab') || 'System Audit Logs'}
         </button>
-        <button
-          type="button"
-          className={`logs-tab ${activeTab === 'apiCalls' ? 'active' : ''}`}
-          onClick={() => {
-            setActiveTab('apiCalls');
-            setExpandedCallId(null);
-          }}
-        >
-          {t('logs.apiCallsTab') || 'API Call Logs'}
-        </button>
+        {!scoped && (
+          <button
+            type="button"
+            className={`logs-tab ${activeTab === 'apiCalls' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('apiCalls');
+              setExpandedCallId(null);
+            }}
+          >
+            {t('logs.apiCallsTab') || 'API Call Logs'}
+          </button>
+        )}
       </div>
 
       {logsError && (

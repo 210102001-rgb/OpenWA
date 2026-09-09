@@ -41,6 +41,12 @@ test('startup validation: ok + role refreshes the cached role from the server', 
   assert.deepEqual(resolveStartupValidation(200, { valid: true, role: 'viewer' }), {
     action: 'role',
     role: 'viewer',
+    scoped: false,
+  });
+  assert.deepEqual(resolveStartupValidation(200, { valid: true, role: 'admin', scoped: true }), {
+    action: 'role',
+    role: 'admin',
+    scoped: true,
   });
 });
 

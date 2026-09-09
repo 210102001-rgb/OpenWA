@@ -196,6 +196,7 @@ export function useApiCallLogsQuery(params: {
   sessionId?: string;
   page: number;
   limit: number;
+  enabled?: boolean;
 }) {
   return useQuery({
     queryKey: queryKeys.apiCallLogs(params),
@@ -207,6 +208,7 @@ export function useApiCallLogsQuery(params: {
         limit: params.limit,
         offset: (params.page - 1) * params.limit,
       }),
+    enabled: params.enabled,
     staleTime: 15_000,
   });
 }
