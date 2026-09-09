@@ -7,16 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-09-09
+
 ### Added
 
 - **A WhatsApp-initiated unlink now leaves a durable audit record** — the disconnect reason previously reached only the log, the webhook and the socket, so once the process restarted an unlink was indistinguishable over the API from an ordinary network drop; transient drops stay unaudited, so a reconnect storm still writes nothing.
 - **The Go SDK has its first semantic version, `sdk/go/v0.2.0`** — until now the module proxy only served pseudo-versions, so callers could not pin a release at all.
 - **`rmyndharis-openwa` 0.2.0 on PyPI** — the first release through the trusted-publishing workflow, carrying everything the Python SDK gained since 0.1.0 in June.
 - **`rmyndharis/openwa` 0.2.0 on Packagist** — the first versioned PHP release since June; Composer users on a stable constraint were pinned to 0.1.0 while only `dev-main` moved.
+- **A dashboard users page with role-based access** — operators can create, edit and disable user accounts under one password policy with hashed secrets; each user owns an API key bound to the account, so a login and its key share one role, one set of sessions, and one revocation point, and every credential change rotates the session token.
+- **Session ownership and per-session API-key scoping** — an API key can be clamped to a list of `allowedSessions`, and the session record carries who owns it plus a `last_disconnect_reason`, so one account can be shared across instances while every session still discloses its owner.
+- **Per-phone one-time codes for verification flows** — a session can issue a 6-digit code (`POST /sessions/:id/otp/generate`) and later verify it (`POST /sessions/:id/otp/verify`), proving that phone number is reachable through that session.
+- **API-call audit with session scoping** — every dashboard and API call writes an audit row the Logs page renders, and a session-scoped admin can read the log of exactly the sessions they hold rather than the whole board.
+- **Session-scoped users can create sessions and are auto-granted the one they create** — no more asking an unscoped admin to mint a session first and then widen a key to include it.
+- **A Superadmin toggle on Administrator accounts** — checked grants All Sessions (unscoped); unchecked requires picking at least one session; Operator and Viewer accounts stay session-clamped by design.
 
 ### Changed
 
 - **An API request body with a `Content-Encoding` other than `identity` is now refused with `415`** — the aggregate in-flight body cap counts wire bytes, so a compressed body was admitted on its compressed size and then inflated past the memory it was supposed to bound.
+- **API keys now belong to a user instead of standing alone** — the standalone ApiKeys page is gone; keys are created inside each user and inherit the account's role and session scope, so rotating a user's password cannot leave a free-floating key behind.
+- **Dashboard menus now respect session scope** — entries backed by an unscoped server key are hidden for session-scoped accounts instead of rendering an authorize/refresh loop, and the per-session SQLite database now runs in WAL mode so readers no longer contend on a single write lock.
 
 ### Fixed
 
@@ -29,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A data import is refused with `409` when another transaction holds the connection** — on SQLite it would otherwise nest inside that transaction and commit into it rather than to disk, so a restore reported as successful could vanish with that transaction's rollback.
 - **A second data import while one is running is now refused with `409`** — on SQLite both shared a single transaction, so the second one's rollback discarded a restore the first had already reported as successful.
 - **A replace-all data import no longer disturbs the engines it left running** — the restore dropped each session's ownership lease and, on SQLite, the heartbeat could read the half-applied transaction, so a renewal concluded the claim was lost and tore down engines that had never stopped.
+- **A failed OTP verify no longer depends on the database's timestamp dialect** — the expiry check read timestamps with SQLite-flavoured calls that misbehaved on Postgres, so the same code could behave differently per database; the columns are now dialect-aware.
+- **A data import's suspend token can no longer leak onto another instance** — the token that pauses a session's engines while an import runs is now leak-proof and limited to the shared transport that needs it, so a replace-all restore cannot silence engines it never owned.
 
 ## [0.14.2] - 2026-08-06
 
