@@ -64,7 +64,8 @@
     "infrastructure": "Infrastruktur",
     "plugins": "Plugins",
     "logs": "Protokolle",
-    "users": "Benutzer"
+    "users": "Benutzer",
+    "messageHistory": "Nachrichtenverlauf"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "Benutzer erstellen",
     "columns": {
       "allowedSessions": "Zugelassene Sitzungen"
+    }
+  },
+  "messagesHistory": {
+    "title": "Nachrichtenverlauf",
+    "subtitle": "Alle gespeicherten Nachrichten durchsuchen — filtern Sie nach Status, Richtung, Ziel oder Datum.",
+    "session": "Session",
+    "all": "Alle",
+    "status": "Status",
+    "direction": "Richtung",
+    "from": "Von",
+    "to": "Bis",
+    "searchPlaceholder": "Ziel oder Text suchen...",
+    "total": "{{total}} Nachrichten",
+    "columns": {
+      "time": "Zeit",
+      "target": "Ziel",
+      "contact": "Kontakt",
+      "type": "Typ",
+      "message": "Nachricht",
+      "direction": "Richtung",
+      "status": "Status",
+      "actions": "Aktionen"
+    },
+    "statuses": {
+      "pending": "Ausstehend",
+      "sent": "Gesendet",
+      "delivered": "Zugestellt",
+      "read": "Gelesen",
+      "failed": "Fehlgeschlagen"
+    },
+    "directions": {
+      "incoming": "Eingehend",
+      "outgoing": "Ausgehend"
+    },
+    "empty": {
+      "title": "Keine Nachrichten gefunden",
+      "description": "Passen Sie die Filter an oder senden Sie eine Nachricht, um den Verlauf zu füllen."
+    },
+    "actions": {
+      "resend": "Erneut senden",
+      "delete": "Löschen",
+      "clearFiltered": "Gefilterte löschen",
+      "clearing": "Lösche...",
+      "confirmClear": "Löschen bestätigen?",
+      "reset": "Filter zurücksetzen"
+    },
+    "toasts": {
+      "resent": "Nachricht erneut gesendet",
+      "resendError": "Erneutes Senden fehlgeschlagen",
+      "deleteError": "Nachricht konnte nicht gelöscht werden",
+      "clearDone": "{{count}} Zeile(n) gelöscht"
     }
   }
 }

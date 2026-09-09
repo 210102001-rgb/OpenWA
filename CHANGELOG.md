@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-09-09
+
+### Added
+
+- **A Fonnte-style Message History page in the dashboard** — browse every message the gateway stored for a session in one table with server-side filters for status, direction, date range and free-text target/body search; resend an outgoing text message straight from history, delete a single stored row, or bulk-clear everything matching the active filters (with an inline two-step confirm).
+- **`DELETE /sessions/:sessionId/messages` — clear local history** — bulk hard-delete of stored message rows (not a WhatsApp revoke) matching optional status/direction/date/search/chatId filters, or specific stored row ids via repeatable `id` query parameters; returns the number of rows deleted.
+- **History filters on `GET /sessions/:sessionId/messages`** — the list endpoint now accepts `status` (repeatable), `direction`, `startDate`, `endDate` and `search` (target or text) alongside the existing `chatId`/`from`/`limit`/`offset`; invalid values return a `400`.
+- **An i18n section for the history page across all 12 dashboard locales** — every label, status and action (including the new `nav.messageHistory` item) is translated, with the interpolation tokens stable per the parity check.
+
 ## [0.14.3] - 2026-09-09
 
 ### Added

@@ -64,7 +64,8 @@
     "infrastructure": "תשתית",
     "plugins": "תוספים",
     "logs": "לוגים",
-    "users": "משתמשים"
+    "users": "משתמשים",
+    "messageHistory": "היסטוריית הודעות"
   },
   "chats": {
     "media": {
@@ -984,6 +985,57 @@
     "addTitle": "צור משתמש",
     "columns": {
       "allowedSessions": "סשנים מורשים"
+    }
+  },
+  "messagesHistory": {
+    "title": "היסטוריית הודעות",
+    "subtitle": "עיין בכל ההודעות שנשמרו — סנן לפי סטטוס, כיוון, יעד או תאריך.",
+    "session": "סשן",
+    "all": "הכל",
+    "status": "סטטוס",
+    "direction": "כיוון",
+    "from": "מ-",
+    "to": "עד",
+    "searchPlaceholder": "חיפוש יעד או טקסט...",
+    "total": "{{total}} הודעות",
+    "columns": {
+      "time": "שעה",
+      "target": "יעד",
+      "contact": "איש קשר",
+      "type": "סוג",
+      "message": "הודעה",
+      "direction": "כיוון",
+      "status": "סטטוס",
+      "actions": "פעולות"
+    },
+    "statuses": {
+      "pending": "ממתין",
+      "sent": "נשלח",
+      "delivered": "נמסר",
+      "read": "נקרא",
+      "failed": "נכשל"
+    },
+    "directions": {
+      "incoming": "נכנסת",
+      "outgoing": "יוצאת"
+    },
+    "empty": {
+      "title": "אין הודעות",
+      "description": "התאם את המסננים או שלח הודעה כדי לאכלס את ההיסטוריה."
+    },
+    "actions": {
+      "resend": "שליחה חוזרת",
+      "delete": "מחיקה",
+      "clearFiltered": "ניקוי מסוננים",
+      "clearing": "מנקה...",
+      "confirmClear": "לאשר ניקוי?",
+      "reset": "איפוס מסננים"
+    },
+    "toasts": {
+      "resent": "ההודעה נשלחה שוב",
+      "resendError": "שליחה חוזרת נכשלה",
+      "deleteError": "הניקוי נכשל",
+      "clearDone": "{{count}} שורות נוקו"
     }
   }
 }

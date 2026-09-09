@@ -64,7 +64,8 @@
     "infrastructure": "基礎架構",
     "plugins": "外掛",
     "logs": "記錄",
-    "users": "用戶"
+    "users": "用戶",
+    "messageHistory": "訊息歷史"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "建立用戶",
     "columns": {
       "allowedSessions": "允許的工作階段"
+    }
+  },
+  "messagesHistory": {
+    "title": "訊息歷史記錄",
+    "subtitle": "瀏覽閘道儲存的所有訊息 — 依狀態、方向、目標或日期篩選。",
+    "session": "工作階段",
+    "all": "全部",
+    "status": "狀態",
+    "direction": "方向",
+    "from": "開始",
+    "to": "結束",
+    "searchPlaceholder": "搜尋目標或內容...",
+    "total": "共 {{total}} 則訊息",
+    "columns": {
+      "time": "時間",
+      "target": "目標",
+      "contact": "聯絡人",
+      "type": "類型",
+      "message": "訊息",
+      "direction": "方向",
+      "status": "狀態",
+      "actions": "操作"
+    },
+    "statuses": {
+      "pending": "待傳送",
+      "sent": "已傳送",
+      "delivered": "已送達",
+      "read": "已讀",
+      "failed": "失敗"
+    },
+    "directions": {
+      "incoming": "接收",
+      "outgoing": "傳送"
+    },
+    "empty": {
+      "title": "找不到訊息",
+      "description": "調整篩選條件或傳送訊息以填滿歷史記錄。"
+    },
+    "actions": {
+      "resend": "重新傳送",
+      "delete": "刪除",
+      "clearFiltered": "清除篩選結果",
+      "clearing": "正在清除...",
+      "confirmClear": "確認清除？",
+      "reset": "重設篩選條件"
+    },
+    "toasts": {
+      "resent": "訊息已重新傳送",
+      "resendError": "重新傳送失敗",
+      "deleteError": "清除失敗",
+      "clearDone": "已清除 {{count}} 則"
     }
   }
 }

@@ -2124,6 +2124,46 @@
             }
           },
           {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "Filter by direction.",
+            "schema": {
+              "enum": [
+                "incoming",
+                "outgoing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "description": "Only messages stored at or after this ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "description": "Only messages stored at or before this ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text match against chat ID, sender and message body",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "required": false,
             "in": "query",
@@ -2140,6 +2180,25 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Filter by delivery status. Repeat the parameter for multiple statuses.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "sent",
+                  "delivered",
+                  "read",
+                  "failed"
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -2148,6 +2207,114 @@
           }
         },
         "summary": "Get message history for a session",
+        "tags": [
+          "messages"
+        ]
+      },
+      "delete": {
+        "description": "Hard-deletes the stored local rows matching the same status/direction/date/search filters as GET /. Unlike POST /delete this does not revoke anything on WhatsApp — it drops the local log rows so the history page can be flushed (e.g. all pending or failed rows).",
+        "operationId": "MessageController_clearMessages",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows with this direction.",
+            "schema": {
+              "enum": [
+                "incoming",
+                "outgoing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows stored at or after this ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows stored at or before this ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows whose chat ID, sender or body matches this free-text value",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chatId",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows for this chat ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows sent by this sender",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "Only clear these specific stored row ids (UUIDs). Repeat the parameter for multiple ids.",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only clear rows with these delivery statuses. Repeat the parameter for multiple statuses.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "sent",
+                  "delivered",
+                  "read",
+                  "failed"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The number of rows deleted from the local history"
+          }
+        },
+        "summary": "Clear message history",
         "tags": [
           "messages"
         ]
@@ -7695,7 +7862,7 @@
   "info": {
     "title": "OpenWA API",
     "description": "Open Source WhatsApp API Gateway - Free, Self-Hosted HTTP API",
-    "version": "0.14.3",
+    "version": "0.14.4",
     "contact": {
       "name": "OpenWA",
       "url": "https://github.com/rmyndharis/OpenWA",

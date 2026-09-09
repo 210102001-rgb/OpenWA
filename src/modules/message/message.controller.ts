@@ -1,8 +1,22 @@
-import { Controller, Post, Get, Param, Body, Query, Res, HttpCode, HttpStatus, StreamableFile } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Param,
+  Body,
+  Query,
+  Res,
+  HttpCode,
+  HttpStatus,
+  StreamableFile,
+  BadRequestException,
+  Delete,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { MessageService } from './message.service';
 import { BulkMessageService } from './bulk-message.service';
+import { MessageDirection, MessageStatus } from './entities/message.entity';
 import {
   SendTextMessageDto,
   SendMediaMessageDto,
@@ -52,6 +66,26 @@ export class MessageController {
     description:
       'Filter by sender. A phone also matches group messages via the author field and any lid that resolves to it.',
   })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    description: 'Filter by delivery status. Repeat the parameter for multiple statuses.',
+    enum: ['pending', 'sent', 'delivered', 'read', 'failed'],
+    isArray: true,
+  })
+  @ApiQuery({
+    name: 'direction',
+    required: false,
+    description: 'Filter by direction.',
+    enum: ['incoming', 'outgoing'],
+  })
+  @ApiQuery({ name: 'startDate', required: false, description: 'Only messages stored at or after this ISO timestamp' })
+  @ApiQuery({ name: 'endDate', required: false, description: 'Only messages stored at or before this ISO timestamp' })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    description: 'Free-text match against chat ID, sender and message body',
+  })
   @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Max messages to return (default 50)' })
   @ApiQuery({ name: 'offset', required: false, type: Number, description: 'Offset for pagination' })
   @ApiResponse({
@@ -62,15 +96,63 @@ export class MessageController {
     @Param('sessionId') sessionId: string,
     @Query('chatId') chatId?: string,
     @Query('from') from?: string,
+    @Query('status') status?: string | string[],
+    @Query('direction') direction?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('search') search?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
     return this.messageService.getMessages(sessionId, {
       chatId,
       from,
+      status: this.parseStatusFilter(status),
+      direction: this.parseDirection(direction),
+      startDate: this.parseDateOnly('startDate', startDate),
+      endDate: this.parseDateOnly('endDate', endDate),
+      search,
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
     });
+  }
+
+  // ========== Query-param validation helpers ==========
+
+  private parseStatusFilter(value: string | string[] | undefined): MessageStatus[] | undefined {
+    if (value === undefined) return undefined;
+    const values = (Array.isArray(value) ? value : [value]).filter(Boolean);
+    if (values.length === 0) return undefined;
+    const allowed = new Set<MessageStatus>(Object.values(MessageStatus));
+    const unknown = values.find(v => !allowed.has(v as MessageStatus));
+    if (unknown) {
+      throw new BadRequestException(
+        `Invalid status "${unknown}" — expected one of ${Object.values(MessageStatus).join(', ')}.`,
+      );
+    }
+    return values as MessageStatus[];
+  }
+
+  private parseDirection(value: string | undefined): MessageDirection | undefined {
+    if (value === undefined) return undefined;
+    const allowed = new Set<MessageDirection>(Object.values(MessageDirection));
+    if (!allowed.has(value as MessageDirection)) {
+      throw new BadRequestException(
+        `Invalid direction "${value}" — expected one of ${Object.values(MessageDirection).join(', ')}.`,
+      );
+    }
+    return value as MessageDirection;
+  }
+
+  private parseDateOnly(name: string, value: string | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    const parsed = new Date(value);
+    // A date that could not be produced from the output expresses either a wrong
+    // shape (e.g. `?startDate=nope`) or an out-of-range instant the engine cannot store.
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`Invalid ${name} "${value}" — expected an ISO 8601 timestamp.`);
+    }
+    return parsed.toISOString();
   }
 
   @Post('send-text')
@@ -428,6 +510,71 @@ export class MessageController {
   ): Promise<{ success: boolean }> {
     await this.messageService.deleteMessage(sessionId, dto);
     return { success: true };
+  }
+
+  @Delete()
+  @RequireRole(ApiKeyRole.OPERATOR)
+  @ApiOperation({
+    summary: 'Clear message history',
+    description:
+      'Hard-deletes the stored local rows matching the same status/direction/date/search filters ' +
+      'as GET /. Unlike POST /delete this does not revoke anything on WhatsApp — it drops the local ' +
+      'log rows so the history page can be flushed (e.g. all pending or failed rows).',
+  })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    description: 'Only clear rows with these delivery statuses. Repeat the parameter for multiple statuses.',
+    enum: ['pending', 'sent', 'delivered', 'read', 'failed'],
+    isArray: true,
+  })
+  @ApiQuery({
+    name: 'direction',
+    required: false,
+    description: 'Only clear rows with this direction.',
+    enum: ['incoming', 'outgoing'],
+  })
+  @ApiQuery({
+    name: 'startDate',
+    required: false,
+    description: 'Only clear rows stored at or after this ISO timestamp',
+  })
+  @ApiQuery({ name: 'endDate', required: false, description: 'Only clear rows stored at or before this ISO timestamp' })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    description: 'Only clear rows whose chat ID, sender or body matches this free-text value',
+  })
+  @ApiQuery({ name: 'chatId', required: false, description: 'Only clear rows for this chat ID' })
+  @ApiQuery({ name: 'from', required: false, description: 'Only clear rows sent by this sender' })
+  @ApiQuery({
+    name: 'id',
+    required: false,
+    description: 'Only clear these specific stored row ids (UUIDs). Repeat the parameter for multiple ids.',
+  })
+  @ApiResponse({ status: 200, description: 'The number of rows deleted from the local history' })
+  async clearMessages(
+    @Param('sessionId') sessionId: string,
+    @Query('status') status?: string | string[],
+    @Query('direction') direction?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('search') search?: string,
+    @Query('chatId') chatId?: string,
+    @Query('from') from?: string,
+    @Query('id') id?: string | string[],
+  ): Promise<{ deleted: number }> {
+    return this.messageService.clearMessages(sessionId, {
+      status: this.parseStatusFilter(status),
+      direction: this.parseDirection(direction),
+      startDate: this.parseDateOnly('startDate', startDate),
+      endDate: this.parseDateOnly('endDate', endDate),
+      search,
+      chatId,
+      from,
+      ids: id,
+    });
   }
 
   @Post('vote-poll')

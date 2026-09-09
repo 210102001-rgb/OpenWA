@@ -64,7 +64,8 @@
     "infrastructure": "인프라",
     "plugins": "플러그인",
     "logs": "로그",
-    "users": "사용자"
+    "users": "사용자",
+    "messageHistory": "메시지 기록"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "사용자 생성",
     "columns": {
       "allowedSessions": "허용된 세션"
+    }
+  },
+  "messagesHistory": {
+    "title": "메시지 기록",
+    "subtitle": "저장된 모든 메시지를 검토하세요 — 상태, 방향, 대상 또는 날짜로 필터링합니다.",
+    "session": "세션",
+    "all": "전체",
+    "status": "상태",
+    "direction": "방향",
+    "from": "부터",
+    "to": "까지",
+    "searchPlaceholder": "대상 또는 텍스트 검색...",
+    "total": "메시지 {{total}}건",
+    "columns": {
+      "time": "시간",
+      "target": "대상",
+      "contact": "연락처",
+      "type": "유형",
+      "message": "메시지",
+      "direction": "방향",
+      "status": "상태",
+      "actions": "작업"
+    },
+    "statuses": {
+      "pending": "대기 중",
+      "sent": "전송됨",
+      "delivered": "전달됨",
+      "read": "읽음",
+      "failed": "실패"
+    },
+    "directions": {
+      "incoming": "수신",
+      "outgoing": "발신"
+    },
+    "empty": {
+      "title": "메시지 없음",
+      "description": "필터를 조정하거나 메시지를 보내 기록을 채우세요."
+    },
+    "actions": {
+      "resend": "다시 보내기",
+      "delete": "삭제",
+      "clearFiltered": "필터 삭제",
+      "clearing": "삭제 중...",
+      "confirmClear": "삭제 확인?",
+      "reset": "필터 재설정"
+    },
+    "toasts": {
+      "resent": "메시지를 다시 보냈습니다",
+      "resendError": "다시 보내기 실패",
+      "deleteError": "삭제 실패",
+      "clearDone": "{{count}}개 행 삭제됨"
     }
   }
 }

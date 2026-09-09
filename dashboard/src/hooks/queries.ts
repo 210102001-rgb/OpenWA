@@ -9,6 +9,7 @@ import {
   pluginInstancesApi,
   statsApi,
   userApi,
+  messageApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -38,6 +39,8 @@ export const queryKeys = {
   currentEngine: ['engines', 'current'] as const,
   statsOverview: ['stats', 'overview'] as const,
   statsMessages: (period: string) => ['stats', 'messages', period] as const,
+  messageHistory: (sessionId: string, params: Record<string, unknown>) =>
+    ['messageHistory', sessionId, params] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -388,6 +391,59 @@ export function useRotateUserApiKeyMutation() {
     mutationFn: (id: string) => userApi.rotateApiKey(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
+// ── Message History Queries ───────────────────────────────────────────
+
+export interface MessageHistoryParams {
+  status?: string;
+  direction?: string;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+  page: number;
+  limit: number;
+}
+
+export function useMessageHistoryQuery(sessionId: string, params: MessageHistoryParams, enabled = true) {
+  const { status, direction, search, startDate, endDate, page, limit } = params;
+  return useQuery({
+    queryKey: queryKeys.messageHistory(sessionId, { status, direction, search, startDate, endDate, page, limit }),
+    queryFn: () =>
+      messageApi.history(sessionId, {
+        status,
+        direction,
+        search,
+        startDate,
+        endDate,
+        limit,
+        offset: (page - 1) * limit,
+      }),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+export function useResendMessageMutation(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { chatId: string; text: string }) =>
+      messageApi.sendText(sessionId, params.chatId, params.text),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+    },
+  });
+}
+
+export function useClearHistoryMutation(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (filters: Parameters<typeof messageApi.clearHistory>[1]) => messageApi.clearHistory(sessionId, filters),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     },
   });
 }

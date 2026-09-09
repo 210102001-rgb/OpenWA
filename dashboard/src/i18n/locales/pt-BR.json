@@ -64,7 +64,8 @@
     "plugins": "Plugins",
     "logs": "Registros",
     "templates": "Modelos",
-    "users": "Usuários"
+    "users": "Usuários",
+    "messageHistory": "Histórico de Mensagens"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "Criar usuário",
     "columns": {
       "allowedSessions": "Sessões permitidas"
+    }
+  },
+  "messagesHistory": {
+    "title": "Histórico de Mensagens",
+    "subtitle": "Veja todas as mensagens armazenadas — filtre por status, direção, destino ou data.",
+    "session": "Sessão",
+    "all": "Todos",
+    "status": "Status",
+    "direction": "Direção",
+    "from": "De",
+    "to": "Até",
+    "searchPlaceholder": "Pesquisar destino ou texto...",
+    "total": "{{total}} mensagens",
+    "columns": {
+      "time": "Hora",
+      "target": "Destino",
+      "contact": "Contato",
+      "type": "Tipo",
+      "message": "Mensagem",
+      "direction": "Direção",
+      "status": "Status",
+      "actions": "Ações"
+    },
+    "statuses": {
+      "pending": "Pendente",
+      "sent": "Enviado",
+      "delivered": "Entregue",
+      "read": "Lido",
+      "failed": "Falha"
+    },
+    "directions": {
+      "incoming": "Recebida",
+      "outgoing": "Enviada"
+    },
+    "empty": {
+      "title": "Nenhuma mensagem",
+      "description": "Ajuste os filtros ou envie uma mensagem para preencher o histórico."
+    },
+    "actions": {
+      "resend": "Reenviar",
+      "delete": "Excluir",
+      "clearFiltered": "Limpar filtrados",
+      "clearing": "Limpando...",
+      "confirmClear": "Confirmar limpeza?",
+      "reset": "Redefinir filtros"
+    },
+    "toasts": {
+      "resent": "Mensagem reenviada",
+      "resendError": "Falha ao reenviar",
+      "deleteError": "Falha ao limpar",
+      "clearDone": "{{count}} linha(s) limpa(s)"
     }
   }
 }

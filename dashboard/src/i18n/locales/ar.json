@@ -64,7 +64,8 @@
     "infrastructure": "البنية التحتية",
     "plugins": "الإضافات",
     "logs": "السجلات",
-    "users": "المستخدمون"
+    "users": "المستخدمون",
+    "messageHistory": "سجل الرسائل"
   },
   "chats": {
     "media": {
@@ -990,6 +991,57 @@
     "addTitle": "إنشاء مستخدم",
     "columns": {
       "allowedSessions": "الجلسات المسموحة"
+    }
+  },
+  "messagesHistory": {
+    "title": "سجل الرسائل",
+    "subtitle": "استعرض جميع الرسائل المخزنة — صفّ حسب الحالة أو الاتجاه أو الوجهة أو التاريخ.",
+    "session": "الجلسة",
+    "all": "الكل",
+    "status": "الحالة",
+    "direction": "الاتجاه",
+    "from": "من",
+    "to": "إلى",
+    "searchPlaceholder": "البحث عن وجهة أو نص...",
+    "total": "{{total}} رسالة",
+    "columns": {
+      "time": "الوقت",
+      "target": "الوجهة",
+      "contact": "جهة الاتصال",
+      "type": "النوع",
+      "message": "الرسالة",
+      "direction": "الاتجاه",
+      "status": "الحالة",
+      "actions": "إجراءات"
+    },
+    "statuses": {
+      "pending": "قيد الانتظار",
+      "sent": "مرسلة",
+      "delivered": "تم التسليم",
+      "read": "مقروءة",
+      "failed": "فشلت"
+    },
+    "directions": {
+      "incoming": "واردة",
+      "outgoing": "صادرة"
+    },
+    "empty": {
+      "title": "لا توجد رسائل",
+      "description": "عدّل الفلاتر أو أرسل رسالة لملء السجل."
+    },
+    "actions": {
+      "resend": "إعادة إرسال",
+      "delete": "حذف",
+      "clearFiltered": "مسح المفلترة",
+      "clearing": "جارٍ المسح...",
+      "confirmClear": "تأكيد المسح؟",
+      "reset": "إعادة تعيين الفلاتر"
+    },
+    "toasts": {
+      "resent": "أُعيد إرسال الرسالة",
+      "resendError": "تعذّر إعادة الإرسال",
+      "deleteError": "تعذّر المسح",
+      "clearDone": "تم مسح {{count}} صف(وف)"
     }
   }
 }

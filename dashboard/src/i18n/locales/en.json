@@ -64,7 +64,8 @@
     "messageTester": "Message Tester",
     "infrastructure": "Infrastructure",
     "plugins": "Plugins",
-    "logs": "Logs"
+    "logs": "Logs",
+    "messageHistory": "Message History"
   },
   "chats": {
     "media": {
@@ -577,6 +578,57 @@
     },
     "auditTab": "System Audit Logs",
     "apiCallsTab": "API Call Logs"
+  },
+  "messagesHistory": {
+    "title": "Message History",
+    "subtitle": "Browse every message the gateway stored — filter by status, direction, target or date.",
+    "session": "Session",
+    "all": "All",
+    "status": "Status",
+    "direction": "Direction",
+    "from": "From",
+    "to": "To",
+    "searchPlaceholder": "Search target or text...",
+    "total": "{{total}} messages",
+    "columns": {
+      "time": "Time",
+      "target": "Target",
+      "contact": "Contact",
+      "type": "Type",
+      "message": "Message",
+      "direction": "Direction",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "statuses": {
+      "pending": "Pending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Failed"
+    },
+    "directions": {
+      "incoming": "Incoming",
+      "outgoing": "Outgoing"
+    },
+    "empty": {
+      "title": "No messages found",
+      "description": "Adjust the filters or send a message to populate history."
+    },
+    "actions": {
+      "resend": "Resend",
+      "delete": "Delete",
+      "clearFiltered": "Clear filtered",
+      "clearing": "Clearing...",
+      "confirmClear": "Confirm clear?",
+      "reset": "Reset filters"
+    },
+    "toasts": {
+      "resent": "Message resent",
+      "resendError": "Failed to resend message",
+      "deleteError": "Failed to clear message",
+      "clearDone": "{{count}} row(s) cleared"
+    }
   },
   "messageTester": {
     "title": "Message Tester",

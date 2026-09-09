@@ -64,7 +64,8 @@
     "infrastructure": "Infrastructure",
     "plugins": "Plugins",
     "logs": "Journaux",
-    "users": "Utilisateurs"
+    "users": "Utilisateurs",
+    "messageHistory": "Historique des messages"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "Créer un utilisateur",
     "columns": {
       "allowedSessions": "Sessions autorisées"
+    }
+  },
+  "messagesHistory": {
+    "title": "Historique des messages",
+    "subtitle": "Parcourez tous les messages stockés — filtrez par statut, sens, destination ou date.",
+    "session": "Session",
+    "all": "Tous",
+    "status": "Statut",
+    "direction": "Sens",
+    "from": "Du",
+    "to": "Au",
+    "searchPlaceholder": "Rechercher une destination ou un texte...",
+    "total": "{{total}} messages",
+    "columns": {
+      "time": "Heure",
+      "target": "Destination",
+      "contact": "Contact",
+      "type": "Type",
+      "message": "Message",
+      "direction": "Sens",
+      "status": "Statut",
+      "actions": "Actions"
+    },
+    "statuses": {
+      "pending": "En attente",
+      "sent": "Envoyé",
+      "delivered": "Livré",
+      "read": "Lu",
+      "failed": "Échec"
+    },
+    "directions": {
+      "incoming": "Reçu",
+      "outgoing": "Envoyé"
+    },
+    "empty": {
+      "title": "Aucun message",
+      "description": "Ajustez les filtres ou envoyez un message pour remplir l’historique."
+    },
+    "actions": {
+      "resend": "Renvoyer",
+      "delete": "Supprimer",
+      "clearFiltered": "Effacer les filtrés",
+      "clearing": "Effacement...",
+      "confirmClear": "Confirmer l’effacement ?",
+      "reset": "Réinitialiser les filtres"
+    },
+    "toasts": {
+      "resent": "Message renvoyé",
+      "resendError": "Échec du renvoi",
+      "deleteError": "Échec de l’effacement",
+      "clearDone": "{{count}} ligne(s) effacée(s)"
     }
   }
 }

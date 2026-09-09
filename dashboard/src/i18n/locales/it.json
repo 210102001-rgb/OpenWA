@@ -64,7 +64,8 @@
     "infrastructure": "Infrastruttura",
     "plugins": "Plugin",
     "logs": "Log",
-    "users": "Utenti"
+    "users": "Utenti",
+    "messageHistory": "Cronologia messaggi"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "Crea utente",
     "columns": {
       "allowedSessions": "Sessioni consentite"
+    }
+  },
+  "messagesHistory": {
+    "title": "Cronologia messaggi",
+    "subtitle": "Consulta tutti i messaggi salvati — filtra per stato, direzione, destinatario o data.",
+    "session": "Sessione",
+    "all": "Tutti",
+    "status": "Stato",
+    "direction": "Direzione",
+    "from": "Da",
+    "to": "A",
+    "searchPlaceholder": "Cerca destinatario o testo...",
+    "total": "{{total}} messaggi",
+    "columns": {
+      "time": "Ora",
+      "target": "Destinazione",
+      "contact": "Contatto",
+      "type": "Tipo",
+      "message": "Messaggio",
+      "direction": "Direzione",
+      "status": "Stato",
+      "actions": "Azioni"
+    },
+    "statuses": {
+      "pending": "In sospeso",
+      "sent": "Inviato",
+      "delivered": "Consegnato",
+      "read": "Letto",
+      "failed": "Fallito"
+    },
+    "directions": {
+      "incoming": "In arrivo",
+      "outgoing": "In uscita"
+    },
+    "empty": {
+      "title": "Nessun messaggio",
+      "description": "Regola i filtri o invia un messaggio per popolare la cronologia."
+    },
+    "actions": {
+      "resend": "Reinvia",
+      "delete": "Elimina",
+      "clearFiltered": "Cancella filtrati",
+      "clearing": "Cancellazione...",
+      "confirmClear": "Confermi la cancellazione?",
+      "reset": "Reimposta filtri"
+    },
+    "toasts": {
+      "resent": "Messaggio reinviato",
+      "resendError": "Invio fallito",
+      "deleteError": "Cancellazione fallita",
+      "clearDone": "{{count}} riga(e) cancellate"
     }
   }
 }

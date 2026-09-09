@@ -721,6 +721,180 @@ describe('MessageService', () => {
     });
   });
 
+  // ── getMessages filter predicates ─────────────────────────────────
+  describe('getMessages status/direction/date/search filters', () => {
+    const rows: Message[] = [
+      {
+        id: 'm-pending',
+        status: MessageStatus.PENDING,
+        direction: MessageDirection.OUTGOING,
+        chatId: '628999@c.us',
+        from: '628999@c.us',
+        body: 'hello pending world',
+        createdAt: new Date('2026-09-08T00:00:00.000Z'),
+      } as Message,
+      {
+        id: 'm-delivered',
+        status: MessageStatus.DELIVERED,
+        direction: MessageDirection.INCOMING,
+        chatId: '628111@c.us',
+        from: '628111@c.us',
+        body: 'incoming delivered note',
+        createdAt: new Date('2026-09-09T00:00:00.000Z'),
+      } as Message,
+      {
+        id: 'm-failed',
+        status: MessageStatus.FAILED,
+        direction: MessageDirection.OUTGOING,
+        chatId: '628999@c.us',
+        from: '628999@c.us',
+        body: 'a failed attempt',
+        createdAt: new Date('2026-09-09T12:00:00.000Z'),
+      } as Message,
+    ];
+    // A query-builder fake that evaluates the predicates the service binds, like real SQL would.
+    let captured: Record<string, unknown>;
+    const makeFilteringQb = () => {
+      captured = {};
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockImplementation((_clause: string, params?: Record<string, unknown>) => {
+          Object.assign(captured, params);
+          return qb;
+        }),
+        getManyAndCount: jest.fn().mockImplementation(() => {
+          let matched = rows;
+          const ids = captured.ids as string[] | undefined;
+          if (ids) matched = matched.filter(r => ids.includes(r.id));
+          const statuses = captured.statuses as MessageStatus[] | undefined;
+          if (statuses) matched = matched.filter(r => statuses.includes(r.status));
+          const direction = captured.direction as MessageDirection | undefined;
+          if (direction) matched = matched.filter(r => r.direction === direction);
+          const start = captured.startDate as Date | undefined;
+          if (start) matched = matched.filter(r => r.createdAt >= start);
+          const end = captured.endDate as Date | undefined;
+          if (end) matched = matched.filter(r => r.createdAt <= end);
+          const search = captured.search as string | undefined;
+          if (search) {
+            const needle = search.replaceAll('%', '');
+            matched = matched.filter(
+              r => r.chatId.includes(needle) || r.from.includes(needle) || (r.body ?? '').includes(needle),
+            );
+          }
+          return Promise.resolve([matched, matched.length]);
+        }),
+        getMany: jest.fn().mockImplementation(() => {
+          let matched = rows;
+          const ids = captured.ids as string[] | undefined;
+          if (ids) matched = matched.filter(r => ids.includes(r.id));
+          const statuses = captured.statuses as MessageStatus[] | undefined;
+          if (statuses) matched = matched.filter(r => statuses.includes(r.status));
+          const direction = captured.direction as MessageDirection | undefined;
+          if (direction) matched = matched.filter(r => r.direction === direction);
+          const start = captured.startDate as Date | undefined;
+          if (start) matched = matched.filter(r => r.createdAt >= start);
+          const end = captured.endDate as Date | undefined;
+          if (end) matched = matched.filter(r => r.createdAt <= end);
+          const search = captured.search as string | undefined;
+          if (search) {
+            const needle = search.replaceAll('%', '');
+            matched = matched.filter(
+              r => r.chatId.includes(needle) || r.from.includes(needle) || (r.body ?? '').includes(needle),
+            );
+          }
+          return Promise.resolve(matched);
+        }),
+      };
+      return qb;
+    };
+
+    it('filters by a single status', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages } = await service.getMessages('sess-1', { status: MessageStatus.FAILED });
+      expect(messages.map(m => m.id)).toEqual(['m-failed']);
+    });
+
+    it('filters by a list of statuses', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages } = await service.getMessages('sess-1', {
+        status: [MessageStatus.PENDING, MessageStatus.FAILED],
+      });
+      expect(messages.map(m => m.id).sort()).toEqual(['m-failed', 'm-pending']);
+    });
+
+    it('filters by direction', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages } = await service.getMessages('sess-1', { direction: MessageDirection.OUTGOING });
+      expect(messages.map(m => m.id).sort()).toEqual(['m-failed', 'm-pending']);
+    });
+
+    it('filters by an inclusive createdAt range', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages } = await service.getMessages('sess-1', {
+        startDate: '2026-09-09T00:00:00.000Z',
+        endDate: '2026-09-09T12:00:00.000Z',
+      });
+      expect(messages.map(m => m.id).sort()).toEqual(['m-delivered', 'm-failed']);
+    });
+
+    it('searches the target and body case-sensitively per LIKE semantics', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages } = await service.getMessages('sess-1', { search: '628111' });
+      expect(messages.map(m => m.id)).toEqual(['m-delivered']);
+      const qb2 = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb2);
+      const { messages: byBody } = await service.getMessages('sess-1', { search: 'failed' });
+      expect(byBody.map(m => m.id)).toEqual(['m-failed']);
+    });
+
+    it('combines status and direction with the chatId filter', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { messages, total } = await service.getMessages('sess-1', {
+        chatId: '628999@c.us',
+        status: [MessageStatus.PENDING, MessageStatus.FAILED],
+        direction: MessageDirection.OUTGOING,
+      });
+      expect(messages.map(m => m.id).sort()).toEqual(['m-failed', 'm-pending']);
+      expect(total).toBe(2);
+    });
+
+    it('clearMessages removes exactly the rows the filters match and reports their count', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { deleted } = await service.clearMessages('sess-1', {
+        status: MessageStatus.FAILED,
+      });
+      expect(deleted).toBe(1);
+      expect(repository.delete).toHaveBeenCalledWith(['m-failed']);
+    });
+
+    it('clearMessages is a no-op when nothing matches', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { deleted } = await service.clearMessages('sess-1', { search: 'no-such-row' });
+      expect(deleted).toBe(0);
+      expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it('clearMessages removes a specific row by id', async () => {
+      const qb = makeFilteringQb();
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+      const { deleted } = await service.clearMessages('sess-1', { ids: ['m-pending', 'm-failed'] });
+      expect(deleted).toBe(2);
+      expect(repository.delete).toHaveBeenCalledWith(['m-pending', 'm-failed']);
+    });
+  });
+
   // ── getMessages from-filter (lid resolution becomes a hit) ─────────
   describe('getMessages from-filter resolves a lid to a phone', () => {
     // A group message whose stored author is an unresolved lid, plus a plain DM from the same person.

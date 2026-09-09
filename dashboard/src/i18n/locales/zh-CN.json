@@ -64,7 +64,8 @@
     "infrastructure": "基础设施",
     "plugins": "插件",
     "logs": "日志",
-    "users": "用户"
+    "users": "用户",
+    "messageHistory": "消息历史"
   },
   "chats": {
     "media": {
@@ -975,6 +976,57 @@
     "addTitle": "创建用户",
     "columns": {
       "allowedSessions": "允许的会话"
+    }
+  },
+  "messagesHistory": {
+    "title": "消息历史记录",
+    "subtitle": "浏览网关存储的所有消息 — 按状态、方向、目标或日期筛选。",
+    "session": "会话",
+    "all": "全部",
+    "status": "状态",
+    "direction": "方向",
+    "from": "开始",
+    "to": "结束",
+    "searchPlaceholder": "搜索目标或文本...",
+    "total": "共 {{total}} 条消息",
+    "columns": {
+      "time": "时间",
+      "target": "目标",
+      "contact": "联系人",
+      "type": "类型",
+      "message": "消息",
+      "direction": "方向",
+      "status": "状态",
+      "actions": "操作"
+    },
+    "statuses": {
+      "pending": "待发送",
+      "sent": "已发送",
+      "delivered": "已送达",
+      "read": "已读",
+      "failed": "失败"
+    },
+    "directions": {
+      "incoming": "接收",
+      "outgoing": "发送"
+    },
+    "empty": {
+      "title": "未找到消息",
+      "description": "调整筛选条件或发送消息以填充历史记录。"
+    },
+    "actions": {
+      "resend": "重新发送",
+      "delete": "删除",
+      "clearFiltered": "清除筛选结果",
+      "clearing": "正在清除...",
+      "confirmClear": "确认清除？",
+      "reset": "重置筛选条件"
+    },
+    "toasts": {
+      "resent": "消息已重新发送",
+      "resendError": "重新发送失败",
+      "deleteError": "清除失败",
+      "clearDone": "已清除 {{count}} 条"
     }
   }
 }

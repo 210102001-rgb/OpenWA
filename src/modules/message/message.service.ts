@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm';
 import { SessionService } from '../session/session.service';
 import { EngineRegistry } from '../../engine/engine-registry.service';
@@ -28,6 +28,18 @@ export interface GetMessagesOptions {
   chatId?: string;
   /** Filter by sender. A phone matches stored `@c.us`/`@s.whatsapp.net` ids AND any lid resolving to it. Group messages match on `author` (the real sender) as well as `from` (which holds the group JID). */
   from?: string;
+  /** Filter by delivery status (pending/sent/delivered/read/failed). Accepts a single value or a list. */
+  status?: MessageStatus | MessageStatus[];
+  /** Filter by direction (incoming/outgoing). */
+  direction?: MessageDirection;
+  /** Only messages stored at/after this instant (inclusive). Any value parseable as a JDK/ISO timestamp. */
+  startDate?: string;
+  /** Only messages stored at/before this instant (inclusive). */
+  endDate?: string;
+  /** Free-text match against chat id, sender and body. */
+  search?: string;
+  /** Restrict to specific stored row ids (UUIDs). Used by the history clear for row-level removal. */
+  ids?: string | string[];
   limit?: number;
   offset?: number;
 }
@@ -352,7 +364,6 @@ export class MessageService {
     sessionId: string,
     options: GetMessagesOptions = {},
   ): Promise<{ messages: Message[]; total: number }> {
-    const { chatId, from } = options;
     // Sanitize pagination: a non-finite limit/offset — e.g. `?limit=abc` -> NaN —
     // must never reach TypeORM's take()/skip(). Clamp to sane bounds; fall back to defaults.
     const rawLimit = options.limit;
@@ -367,6 +378,48 @@ export class MessageService {
       .orderBy('message.createdAt', 'DESC')
       .skip(offset)
       .take(limit);
+
+    this.applyMessageHistoryFilters(query, options);
+
+    const [messages, total] = await query.getManyAndCount();
+    return { messages, total };
+  }
+
+  /**
+   * Hard-delete every stored message matching the same filters the history list accepts, so a
+   * filtered "clear" removes exactly the rows the page shows. Unlike `deleteMessage` (which revokes
+   * a live WhatsApp message), this only drops the local log rows. Archive files (rare — media
+   * archiving is off by default) are left in storage; their rows are gone, so they are unreachable.
+   */
+  async clearMessages(sessionId: string, options: GetMessagesOptions): Promise<{ deleted: number }> {
+    const selector = this.messageRepository
+      .createQueryBuilder('message')
+      .where('message.sessionId = :sessionId', { sessionId });
+    this.applyMessageHistoryFilters(selector, options);
+
+    // Select the ids first, then delete in chunks: a SELECT-builder delete is not allowed by
+    // TypeORM, and chunking keeps the IN-list safe under SQLite's 999-variable limit.
+    const matches = await selector.select('message.id').getMany();
+    const ids = matches.map(m => m.id);
+    if (ids.length === 0) return { deleted: 0 };
+    for (let i = 0; i < ids.length; i += 500) {
+      await this.messageRepository.delete(ids.slice(i, i + 500));
+    }
+    return { deleted: ids.length };
+  }
+
+  /**
+   * Applies the optional history filters to a `messages` query builder bound to `message` as its
+   * alias. Shared by the list endpoint and the bulk-clear endpoint so a filtered "delete all"
+   * removes exactly the rows the filters would list.
+   */
+  private applyMessageHistoryFilters(query: SelectQueryBuilder<Message>, options: GetMessagesOptions): void {
+    const { chatId, from, status, direction, startDate, endDate, search, ids } = options;
+
+    if (ids) {
+      const idList = Array.isArray(ids) ? ids : [ids];
+      query.andWhere('message.id IN (:...ids)', { ids: idList });
+    }
 
     if (chatId) {
       // Match across dialects: a stored chatId may be `@s.whatsapp.net` (e.g. an outbound send addressed
@@ -392,8 +445,32 @@ export class MessageService {
       });
     }
 
-    const [messages, total] = await query.getManyAndCount();
-    return { messages, total };
+    if (status) {
+      const statuses = Array.isArray(status) ? status : [status];
+      // Match the stored enum directly: an ack that advanced to delivered/read already updated the
+      // row, so status always reflects the newest ack the engine has seen.
+      query.andWhere('message.status IN (:...statuses)', { statuses });
+    }
+
+    if (direction) {
+      query.andWhere('message.direction = :direction', { direction });
+    }
+
+    if (startDate) {
+      query.andWhere('message.createdAt >= :startDate', { startDate: new Date(startDate) });
+    }
+
+    if (endDate) {
+      query.andWhere('message.createdAt <= :endDate', { endDate: new Date(endDate) });
+    }
+
+    if (search) {
+      // Free-text across target/sender/body. LIKE keeps it usable on SQLite and Postgres alike.
+      const needle = `%${search}%`;
+      query.andWhere('(message.chatId LIKE :search OR message.from LIKE :search OR message.body LIKE :search)', {
+        search: needle,
+      });
+    }
   }
 
   /**

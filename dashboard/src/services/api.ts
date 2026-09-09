@@ -890,6 +890,63 @@ export const auditApi = {
 // =============================================================================
 
 export const messageApi = {
+  // Message-history list with the same filters the backend applyMessageHistoryFilters supports.
+  history: (
+    sessionId: string,
+    params: {
+      status?: string | string[];
+      direction?: string;
+      startDate?: string;
+      endDate?: string;
+      search?: string;
+      chatId?: string;
+      from?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    for (const status of Array.isArray(params.status) ? params.status : [params.status]) {
+      if (status) query.append('status', status);
+    }
+    for (const key of ['direction', 'startDate', 'endDate', 'search', 'chatId', 'from', 'limit', 'offset'] as const) {
+      const value = params[key];
+      if (value !== undefined && value !== '' && value !== null) query.set(key, String(value));
+    }
+    const queryStr = query.toString();
+    return request<{ messages: ChatMessage[]; total: number }>(
+      `/sessions/${sessionId}/messages${queryStr ? `?${queryStr}` : ''}`,
+    );
+  },
+  // Hard-deletes stored local rows matching the given filters (does NOT revoke on WhatsApp).
+  clearHistory: (
+    sessionId: string,
+    params: {
+      status?: string | string[];
+      direction?: string;
+      startDate?: string;
+      endDate?: string;
+      search?: string;
+      chatId?: string;
+      ids?: string | string[];
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    for (const value of Array.isArray(params.status) ? params.status : [params.status]) {
+      if (value) query.append('status', value);
+    }
+    for (const value of Array.isArray(params.ids) ? params.ids : [params.ids]) {
+      if (value) query.append('id', value);
+    }
+    for (const key of ['direction', 'startDate', 'endDate', 'search', 'chatId'] as const) {
+      const value = params[key];
+      if (value !== undefined && value !== '' && value !== null) query.set(key, String(value));
+    }
+    const queryStr = query.toString();
+    return request<{ deleted: number }>(`/sessions/${sessionId}/messages${queryStr ? `?${queryStr}` : ''}`, {
+      method: 'DELETE',
+    });
+  },
   sendText: (sessionId: string, chatId: string, text: string) =>
     request<MessageResponse>(`/sessions/${sessionId}/messages/send-text`, {
       method: 'POST',
