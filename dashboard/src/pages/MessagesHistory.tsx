@@ -120,7 +120,14 @@ export function MessagesHistory() {
 
   useEffect(() => {
     if (sessionId && isConnected) {
-      subscribe(sessionId, ['message.received', 'message.sent', 'message.ack', 'message.revoked', 'message.edited']);
+      subscribe(sessionId, [
+        'message.received',
+        'message.sent',
+        'message.ack',
+        'message.revoked',
+        'message.edited',
+        'message.persisted',
+      ]);
       return () => unsubscribe(sessionId);
     }
   }, [sessionId, isConnected, subscribe, unsubscribe]);

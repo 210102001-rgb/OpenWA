@@ -28,6 +28,7 @@ import {
 } from './send-pacing.service';
 import { SessionOwnershipService } from '../session/session-ownership.service';
 import { HookManager } from '../../core/hooks';
+import { EventsGateway } from '../events/events.gateway';
 import { assertBase64WithinMediaCap, stripBase64DataUri } from './media-cap.util';
 import { SsrfBlockedError, SSRF_BLOCKED_CLIENT_MESSAGE } from '../../common/security/ssrf-guard';
 import { renderTemplate } from '../../common/utils/template-render';
@@ -108,6 +109,7 @@ export class BulkMessageService implements OnApplicationBootstrap {
     private readonly messageService: MessageService,
     private readonly hookManager: HookManager,
     private readonly pacing: SendPacingService,
+    private readonly events: EventsGateway,
     // Trailing @Optional, matching the convention used elsewhere here: the running app always
     // provides it, while direct-construction unit tests omit it and every batch then reads as this
     // node's — which is exactly a single-process deployment.
@@ -406,9 +408,81 @@ export class BulkMessageService implements OnApplicationBootstrap {
     engine: IWhatsAppEngine,
     state: BatchExecutionState,
   ): Promise<void> {
+    // Pre-pass: persist EVERY message PENDING before the first send, so the whole batch appears in
+    // chat history at once — 100 items show as 100 pending rows, then flip to sent/failed one by one
+    // as the batch runs — instead of one row materializing per send. Best-effort and skip-on-fault
+    // exactly like the per-item persist it replaces: a row that fails to store stays absent (that
+    // item is just untrackable) and persistence is never allowed to hold up a send.
+    const pendingRows = await this.persistBatchPendingRows(batch);
     for (let i = batch.currentIndex; i < batch.messages.length; i++) {
-      if (!(await this.processBatchMessage(batch, engine, i, state))) break;
+      const more = await this.processBatchMessage(batch, engine, i, pendingRows[i], state);
+      if (!more) {
+        // The loop stopped early (cancel or stopOnError). `state.results.length` is the index of the
+        // first message that never ran — a result is pushed for every message actually processed —
+        // so the pending rows those unattempted messages left behind are landed on FAILED here. Leave
+        // them pending for the reaper's grace period would show an hour of rows that were never sent.
+        await this.failUnattemptedPendingRows(batch, pendingRows, state.results.length);
+        break;
+      }
     }
+  }
+
+  /**
+   * Persist the whole batch as PENDING up front (best-effort per row) and push each stored row over
+   * the socket so the dashboard history refreshes live. Template variables are resolved here so the
+   * stored body is the real text, but the per-item message:sending gate and media-cap re-check stay
+   * in the send loop: a gate is stateful/side-effecting and must run exactly once, right before each
+   * engine call.
+   */
+  private async persistBatchPendingRows(batch: MessageBatch): Promise<(Message | undefined)[]> {
+    const rows: (Message | undefined)[] = [];
+    for (const msg of batch.messages) {
+      let content: BulkMessageContent = msg.content;
+      try {
+        content = this.applyVariables(msg.content, msg.variables);
+      } catch {
+        // Fall back to the raw content for the stored row; the send loop re-applies variables and
+        // reports an applyVariables failure there as that item's own failure.
+      }
+      const pending = await this.persistPendingMessage(batch.sessionId, msg.chatId, msg.type, content);
+      rows.push(pending);
+      if (pending) {
+        // Snapshot: the same row entity is mutated to SENT/FAILED as the batch runs, so the socket
+        // payload must carry the PENDING state as stored, not the entity we are about to mutate.
+        this.events.emitMessagePersisted(batch.sessionId, { ...(pending as unknown as Record<string, unknown>) });
+      }
+    }
+    return rows;
+  }
+
+  /**
+   * Land the pending rows of messages the loop never got to (cancel or stopOnError stopped it) on
+   * FAILED. These were never attempted, so no message:failed fires — that would claim a delivery
+   * failure for a message never sent; history simply shows them as failed-and-unattempted instead
+   * of pending-forever.
+   */
+  private async failUnattemptedPendingRows(
+    batch: MessageBatch,
+    pendingRows: (Message | undefined)[],
+    fromIndex: number,
+  ): Promise<void> {
+    for (let i = fromIndex; i < pendingRows.length; i++) {
+      const pending = pendingRows[i];
+      if (!pending) continue;
+      await this.failPendingRow(batch.sessionId, pending);
+    }
+  }
+
+  /**
+   * Mark one already-persisted PENDING row FAILED (media payload dropped) and push the change over
+   * the socket so the dashboard flips it live. Best-effort: the send outcome is reported to hooks
+   * and callers regardless of whether this write lands. Never fires message:failed itself — rows
+   * are failed here for engine refusals (reported by the caller) AND for pre-engine policy refusals
+   * (a gate block or pacing 429 is a decision, not a delivery failure).
+   */
+  private async failPendingRow(sessionId: string, pendingRow: Message): Promise<void> {
+    await this.messageService.saveFailedMessage(pendingRow).catch(() => undefined);
+    this.events.emitMessagePersisted(sessionId, { ...(pendingRow as unknown as Record<string, unknown>) });
   }
 
   /**
@@ -419,6 +493,7 @@ export class BulkMessageService implements OnApplicationBootstrap {
     batch: MessageBatch,
     engine: IWhatsAppEngine,
     i: number,
+    pendingRow: Message | undefined,
     state: BatchExecutionState,
   ): Promise<boolean> {
     const { results } = state;
@@ -469,19 +544,6 @@ export class BulkMessageService implements OnApplicationBootstrap {
       // A violation fails just this item (honouring stopOnError) instead of sending it.
       this.assertContentMediaWithinCap(content);
 
-      // Persist the message PENDING before the engine is asked — the same persist-before-send flow
-      // single sends use, so bulk rows show up in chat history as pending → sent (→ delivered/read
-      // via ack) while the batch runs, instead of appearing only after each send already succeeded.
-      // Best-effort: a persistence fault must never block the send that follows — on failure the row
-      // is simply absent and the outcome cannot be tracked, mirroring the old persist-after-send
-      // fallback.
-      const pendingRow: Message | undefined = await this.persistPendingMessage(
-        batch.sessionId,
-        msg.chatId,
-        msg.type,
-        content,
-      );
-
       // Send message based on type. The engine call is bracketed on its own so the pacing breaker
       // hears exactly what the single-send path feeds it (message.service failSend/persistSentState):
       // recordSendFailure only when the ENGINE was asked and refused — never for the pre-engine
@@ -495,12 +557,6 @@ export class BulkMessageService implements OnApplicationBootstrap {
         // engine-state errors from inside this call, and those say nothing about the account.
         if (countsTowardSendBreaker(engineError)) {
           this.pacing.recordSendFailure(batch.sessionId);
-        }
-        // Land the pending row on FAILED (media payload dropped) so history shows the outcome —
-        // the exact terminal-state persistence single sends use. Best-effort like every persistence
-        // step in this loop: the send failure was already reported to the hook below regardless.
-        if (pendingRow) {
-          await this.messageService.saveFailedMessage(pendingRow).catch(() => undefined);
         }
         throw engineError;
       }
@@ -528,6 +584,14 @@ export class BulkMessageService implements OnApplicationBootstrap {
       result.error = sanitized;
       batch.progress.failed++;
       batch.progress.pending--;
+
+      // Land the pre-persisted pending row on FAILED (media payload dropped) so history shows the
+      // outcome — the exact terminal-state persistence single sends use — for the engine refusals
+      // AND the pre-engine policy refusals (gate block, pacing 429, media-cap) above. Best-effort:
+      // a failed row write must never mask the failure already reported to hooks below.
+      if (pendingRow) {
+        await this.failPendingRow(batch.sessionId, pendingRow);
+      }
 
       // Fire message:failed so alerting/analytics plugins observe bulk failures too (previously
       // none) — but NOT for a plugin gate-block (a moderation decision) nor a pacing refusal (a

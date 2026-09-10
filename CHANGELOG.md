@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Message History updates live** — the page subscribes to the events WebSocket and invalidates its query on new WhatsApp traffic (received/sent/ack/revoked/edited), so new rows and status changes appear without reloading; a reconnect after a socket gap re-fetches to catch rows that arrived while disconnected.
 - **Message History date filters reset pagination** — narrowing From/To used to leave you stranded on an out-of-range page that rendered as "no messages"; the page now returns to page 1, and the current page clamps to the last page whenever the result count shrinks.
 - **Message History session selector shows the phone number next to each session** (`Name (number)`, falling back to "No phone") so accounts pinned to several sessions can tell them apart at a glance.
-- **Bulk sends are now tracked in Message History as pending → sent → delivered/read** — each batch message is persisted as `pending` before the engine is asked (the same persist-before-send flow single sends use) and transitioned to `sent`/`failed` afterwards, instead of a row appearing only after it had already succeeded.
+- **Bulk sends are now tracked in Message History as pending → sent → delivered/read** — the whole batch is persisted as `pending` up front (every item shows in history the moment the batch starts, then flips to `sent`/`failed` one-by-one as the engine is asked, with a live `message.persisted` socket event so the dashboard refreshes without polling). Rows that are never attempted because the batch was cancelled or stopped early are landed on `failed` instead of hanging as pending until the reaper's grace period.
 
 ### Fixed
 

@@ -628,6 +628,16 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   }
 
   /**
+   * Emit a stored message's state (PENDING / SENT / FAILED). The `message:persisted` hook is
+   * plugin-only; this socket event lets the dashboard history pages show messages the moment they
+   * are stored — e.g. an entire bulk batch landing as pending before the engine is asked — and flip
+   * to sent/failed as sends progress, without polling.
+   */
+  emitMessagePersisted(sessionId: string, message: Record<string, unknown>) {
+    this.emitToRooms(sessionId, 'message.persisted', message);
+  }
+
+  /**
    * Emit a live delivery-status update. The payload mirrors the `message.ack` webhook exactly
    * (`id`, `messageId`, neutral `status`, and the deprecated legacy numeric `ack`) so a socket
    * client and a webhook consumer see the same shape.

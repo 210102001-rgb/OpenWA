@@ -15,6 +15,7 @@ export type WSServerMessageType = 'subscribed' | 'unsubscribed' | 'event' | 'err
 export const SUBSCRIBABLE_EVENTS = [
   'message.received',
   'message.sent',
+  'message.persisted',
   'message.ack',
   'message.revoked',
   'message.reaction',

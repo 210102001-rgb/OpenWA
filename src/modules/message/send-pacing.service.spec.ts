@@ -401,9 +401,10 @@ describe('send paths consult the governor', () => {
         update: jest.fn().mockResolvedValue({ affected: 1 }),
       } as never,
       { get: () => engine } as never,
-      { saveOutgoingMessage: jest.fn() } as never,
+      { saveOutgoingMessage: jest.fn(), persistSentState: jest.fn(), saveFailedMessage: jest.fn() } as never,
       hookManager as never,
       pacing as never,
+      { emitMessagePersisted: jest.fn() } as never,
     );
 
     await (service as unknown as { processBatch: (id: string) => Promise<void> }).processBatch('b1');

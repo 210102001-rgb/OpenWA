@@ -16,6 +16,7 @@ import { MessageService } from './message.service';
 import { SendPacingService, SEND_PACING_LIMITED } from './send-pacing.service';
 import { SessionOwnershipService } from '../session/session-ownership.service';
 import { HookManager } from '../../core/hooks';
+import { EventsGateway } from '../events/events.gateway';
 import { SsrfBlockedError } from '../../common/security/ssrf-guard';
 
 /** Regression lock for the terminal-status decision (cancel-clobber + stopOnError overwrite bugs). */
@@ -89,6 +90,7 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
               .mockImplementation((_e: string, d: unknown) => Promise.resolve({ continue: true, data: d })),
           },
         },
+        { provide: EventsGateway, useValue: { emitMessagePersisted: jest.fn() } },
       ],
     }).compile();
     service = module.get<BulkMessageService>(BulkMessageService);
@@ -164,6 +166,7 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
                 .mockImplementation((_e: string, d: unknown) => Promise.resolve({ continue: true, data: d })),
             },
           },
+          { provide: EventsGateway, useValue: { emitMessagePersisted: jest.fn() } },
           {
             provide: SessionOwnershipService,
             useValue: {
@@ -251,6 +254,7 @@ describe('BulkMessageService.processBatch', () => {
   let engines: EngineRegistry;
   let hookManager: { execute: jest.Mock };
   let pacing: { assertSendAllowed: jest.Mock; recordSendFailure: jest.Mock; recordSendSuccess: jest.Mock };
+  let events: { emitMessagePersisted: jest.Mock };
 
   const makeBatch = (messageCount: number): MessageBatch =>
     ({
@@ -293,6 +297,7 @@ describe('BulkMessageService.processBatch', () => {
       recordSendFailure: jest.fn(),
       recordSendSuccess: jest.fn(),
     };
+    events = { emitMessagePersisted: jest.fn() };
     repo = {
       findOne: jest.fn(),
       save: jest.fn().mockImplementation(b => Promise.resolve(b)),
@@ -310,6 +315,7 @@ describe('BulkMessageService.processBatch', () => {
           useValue: pacing,
         },
         { provide: HookManager, useValue: hookManager },
+        { provide: EventsGateway, useValue: events },
       ],
     }).compile();
     service = module.get<BulkMessageService>(BulkMessageService);
@@ -372,6 +378,20 @@ describe('BulkMessageService.processBatch', () => {
     expect(messageService.saveFailedMessage).not.toHaveBeenCalled();
   });
 
+  it('persists the ENTIRE batch as PENDING up front, before any send (100 items show as 100 pending rows)', async () => {
+    repo.findOne.mockResolvedValue(makeBatch(3));
+
+    await runProcessBatch();
+
+    // All three rows are stored before the first engine call; the pre-pass runs before the send loop.
+    expect(messageService.saveOutgoingMessage).toHaveBeenCalledTimes(3);
+    expect(engine.sendTextMessage).toHaveBeenCalledTimes(3);
+    // Each stored row is pushed over the socket so the dashboard refreshes live as the batch lands.
+    expect(events.emitMessagePersisted).toHaveBeenCalledTimes(3);
+    // And each row transitions SENT after its own send completes.
+    expect(messageService.persistSentState).toHaveBeenCalledTimes(3);
+  });
+
   it('runs the message:sending gate for each bulk message (bulk no longer bypasses moderation)', async () => {
     repo.findOne.mockResolvedValue(makeBatch(1));
 
@@ -385,13 +405,15 @@ describe('BulkMessageService.processBatch', () => {
     expect(engine.sendTextMessage).toHaveBeenCalledWith('c0@c.us', 'hi');
   });
 
-  it('fails just the plugin-blocked message (continue:false) without calling the engine for it', async () => {
+  it('fails just the plugin-blocked message (row FAILED, engine never called for it)', async () => {
     repo.findOne.mockResolvedValue(makeBatch(1));
     hookManager.execute.mockResolvedValueOnce({ continue: false, data: {} }); // block message 0
 
     await runProcessBatch();
 
     expect(engine.sendTextMessage).not.toHaveBeenCalled();
+    // The pre-persisted pending row lands FAILED so history shows the block decided against it.
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
   });
 
   it('fires message:failed when a bulk send fails (bulk failures were previously invisible to plugins)', async () => {
@@ -464,6 +486,8 @@ describe('BulkMessageService.processBatch', () => {
     expect(engine.sendTextMessage).not.toHaveBeenCalled();
     expect(hookManager.execute).not.toHaveBeenCalledWith('message:failed', expect.anything(), expect.anything());
     expect(pacing.recordSendFailure).not.toHaveBeenCalled();
+    // ...but the pre-persisted row still lands FAILED, so history shows the policy refusal happened.
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
   });
 
   it('sends a bulk audio item with ptt as a voice note and persists type "voice"', async () => {
@@ -570,6 +594,9 @@ describe('BulkMessageService.processBatch', () => {
 
     // Only the first message (before the guarded cadence write saw the cancel) was sent.
     expect(engine.sendTextMessage).toHaveBeenCalledTimes(1);
+    // The two messages the loop never reached leave behind their pending rows — landed on FAILED so
+    // history shows them as never-attempted instead of stuck pending.
+    expect(messageService.saveFailedMessage).toHaveBeenCalledTimes(2);
     // The terminal write persists CANCELLED with reconciled counters — never a PROCESSING rewrite.
     const savedBatch = (repo.save.mock.calls as [MessageBatch][]).at(-1)![0];
     expect(savedBatch.status).toBe(BatchStatus.CANCELLED);
@@ -623,6 +650,8 @@ describe('BulkMessageService.processBatch', () => {
     await runProcessBatch();
 
     expect(engine.sendTextMessage).toHaveBeenCalledTimes(1); // the remaining two items were not sent
+    // Their pending rows are landed on FAILED (never-attempted → not stuck as pending forever).
+    expect(messageService.saveFailedMessage).toHaveBeenCalledTimes(2);
     const savedBatch = (repo.save.mock.calls as [MessageBatch][]).at(-1)![0];
     expect(savedBatch.status).toBe(BatchStatus.CANCELLED);
     // No guarded write ever carried a non-cancelled terminal status back to the row.
@@ -779,6 +808,7 @@ describe('BulkMessageService.cancelBatch', () => {
           },
         },
         { provide: HookManager, useValue: { execute: jest.fn() } },
+        { provide: EventsGateway, useValue: { emitMessagePersisted: jest.fn() } },
       ],
     }).compile();
     service = module.get(BulkMessageService);
@@ -869,6 +899,7 @@ describe('BulkMessageService.createBatch base64 media cap', () => {
               .mockImplementation((_e: string, d: unknown) => Promise.resolve({ continue: true, data: d })),
           },
         },
+        { provide: EventsGateway, useValue: { emitMessagePersisted: jest.fn() } },
       ],
     }).compile();
     service = module.get<BulkMessageService>(BulkMessageService);
