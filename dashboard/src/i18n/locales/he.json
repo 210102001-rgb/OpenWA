@@ -1001,7 +1001,6 @@
     "columns": {
       "time": "שעה",
       "target": "יעד",
-      "contact": "איש קשר",
       "type": "סוג",
       "message": "הודעה",
       "direction": "כיוון",

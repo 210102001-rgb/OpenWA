@@ -992,7 +992,6 @@
     "columns": {
       "time": "時間",
       "target": "目標",
-      "contact": "聯絡人",
       "type": "類型",
       "message": "訊息",
       "direction": "方向",

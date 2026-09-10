@@ -992,7 +992,6 @@
     "columns": {
       "time": "시간",
       "target": "대상",
-      "contact": "연락처",
       "type": "유형",
       "message": "메시지",
       "direction": "방향",

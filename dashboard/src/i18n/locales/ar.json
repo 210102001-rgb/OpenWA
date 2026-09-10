@@ -1007,7 +1007,6 @@
     "columns": {
       "time": "الوقت",
       "target": "الوجهة",
-      "contact": "جهة الاتصال",
       "type": "النوع",
       "message": "الرسالة",
       "direction": "الاتجاه",

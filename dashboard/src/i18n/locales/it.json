@@ -992,7 +992,6 @@
     "columns": {
       "time": "Ora",
       "target": "Destinazione",
-      "contact": "Contatto",
       "type": "Tipo",
       "message": "Messaggio",
       "direction": "Direzione",

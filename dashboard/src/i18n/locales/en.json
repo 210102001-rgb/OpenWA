@@ -593,7 +593,6 @@
     "columns": {
       "time": "Time",
       "target": "Target",
-      "contact": "Contact",
       "type": "Type",
       "message": "Message",
       "direction": "Direction",

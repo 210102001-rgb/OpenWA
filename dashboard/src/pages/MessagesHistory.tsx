@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, Loader2, FileText, AlertCircle, RotateCcw, Trash2 } from 'lucide-react';
 import type { ChatMessage } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useWebSocket } from '../hooks/useWebSocket';
+import { nextReconnectState } from '../utils/reconnectState';
 import {
   useSessionsQuery,
   useMessageHistoryQuery,
@@ -88,6 +91,57 @@ export function MessagesHistory() {
   const messages: ChatMessage[] = data?.messages ?? [];
   const total: number = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit);
+
+  useEffect(() => {
+    if (!isLoading && totalPages > 0 && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages, isLoading]);
+
+  const queryClient = useQueryClient();
+
+  // Refresh the page live when WhatsApp traffic lands: the query has staletime (15s) but no polling,
+  // so without an invalidation signal the table would stay frozen even as new rows are stored.
+  const refreshHistory = useCallback(
+    (event: { sessionId: string }) => {
+      if (event.sessionId === sessionId) {
+        void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+      }
+    },
+    [queryClient, sessionId],
+  );
+
+  const { isConnected, subscribe, unsubscribe } = useWebSocket({
+    onMessage: refreshHistory,
+    onMessageAck: refreshHistory,
+    onMessageRevoked: refreshHistory,
+    onMessageEdited: refreshHistory,
+  });
+
+  useEffect(() => {
+    if (sessionId && isConnected) {
+      subscribe(sessionId, ['message.received', 'message.sent', 'message.ack', 'message.revoked', 'message.edited']);
+      return () => unsubscribe(sessionId);
+    }
+  }, [sessionId, isConnected, subscribe, unsubscribe]);
+
+  // A transient WebSocket gap means message events were missed while disconnected. On a reconnect
+  // (isConnected false→true after a prior connect), invalidate so the table catches up on rows the
+  // gap hid. Same state machine as the Chats page (utils/reconnectState).
+  const reconnectHadConnected = useRef(false);
+  const reconnectWasDisconnected = useRef(false);
+  useEffect(() => {
+    const decision = nextReconnectState({
+      isConnected,
+      hadConnected: reconnectHadConnected.current,
+      wasDisconnected: reconnectWasDisconnected.current,
+    });
+    reconnectHadConnected.current = decision.hadConnected;
+    reconnectWasDisconnected.current = decision.wasDisconnected;
+    if (decision.invalidate && sessionId) {
+      void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+    }
+  }, [isConnected, sessionId, queryClient]);
 
   const resendMutation = useResendMessageMutation(sessionId);
   const clearMutation = useClearHistoryMutation(sessionId);
@@ -225,12 +279,28 @@ export function MessagesHistory() {
 
         <div className="filter-group date-filter">
           <span className="filter-label">{t('messagesHistory.from')}</span>
-          <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+          <input
+            type="date"
+            value={startDate}
+            onChange={e => {
+              setStartDate(e.target.value);
+              setPage(1);
+              setConfirmClear(false);
+            }}
+          />
         </div>
 
         <div className="filter-group date-filter">
           <span className="filter-label">{t('messagesHistory.to')}</span>
-          <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+          <input
+            type="date"
+            value={endDate}
+            onChange={e => {
+              setEndDate(e.target.value);
+              setPage(1);
+              setConfirmClear(false);
+            }}
+          />
         </div>
 
         <div className="search-input">
@@ -277,7 +347,6 @@ export function MessagesHistory() {
             <div className="table-row header">
               <span>{t('messagesHistory.columns.time')}</span>
               <span>{t('messagesHistory.columns.target')}</span>
-              <span>{t('messagesHistory.columns.contact')}</span>
               <span>{t('messagesHistory.columns.type')}</span>
               <span>{t('messagesHistory.columns.message')}</span>
               <span>{t('messagesHistory.columns.direction')}</span>
@@ -295,7 +364,6 @@ export function MessagesHistory() {
                 <div key={message.id} className="table-row">
                   <span className="timestamp">{formatTimestamp(message.createdAt)}</span>
                   <span className="target">{message.chatId}</span>
-                  <span className="contact">{message.chatName || '—'}</span>
                   <span className="type-badge">{message.type}</span>
                   <span className="body">{bodyLabel(message)}</span>
                   <span className={`direction-badge ${message.direction}`}>
