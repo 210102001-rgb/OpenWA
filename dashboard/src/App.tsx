@@ -145,10 +145,10 @@ function AppContent() {
               <Route index element={<Dashboard />} />
               <Route path="sessions" element={<Sessions />} />
               <Route path="chats" element={<Chats />} />
-              <Route path="webhooks" element={<Webhooks />} />
+              {role === 'admin' && <Route path="webhooks" element={<Webhooks />} />}
               <Route path="templates" element={<Templates />} />
               {role === 'admin' && !scoped && <Route path="users" element={<Users />} />}
-              <Route path="logs" element={<Logs />} />
+              {role === 'admin' && <Route path="logs" element={<Logs />} />}
               <Route path="message-tester" element={<MessageTester />} />
               <Route path="message-history" element={<MessagesHistory />} />
               {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
