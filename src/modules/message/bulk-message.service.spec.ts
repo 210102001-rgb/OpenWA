@@ -9,7 +9,6 @@ import {
   resolveMaxConcurrentBatches,
 } from './bulk-message.service';
 import { MessageBatch, BatchStatus, BatchMessageStatus, BatchMessageResult } from './entities/message-batch.entity';
-import { MessageStatus } from './entities/message.entity';
 import { SendBulkMessageDto } from './dto/bulk-message.dto';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import type { IWhatsAppEngine } from '../../engine/interfaces/whatsapp-engine.interface';
@@ -238,7 +237,11 @@ describe('sanitizeBatchError', () => {
 describe('BulkMessageService.processBatch', () => {
   let service: BulkMessageService;
   let repo: { findOne: jest.Mock; save: jest.Mock; update: jest.Mock };
-  let messageService: { saveOutgoingMessage: jest.Mock };
+  let messageService: {
+    saveOutgoingMessage: jest.Mock;
+    persistSentState: jest.Mock;
+    saveFailedMessage: jest.Mock;
+  };
   let engine: {
     sendTextMessage: jest.Mock;
     sendImageMessage?: jest.Mock;
@@ -270,7 +273,18 @@ describe('BulkMessageService.processBatch', () => {
     engine = { sendTextMessage: jest.fn().mockResolvedValue({ id: 'wa1', timestamp: 111 }) };
     engines = new EngineRegistry();
     engines.set('s1', engine as unknown as IWhatsAppEngine);
-    messageService = { saveOutgoingMessage: jest.fn().mockResolvedValue(undefined) };
+    messageService = {
+      // saveOutgoingMessage returns the stored pending row the send path later transitions.
+      saveOutgoingMessage: jest.fn().mockResolvedValue({
+        id: 'pending-row',
+        sessionId: 's1',
+        chatId: 'c0@c.us',
+        type: 'text',
+        status: 'pending',
+      }),
+      persistSentState: jest.fn().mockResolvedValue({ messageId: 'wa1', timestamp: 111 }),
+      saveFailedMessage: jest.fn().mockResolvedValue(undefined),
+    };
     hookManager = {
       execute: jest.fn().mockImplementation((_e: string, data: unknown) => Promise.resolve({ continue: true, data })),
     };
@@ -340,20 +354,22 @@ describe('BulkMessageService.processBatch', () => {
     expect(inFlightMarkers().has('b1')).toBe(false);
   });
 
-  it('persists every sent message so it appears in chat history / stats', async () => {
+  it('persists every sent message as PENDING, then transitions it to SENT (chat history / stats)', async () => {
     repo.findOne.mockResolvedValue(makeBatch(1));
 
     await runProcessBatch();
 
+    // Persisted BEFORE the engine call as PENDING (no status override → saveOutgoingMessage defaults).
     expect(messageService.saveOutgoingMessage).toHaveBeenCalledWith(
       's1',
-      expect.objectContaining({
-        waMessageId: 'wa1',
-        chatId: 'c0@c.us',
-        type: 'text',
-        status: MessageStatus.SENT,
-      }),
+      expect.objectContaining({ chatId: 'c0@c.us', type: 'text', body: 'hi' }),
     );
+    // The post-send transition reuses the single-send funnel with the stored row + engine result.
+    expect(messageService.persistSentState).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }), {
+      id: 'wa1',
+      timestamp: 111,
+    });
+    expect(messageService.saveFailedMessage).not.toHaveBeenCalled();
   });
 
   it('runs the message:sending gate for each bulk message (bulk no longer bypasses moderation)', async () => {
@@ -422,6 +438,17 @@ describe('BulkMessageService.processBatch', () => {
     // single-send path (message.service failSend). A success never happened, so no reset.
     expect(pacing.recordSendFailure).toHaveBeenCalledWith('s1');
     expect(pacing.recordSendSuccess).not.toHaveBeenCalled();
+  });
+
+  it('lands an engine-refused item on FAILED via the pending row, so history shows the outcome', async () => {
+    repo.findOne.mockResolvedValue(makeBatch(1));
+    engine.sendTextMessage.mockRejectedValueOnce(new Error('boom'));
+
+    await runProcessBatch();
+
+    // The PENDING row persisted before the send is the one marked FAILED (single-send funnel).
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
+    expect(messageService.persistSentState).not.toHaveBeenCalled();
   });
 
   it('a pacing 429 fails the item WITHOUT a message:failed hook or a breaker increment (policy, not delivery)', async () => {

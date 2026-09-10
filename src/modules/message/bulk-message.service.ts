@@ -17,7 +17,7 @@ import {
   BatchMessageResult,
 } from './entities/message-batch.entity';
 import { SendBulkMessageDto } from './dto/bulk-message.dto';
-import { MessageStatus } from './entities/message.entity';
+import { Message } from './entities/message.entity';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { MessageService } from './message.service';
 import {
@@ -465,9 +465,22 @@ export class BulkMessageService implements OnApplicationBootstrap {
       content = (gate.data as { input: BulkMessageContent }).input;
 
       // Re-validate the ACTUAL outbound payload against the media cap: template variables and a
-      // gate rewrite can grow base64 media past the limit createBatch verified on the raw input.
+      // gate rewrite can grow base64 media past the cap createBatch verified on the raw input.
       // A violation fails just this item (honouring stopOnError) instead of sending it.
       this.assertContentMediaWithinCap(content);
+
+      // Persist the message PENDING before the engine is asked — the same persist-before-send flow
+      // single sends use, so bulk rows show up in chat history as pending → sent (→ delivered/read
+      // via ack) while the batch runs, instead of appearing only after each send already succeeded.
+      // Best-effort: a persistence fault must never block the send that follows — on failure the row
+      // is simply absent and the outcome cannot be tracked, mirroring the old persist-after-send
+      // fallback.
+      const pendingRow: Message | undefined = await this.persistPendingMessage(
+        batch.sessionId,
+        msg.chatId,
+        msg.type,
+        content,
+      );
 
       // Send message based on type. The engine call is bracketed on its own so the pacing breaker
       // hears exactly what the single-send path feeds it (message.service failSend/persistSentState):
@@ -483,6 +496,12 @@ export class BulkMessageService implements OnApplicationBootstrap {
         if (countsTowardSendBreaker(engineError)) {
           this.pacing.recordSendFailure(batch.sessionId);
         }
+        // Land the pending row on FAILED (media payload dropped) so history shows the outcome —
+        // the exact terminal-state persistence single sends use. Best-effort like every persistence
+        // step in this loop: the send failure was already reported to the hook below regardless.
+        if (pendingRow) {
+          await this.messageService.saveFailedMessage(pendingRow).catch(() => undefined);
+        }
         throw engineError;
       }
       this.pacing.recordSendSuccess(batch.sessionId);
@@ -493,10 +512,13 @@ export class BulkMessageService implements OnApplicationBootstrap {
       batch.progress.sent++;
       batch.progress.pending--;
 
-      // Persist like a single send so the message shows in chat history + stats. The engine echo
-      // (onMessageCreate) fires the webhook/WS but does NOT write the DB, so without this the
-      // bulk-sent message is invisible to the messages table.
-      await this.persistSentMessage(batch.sessionId, msg.chatId, msg.type, content, messageResult);
+      // Transition the pending row to SENT (waMessageId + timestamp). Reuses the single-send funnel,
+      // so the index/emission reconcile and the own-send-echo merge apply to bulk rows too. Best-effort
+      // for the same reason persist-after-send was: a persist fault must never flip a message that
+      // actually went out to FAILED.
+      if (pendingRow) {
+        await this.messageService.persistSentState(pendingRow, messageResult).catch(() => undefined);
+      }
 
       this.logger.debug(`Batch ${batch.batchId}: Sent message ${i + 1}/${batch.messages.length} to ${msg.chatId}`);
     } catch (error) {
@@ -668,41 +690,46 @@ export class BulkMessageService implements OnApplicationBootstrap {
   }
 
   /**
-   * Persist a successfully-sent batch message via the shared single-send persistence path, so it
-   * shows up in chat history and stats like any other outgoing message. Best-effort: a persistence
-   * failure must never flip a message that actually went out to FAILED.
+   * Persist one batch message as PENDING before the engine is asked, mirroring the single-send flow so
+   * it is visible in chat history ("pending → sent → delivered/read") while the batch runs. Best-effort:
+   * a persistence fault must never block the send that follows — on failure the message still goes out
+   * and is simply absent from history, exactly the old persist-after-send fallback. Returns the stored
+   * row, which the post-send path transitions to SENT/FAILED, or undefined when it was not stored.
    */
-  private async persistSentMessage(
+  private async persistPendingMessage(
     sessionId: string,
     chatId: string,
     type: string,
     content: BulkMessageContent,
-    result: MessageResult,
-  ): Promise<void> {
-    const media = content.image ?? content.video ?? content.audio ?? content.document;
-    // A bulk audio item flagged ptt is a voice note; store it in the 'voice' bucket like inbound PTT.
-    const persistType = type === 'audio' && content.audio?.ptt ? 'voice' : type;
+  ): Promise<Message | undefined> {
     try {
-      await this.messageService.saveOutgoingMessage(sessionId, {
-        waMessageId: result.id,
+      return await this.messageService.saveOutgoingMessage(sessionId, {
         chatId,
         body: content.text ?? content.caption ?? '',
-        type: persistType,
-        timestamp: result.timestamp,
-        status: MessageStatus.SENT,
-        metadata: media
-          ? {
-              media: {
-                mimetype: media.mimetype,
-                data: stripBase64DataUri(media.base64) || media.url,
-                filename: media.filename,
-              },
-            }
-          : undefined,
+        type: this.persistTypeOf(type, content),
+        metadata: this.bulkMessageMetadata(content),
       });
     } catch (error) {
-      this.logger.warn(`Batch message persisted-after-send failed: ${String(error)}`);
+      this.logger.warn(`Batch message persisted-as-pending failed: ${String(error)}`);
+      return undefined;
     }
+  }
+
+  /** A bulk audio item flagged ptt is a voice note; store it in the 'voice' bucket like inbound PTT. */
+  private persistTypeOf(type: string, content: BulkMessageContent): string {
+    return type === 'audio' && content.audio?.ptt ? 'voice' : type;
+  }
+
+  private bulkMessageMetadata(content: BulkMessageContent): Record<string, unknown> | undefined {
+    const media = content.image ?? content.video ?? content.audio ?? content.document;
+    if (!media) return undefined;
+    return {
+      media: {
+        mimetype: media.mimetype,
+        data: stripBase64DataUri(media.base64) || media.url,
+        filename: media.filename,
+      },
+    };
   }
 
   private sendMessage(

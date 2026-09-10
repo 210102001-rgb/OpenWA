@@ -9,7 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Message History no longer shows the "Contact" column** — `chatName` was only ever populated for inbound 1:1 rows (outgoing and group rows rendered a bare `—`), so the column added noise instead of a contact; removing it gives the message body the space it was squeezed out of.
+- **Message History updates live** — the page subscribes to the events WebSocket and invalidates its query on new WhatsApp traffic (received/sent/ack/revoked/edited), so new rows and status changes appear without reloading; a reconnect after a socket gap re-fetches to catch rows that arrived while disconnected.
+- **Message History date filters reset pagination** — narrowing From/To used to leave you stranded on an out-of-range page that rendered as "no messages"; the page now returns to page 1, and the current page clamps to the last page whenever the result count shrinks.
 - **Message History session selector shows the phone number next to each session** (`Name (number)`, falling back to "No phone") so accounts pinned to several sessions can tell them apart at a glance.
+- **Bulk sends are now tracked in Message History as pending → sent → delivered/read** — each batch message is persisted as `pending` before the engine is asked (the same persist-before-send flow single sends use) and transitioned to `sent`/`failed` afterwards, instead of a row appearing only after it had already succeeded.
+
+### Fixed
+
+- **The Message History table no longer misaligns at tablet widths** — the 7-column CSS grid at ≤1080px clashed with the 8 rendered cells, so the action buttons wrapped onto their own implicit row and pushed the message column out of view.
 
 ## [0.14.5] - 2026-09-09
 

@@ -743,11 +743,12 @@ export class MessageService {
   }
 
   /**
-   * Persist a send as FAILED, dropping any outbound media payload first. A failed row's media base64
+   * Mark a send as FAILED, dropping any outbound media payload first. A failed row's media base64
    * (often multi-MB) is never displayed or retried, so keeping it only bloats the messages table; the
-   * mimetype/filename are kept so the row still describes what was attempted.
+   * mimetype/filename are kept so the row still describes what was attempted. Shared with
+   * BulkMessageService so a bulk item's pending row lands on the same terminal state as a single send.
    */
-  private async saveFailedMessage(message: Message): Promise<void> {
+  async saveFailedMessage(message: Message): Promise<void> {
     const media = (message.metadata as { media?: { data?: unknown } } | undefined)?.media;
     if (media) {
       delete media.data;
@@ -759,17 +760,19 @@ export class MessageService {
   }
 
   /**
-   * Persist the SENT state AFTER the engine has already accepted the message. The send already
-   * succeeded, so a failure to write the SENT row must NOT be surfaced as a send failure — a transient
-   * DB fault would otherwise mark a delivered message permanently FAILED and (for text) fire
-   * `message:failed`. Log and return success instead.
+   * Persist the SENT state AFTER the engine has already accepted the message. Shared with
+   * BulkMessageService: a bulk item's pending row transitions here once the engine accepts it, so the
+   * history progression is identical to a single send. The send already succeeded, so a failure to
+   * write the SENT row must NOT be surfaced as a send failure — a transient DB fault would otherwise
+   * mark a delivered message permanently FAILED and (for text) fire `message:failed`. Log and return
+   * success instead.
    */
-  private async persistSentState(message: Message, result: MessageResult): Promise<MessageResponseDto> {
+  async persistSentState(message: Message, result: MessageResult): Promise<MessageResponseDto> {
     // A send whose engine couldn't read the sent message's id back reports an empty id — a forward that
     // can't recover the copy, or a WhatsApp Web build that renamed the id field out from under the
     // engine. Leave waMessageId unset (NULL) so no ack mis-matches it.
     // The engine accepted the message, so whatever streak the breaker was tracking is over. Recorded
-    // here rather than at each call site for the same reason failSend is: one funnel, twelve senders.
+    // here rather than at each call site for the same reason failSend is: one funnel, thirteen senders.
     this.pacing.recordSendSuccess(message.sessionId);
     if (result.id) message.waMessageId = result.id;
     message.status = MessageStatus.SENT;
