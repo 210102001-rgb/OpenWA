@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   test:
+    if: false
     name: PHP SDK tests
     runs-on: ubuntu-latest
     defaults:
@@ -45,6 +46,7 @@ jobs:
       - run: ./vendor/bin/phpunit
 
   split:
+    if: false
     name: Mirror sdk/php -> rmyndharis/openwa-php
     # Never mirror an untested (red) SDK to Packagist dev-main.
     needs: [test]

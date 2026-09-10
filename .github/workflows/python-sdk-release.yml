@@ -23,6 +23,7 @@ permissions:
 
 jobs:
   publish:
+    if: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
