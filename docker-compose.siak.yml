@@ -1,0 +1,90 @@
+# SIAK instance overlay — second OpenWA stack on the SAME host as the main stack.
+#
+# The main docker-compose.yml hardcodes container names, ports, volumes and networks,
+# so a plain second `up` collides (container-name conflict, volume project mismatch).
+# This overlay renames everything with a `-siak` suffix, moves the API to 2787 and
+# joins the main stack's networks as external. The main stack MUST be up first
+# (it owns openwa-network + openwa-internal-docker).
+#
+# Usage (from the repo root):
+#   docker compose -p siak -f docker-compose.yml -f docker-compose.siak.yml --profile postgres up -d --build
+# Dashboard + API: http://<host>:2787
+#
+# DATA WARNING: this stack uses FRESH volumes (siak_*). Sessions must be re-created
+# and re-paired (fresh QR scan). To keep the OLD siak data instead, inspect the old
+# containers' mounts (docker inspect openwa-api-siak) and point siak-data/siak-db-data
+# at those existing volume names.
+
+services:
+  openwa-api:
+    container_name: openwa-api-siak
+    ports:
+      - '0.0.0.0:2787:2785'
+    volumes:
+      - siak-data:/app/data
+      - ./docker-compose.yml:/app/docker-compose.yml:ro
+    environment:
+      # Pinned (not blank-forwarded) so SIAK is deterministically Postgres-backed
+      # regardless of the host .env / dashboard-saved config of the main stack.
+      - DATABASE_TYPE=postgres
+      - DATABASE_NAME=${DATABASE_NAME:-openwa}
+      - DATABASE_HOST=openwa-postgres-siak
+      - DATABASE_PORT=5432
+      - DATABASE_USERNAME=${DATABASE_USERNAME:-openwa}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-}
+    depends_on:
+      docker-proxy:
+        condition: service_started
+        required: false
+      postgres:
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+        required: false
+
+  docker-proxy:
+    container_name: openwa-docker-proxy-siak
+
+  postgres:
+    container_name: openwa-postgres-siak
+    # No host port: the main stack already maps 127.0.0.1:5432. Reachable in-cluster
+    # as openwa-postgres-siak.
+    ports: []
+    volumes:
+      - siak-db-data:/var/lib/postgresql/data
+      - ./scripts/postgres-init-schema.sh:/docker-entrypoint-initdb.d/01-create-schema.sh:ro
+
+  redis:
+    container_name: openwa-redis-siak
+    volumes:
+      - siak-redis-data:/data
+
+  minio:
+    container_name: openwa-minio-siak
+    # Shifted host ports: the main stack owns 9000/9001 when its minio profile is up.
+    ports:
+      - '0.0.0.0:9002:9000'
+      - '0.0.0.0:9003:9001'
+    volumes:
+      - siak-minio-data:/data
+
+volumes:
+  siak-data:
+    name: siak_openwa-data
+    driver: local
+  siak-db-data:
+    name: siak_openwa-db-data
+    driver: local
+  siak-redis-data:
+    name: siak_redis-data
+    driver: local
+  siak-minio-data:
+    name: siak_minio-data
+    driver: local
+
+networks:
+  openwa-network:
+    external: true
+  internal-docker:
+    external: true
