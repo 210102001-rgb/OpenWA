@@ -1,0 +1,232 @@
+# SIAK legacy instance — for the ~/OpenWa_Siak folder (the ORIGINAL siak stack).
+#
+# Difference vs docker-compose.siak.yml (overlay): this is a FULL standalone file that
+# reuses the legacy volumes, so the old data + Postgres DB are kept as-is (no re-pair).
+# Copy this file to ~/OpenWa_Siak/docker-compose.yml, then up from that folder.
+#
+# Non-negotiable requirements:
+#   - ~/OpenWa_Siak/.env MUST keep the ORIGINAL DATABASE_PASSWORD (the pgdata volume was
+#     initialized with it; a different value breaks DB auth). Do NOT rotate it.
+#   - siak-data / siak-db-data are external: they must already exist from the old stack.
+#   - Migrations run automatically on boot but are additive-only; existing data is untouched.
+
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    container_name: openwa-docker-proxy-siak
+    restart: unless-stopped
+    networks:
+      - internal-docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      VOLUMES: 1
+      INFO: 1
+      PING: 1
+      POST: 1
+    labels:
+      - 'com.openwa.service=docker-proxy'
+      - 'com.openwa.core=true'
+
+  openwa-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: openwa-api-siak
+    restart: unless-stopped
+    stop_grace_period: 45s
+    networks:
+      - openwa-network
+      - internal-docker
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: ${OPENWA_PIDS_LIMIT:-2048}
+    mem_limit: ${OPENWA_MEM_LIMIT:-2g}
+    ports:
+      - '0.0.0.0:2787:2785'
+    expose:
+      - '2785'
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - HOME=/tmp
+      - XDG_CONFIG_HOME=/tmp/.config
+      - XDG_CACHE_HOME=/tmp/.cache
+      - PORT=2785
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      # Pinned to the legacy SIAK Postgres. DATABASE_PASSWORD comes from this folder's
+      # .env and MUST equal the original value (see header). Everything else stays
+      # blank-forwarded so the dashboard-saved config in the reused volume keeps working.
+      - DATABASE_TYPE=postgres
+      - DATABASE_NAME=${DATABASE_NAME:-openwa}
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USERNAME=${DATABASE_USERNAME:-openwa}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-}
+      - POSTGRES_SCHEMA=${POSTGRES_SCHEMA:-}
+      - DATABASE_SYNCHRONIZE=${DATABASE_SYNCHRONIZE:-false}
+      - ENGINE_TYPE=${ENGINE_TYPE:-}
+      - SESSION_DATA_PATH=${SESSION_DATA_PATH:-}
+      - PUPPETEER_HEADLESS=${PUPPETEER_HEADLESS:-}
+      - PUPPETEER_ARGS=${PUPPETEER_ARGS:-}
+      - WWEBJS_WEB_VERSION=${WWEBJS_WEB_VERSION:-}
+      - WWEBJS_WEB_VERSION_REMOTE_PATH=${WWEBJS_WEB_VERSION_REMOTE_PATH:-}
+      - WWEBJS_AUTH_TIMEOUT_MS=${WWEBJS_AUTH_TIMEOUT_MS:-}
+      - STORAGE_TYPE=${STORAGE_TYPE:-}
+      - STORAGE_LOCAL_PATH=${STORAGE_LOCAL_PATH:-}
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-}
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY:-}
+      - S3_SECRET_KEY=${S3_SECRET_KEY:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_BUCKET=${S3_BUCKET:-}
+      - REDIS_ENABLED=${REDIS_ENABLED:-}
+      - REDIS_HOST=${REDIS_HOST:-}
+      - REDIS_PORT=${REDIS_PORT:-}
+      - WEBHOOK_TIMEOUT=${WEBHOOK_TIMEOUT:-10000}
+      - WEBHOOK_RETRY_DELAY=${WEBHOOK_RETRY_DELAY:-5000}
+      - WEBHOOK_DISPATCH_CONCURRENCY=${WEBHOOK_DISPATCH_CONCURRENCY:-16}
+      - WEBHOOK_DISPATCH_MAX_QUEUED=${WEBHOOK_DISPATCH_MAX_QUEUED:-1000}
+      - RATE_LIMIT_SHORT_TTL=${RATE_LIMIT_SHORT_TTL:-}
+      - RATE_LIMIT_SHORT_LIMIT=${RATE_LIMIT_SHORT_LIMIT:-}
+      - RATE_LIMIT_MEDIUM_TTL=${RATE_LIMIT_MEDIUM_TTL:-}
+      - RATE_LIMIT_MEDIUM_LIMIT=${RATE_LIMIT_MEDIUM_LIMIT:-}
+      - RATE_LIMIT_LONG_TTL=${RATE_LIMIT_LONG_TTL:-}
+      - RATE_LIMIT_LONG_LIMIT=${RATE_LIMIT_LONG_LIMIT:-}
+      - BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-}
+      - ENABLE_SWAGGER=${ENABLE_SWAGGER:-true}
+      - PLUGINS_DIR=${PLUGINS_DIR:-/app/data/plugins}
+      - API_MASTER_KEY=${API_MASTER_KEY:-}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      - CSP_UPGRADE_INSECURE_REQUESTS=${CSP_UPGRADE_INSECURE_REQUESTS:-}
+      - DOCKER_HOST=tcp://docker-proxy:2375
+    volumes:
+      - siak-data:/app/data
+      - ./docker-compose.yml:/app/docker-compose.yml:ro
+    depends_on:
+      docker-proxy:
+        condition: service_started
+        required: false
+      postgres:
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://localhost:2785/api/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - 'com.openwa.service=api'
+      - 'com.openwa.core=true'
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: openwa-postgres-siak
+    profiles: ['postgres', 'full']
+    restart: unless-stopped
+    networks:
+      - openwa-network
+    security_opt:
+      - 'no-new-privileges:true'
+    environment:
+      POSTGRES_USER: ${DATABASE_USERNAME:-openwa}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-}
+      POSTGRES_DB: ${DATABASE_NAME:-openwa}
+      POSTGRES_SCHEMA: ${POSTGRES_SCHEMA:-public}
+    volumes:
+      - siak-db-data:/var/lib/postgresql/data
+      - ./scripts/postgres-init-schema.sh:/docker-entrypoint-initdb.d/01-create-schema.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DATABASE_USERNAME:-openwa}']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    labels:
+      - 'com.openwa.service=database'
+      - 'com.openwa.builtin=true'
+
+  redis:
+    image: redis:7-alpine
+    container_name: openwa-redis-siak
+    profiles: ['redis', 'full']
+    restart: unless-stopped
+    networks:
+      - openwa-network
+    security_opt:
+      - 'no-new-privileges:true'
+    command: redis-server --appendonly yes
+    volumes:
+      - siak-redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    labels:
+      - 'com.openwa.service=cache'
+      - 'com.openwa.builtin=true'
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: openwa-minio-siak
+    profiles: ['minio', 'full']
+    restart: unless-stopped
+    networks:
+      - openwa-network
+    security_opt:
+      - 'no-new-privileges:true'
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-${S3_ACCESS_KEY:-}}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-${S3_SECRET_KEY:-}}
+    volumes:
+      - siak-minio-data:/data
+    ports:
+      - '0.0.0.0:9002:9000'
+      - '0.0.0.0:9003:9001'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    labels:
+      - 'com.openwa.service=storage'
+      - 'com.openwa.builtin=true'
+
+volumes:
+  # Legacy volumes from the original siak stack — external: reuse as-is, data preserved.
+  siak-data:
+    external: true
+    name: openwasiak_openwa-data
+  siak-db-data:
+    external: true
+    name: openwasiak_postgres-data
+  siak-redis-data:
+    name: openwasiak_redis-data
+    driver: local
+  siak-minio-data:
+    name: openwasiak_minio-data
+    driver: local
