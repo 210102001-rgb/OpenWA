@@ -4,13 +4,13 @@
   --primary: #25d366;
   --primary-hover: #1da851;
   --primary-soft: rgba(37, 211, 102, 0.12);
-  --bg-light: #f8fafc;
-  --bg-white: #ffffff;
-  --bg-card: #ffffff;
+  --bg-light: #e9edf2;
+  --bg-white: #f5f7fa;
+  --bg-card: #f5f7fa;
   --text-primary: #0f172a; /* Slate 900 */
   --text-secondary: #475569; /* Slate 600 */
   --text-muted: #94a3b8; /* Slate 400 */
-  --border: #e2e8f0; /* Slate 200 */
+  --border: #d5dce6; /* Slate 300-ish — keeps panel edges defined on softer surfaces */
   --error: #ef4444;
   --success: #22c55e;
   --warning: #f59e0b;
@@ -46,9 +46,32 @@
   color-scheme: light;
 }
 
-/* System preference dark mode */
+/* Beacon — signature Goffi Beacon theme in the logo's own palette: beacon blue primary,
+   lime/gold/red accents, on a cool light base. Only the variables are retinted, so every
+   component follows automatically; dark-only overrides elsewhere stay dark-only. */
+[data-theme='beacon'] {
+  color-scheme: light;
+  --primary: #0085b5; /* beacon blue */
+  --primary-hover: #006e97;
+  --primary-soft: rgba(0, 133, 181, 0.12);
+  --bg-light: #d7e5f0;
+  --bg-white: #ffffff;
+  --bg-card: #ffffff;
+  --text-primary: #0f172a; /* Slate 900 */
+  --text-secondary: #3d5a6c; /* desaturated beacon blue-grey, readable on the blue-tinted bg */
+  --text-muted: #94a3b8; /* Slate 400 */
+  --border: #c2d4e2;
+  --error: #e32127; /* beacon red */
+  --success: #65a30d; /* lime-600: the logo lime is too bright for text */
+  --warning: #a16207; /* amber-700: readable take on the logo gold */
+  --info: #0085b5; /* beacon blue */
+}
+
+/* System preference dark mode. Excludes explicit light AND beacon: beacon is a light-based
+   theme with its own palette, so the OS-dark variables (higher specificity) must not
+   override it — otherwise Beacon renders black on a dark OS. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-theme='light']):not([data-theme='beacon']) {
     /* Match native controls (e.g. the Login page <select> option popup) to the dark theme.
        The Login screen never sets data-theme, so it relies solely on this block — without an
        explicit color-scheme the popup rendered light, leaving the light option text illegible (#249). */

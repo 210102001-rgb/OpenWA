@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'light' | 'dark' | 'beacon' | 'system';
 
 const THEME_KEY = 'openwa_theme';
 // Legacy key from the removed palette picker (pre-0.9.0). Cleaned up on mount so old installs
@@ -8,7 +8,7 @@ const THEME_KEY = 'openwa_theme';
 const LEGACY_PALETTE_KEY = 'openwa_palette';
 
 function isTheme(value: string | null): value is Theme {
-  return value === 'light' || value === 'dark' || value === 'system';
+  return value === 'light' || value === 'dark' || value === 'beacon' || value === 'system';
 }
 
 export function useTheme() {
@@ -46,7 +46,8 @@ export function useTheme() {
   const toggleTheme = useCallback(() => {
     setThemeState(prev => {
       if (prev === 'light') return 'dark';
-      if (prev === 'dark') return 'system';
+      if (prev === 'dark') return 'beacon';
+      if (prev === 'beacon') return 'system';
       return 'light';
     });
   }, []);

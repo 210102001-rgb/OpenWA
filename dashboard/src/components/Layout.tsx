@@ -15,6 +15,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Palette,
   Menu,
   X,
   ChevronLeft,
@@ -23,7 +24,7 @@ import {
   Users,
   History,
 } from 'lucide-react';
-import { useTheme } from '../hooks/useTheme';
+import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
 import { languageOptions, resolveSupportedLanguage, rtlLanguages, type SupportedLanguage } from '../i18n';
 import { healthApi } from '../services/api';
@@ -51,11 +52,18 @@ const allNavItems = [
   { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: true, scopedHidden: false },
 ];
 
-const themeIcons = { light: Sun, dark: Moon, system: Monitor };
+const themeIcons = { light: Sun, dark: Moon, beacon: Palette, system: Monitor };
+
+const themeOptions: { value: Theme; icon: typeof Sun }[] = [
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
+  { value: 'beacon', icon: Palette },
+  { value: 'system', icon: Monitor },
+];
 
 export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
   const { t, i18n } = useTranslation();
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const ThemeIcon = themeIcons[theme];
   const themeLabel = t(`theme.${theme}`);
 
@@ -71,6 +79,8 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
   const [version, setVersion] = useState(__APP_VERSION__);
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
   const languageMenuRef = useRef<HTMLDivElement>(null);
+  const [isAppearanceMenuOpen, setIsAppearanceMenuOpen] = useState(false);
+  const appearanceMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -109,15 +119,22 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
   }, [isMobileOpen]);
 
   useEffect(() => {
-    if (!isLanguageMenuOpen) return;
+    if (!isLanguageMenuOpen && !isAppearanceMenuOpen) return;
 
     const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!languageMenuRef.current?.contains(event.target as Node)) {
+      if (
+        !languageMenuRef.current?.contains(event.target as Node) &&
+        !appearanceMenuRef.current?.contains(event.target as Node)
+      ) {
         setIsLanguageMenuOpen(false);
+        setIsAppearanceMenuOpen(false);
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsLanguageMenuOpen(false);
+      if (event.key === 'Escape') {
+        setIsLanguageMenuOpen(false);
+        setIsAppearanceMenuOpen(false);
+      }
     };
 
     document.addEventListener('mousedown', closeOnOutsideClick);
@@ -126,7 +143,7 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
       document.removeEventListener('mousedown', closeOnOutsideClick);
       document.removeEventListener('keydown', closeOnEscape);
     };
-  }, [isLanguageMenuOpen]);
+  }, [isLanguageMenuOpen, isAppearanceMenuOpen]);
 
   const toggleCollapse = () => setIsCollapsed(!isCollapsed);
   const toggleMobile = () => setIsMobileOpen(!isMobileOpen);
@@ -147,7 +164,7 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
             {isMobileOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
           <div className="mobile-brand">
-            <img src="/openwa_logo.webp" alt="OpenWA" className="sidebar-logo" />
+            <img src="/goffi-beacon-icon.svg" alt="Goffi Beacon" className="sidebar-logo" />
             <span className="brand-name">{t('common.appName')}</span>
           </div>
           <div style={{ width: 40 }} />
@@ -160,7 +177,7 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
         className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobile ? 'mobile' : ''} ${isMobileOpen ? 'open' : ''}`}
       >
         <div className="sidebar-header">
-          <img src="/openwa_logo.webp" alt="OpenWA" className="sidebar-logo" />
+          <img src="/goffi-beacon-icon.svg" alt="Goffi Beacon" className="sidebar-logo" />
           {!isCollapsed && (
             <div className="sidebar-brand">
               <span className="brand-name">{t('common.appName')}</span>
@@ -238,18 +255,39 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
               </div>
             )}
           </div>
-          <div className="appearance-menu">
+          <div className="appearance-menu" ref={appearanceMenuRef}>
             <button
               className="theme-toggle-btn"
-              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              title={t('theme.toggleTo', { value: t(resolvedTheme === 'dark' ? 'theme.light' : 'theme.dark') })}
-              aria-label={t('theme.toggleTo', { value: t(resolvedTheme === 'dark' ? 'theme.light' : 'theme.dark') })}
+              onClick={() => setIsAppearanceMenuOpen(open => !open)}
+              title={t('theme.appearance')}
+              aria-label={t('theme.appearance')}
+              aria-haspopup="menu"
+              aria-expanded={isAppearanceMenuOpen}
             >
               <span className="appearance-button-cue" aria-hidden="true">
                 <ThemeIcon size={16} />
               </span>
               {!isCollapsed && <span>{themeLabel}</span>}
             </button>
+            {isAppearanceMenuOpen && (
+              <div className="appearance-menu-list" role="menu" aria-label={t('theme.appearance')}>
+                {themeOptions.map(option => (
+                  <button
+                    key={option.value}
+                    className={`appearance-menu-item ${option.value === theme ? 'active' : ''}`}
+                    onClick={() => {
+                      setTheme(option.value);
+                      setIsAppearanceMenuOpen(false);
+                    }}
+                    role="menuitemradio"
+                    aria-checked={option.value === theme}
+                  >
+                    <option.icon size={16} />
+                    <span>{t(`theme.${option.value}`)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <button className="logout-btn" onClick={onLogout} title={isCollapsed ? t('common.logout') : undefined}>
             <LogOut size={20} />

@@ -94,7 +94,7 @@ export function Login({ onLogin }: LoginProps) {
     <div className="login-container">
       <div className="login-card">
         <div className="login-logo">
-          <img src="/openwa_logo.webp" alt="OpenWA" className="logo-icon" />
+          <img src="/logo-vertikal.svg" alt="Goffi Beacon" className="logo-icon logo-vertikal" />
           <span className="version-info">
             {t('login.version', {
               version: __APP_VERSION__,
@@ -223,7 +223,7 @@ export function Login({ onLogin }: LoginProps) {
       </div>
 
       <footer className="login-footer">
-        <span>{t('login.footer')}</span>
+        <span>{t('login.footer', { year: new Date().getFullYear() })}</span>
         <a
           href="https://github.com/rmyndharis/OpenWA"
           target="_blank"

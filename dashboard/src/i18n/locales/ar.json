@@ -6,7 +6,7 @@
     }
   },
   "common": {
-    "appName": "OpenWA",
+    "appName": "Goffi Beacon",
     "loading": "جارٍ التحميل...",
     "cancel": "إلغاء",
     "delete": "حذف",
@@ -48,6 +48,7 @@
     "light": "فاتح",
     "dark": "داكن",
     "system": "النظام",
+    "beacon": "Beacon",
     "label": "المظهر: {{value}}",
     "appearance": "المظهر",
     "mode": "الوضع",
@@ -189,7 +190,7 @@
     "connectionError": "تعذّر الاتصال بالخادم. يرجى المحاولة مرة أخرى.",
     "help": "هل تحتاج مساعدة؟",
     "viewDocs": "عرض التوثيق",
-    "footer": "صُنع بـ ❤️ بواسطة Yudhi Armyndharis ومجتمع OpenWA",
+    "footer": "© {{year}} Goffi Beacon · Powered by OpenWA",
     "version": "v{{version}} · {{date}}",
     "userLogin": "User Login",
     "apiKeyLogin": "API Key Login",

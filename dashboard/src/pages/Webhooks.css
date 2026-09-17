@@ -426,28 +426,29 @@
   color: #e2e8f0;
 }
 
-/* Dark mode - system preference */
+/* Dark mode - system preference. Guarded against Beacon: it is light-based with its own
+   palette, so the hardcoded dark greens must not leak into it on a dark OS. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .webhooks-page .event-tag {
+  :root:not([data-theme='light']):not([data-theme='beacon']) .webhooks-page .event-tag {
     color: #4ade80;
     background: rgba(37, 211, 102, 0.2);
     border-color: rgba(37, 211, 102, 0.35);
   }
 
-  :root:not([data-theme='light']) .webhooks-page .status-badge.active {
+  :root:not([data-theme='light']):not([data-theme='beacon']) .webhooks-page .status-badge.active {
     color: #4ade80;
     background: rgba(37, 211, 102, 0.2);
   }
 
-  :root:not([data-theme='light']) .webhooks-page .webhook-url {
+  :root:not([data-theme='light']):not([data-theme='beacon']) .webhooks-page .webhook-url {
     color: #e2e8f0;
   }
 
-  :root:not([data-theme='light']) .webhooks-page .webhook-meta-label {
+  :root:not([data-theme='light']):not([data-theme='beacon']) .webhooks-page .webhook-meta-label {
     color: #94a3b8;
   }
 
-  :root:not([data-theme='light']) .webhooks-page .webhook-meta-value {
+  :root:not([data-theme='light']):not([data-theme='beacon']) .webhooks-page .webhook-meta-value {
     color: #e2e8f0;
   }
 }

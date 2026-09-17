@@ -301,7 +301,9 @@ function PluginConfigUi({ plugin, sessionId }: { plugin: Plugin; sessionId?: str
           type: 'config:value',
           config: configUiSafeConfig(plugin, sessionId),
           schema: plugin.configSchema,
-          theme: resolvedTheme,
+          // The plugin config iframe only knows the light/dark editor schemes — the
+          // light-based Beacon theme maps to light.
+          theme: resolvedTheme === 'dark' ? 'dark' : 'light',
         });
       } else if (msg?.type === 'config:save') {
         void (async () => {

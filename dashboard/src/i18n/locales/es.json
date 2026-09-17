@@ -6,7 +6,7 @@
     }
   },
   "common": {
-    "appName": "OpenWA",
+    "appName": "Goffi Beacon",
     "loading": "Cargando...",
     "cancel": "Cancelar",
     "delete": "Eliminar",
@@ -48,6 +48,7 @@
     "light": "Claro",
     "dark": "Oscuro",
     "system": "Sistema",
+    "beacon": "Beacon",
     "label": "Tema: {{value}}",
     "appearance": "Apariencia",
     "mode": "Modo",
@@ -178,7 +179,7 @@
     "connectionError": "No se puede conectar al servidor. Por favor, inténtalo de nuevo.",
     "help": "¿Necesitas ayuda?",
     "viewDocs": "Ver documentación",
-    "footer": "Hecho con ❤️ por Yudhi Armyndharis y la comunidad OpenWA",
+    "footer": "© {{year}} Goffi Beacon · Powered by OpenWA",
     "version": "v{{version}} · {{date}}",
     "userLogin": "User Login",
     "apiKeyLogin": "API Key Login",

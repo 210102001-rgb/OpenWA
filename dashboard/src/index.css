@@ -101,9 +101,9 @@ html {
 }
 
 @media (prefers-color-scheme: light) {
-  /* Guarded with :not([data-theme='dark']): when the OS prefers light but the user explicitly
-     picked the dark theme, the app's own choice must win (otherwise the root is force-whitened). */
-  :root:not([data-theme='dark']) {
+  /* Guarded with :not()s: when the OS prefers light but the user explicitly
+     picked dark or beacon, the app's own choice must win (otherwise the root is force-whitened). */
+  :root:not([data-theme='dark']):not([data-theme='beacon']) {
     color: #213547;
     background-color: #ffffff;
   }
@@ -254,6 +254,28 @@ select:disabled {
   border-color: var(--primary, #25d366);
   background: var(--bg-white, #fff);
   box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.1);
+}
+
+/* Beacon signature: tri-color brand bar across the top of every modal, plus a blue
+   focus glow instead of the WA-green one. */
+[data-theme='beacon'] .modal {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-theme='beacon'] .modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #0085b5 0%, #a9cd38 38%, #d2ae34 68%, #e32127 100%);
+  z-index: 1;
+}
+
+[data-theme='beacon'] .modal-body input:focus {
+  box-shadow: 0 0 0 3px rgba(0, 133, 181, 0.15);
 }
 
 /* The rule above is meant for TEXT inputs. Radios/checkboxes would otherwise stretch to width:100%

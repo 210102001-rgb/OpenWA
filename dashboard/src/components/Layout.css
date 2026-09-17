@@ -36,16 +36,32 @@
   padding: 1.5rem 1rem;
 }
 
+/* Beacon signature: tri-color brand bar (blue → lime → gold → red, straight from the
+   Goffi Beacon logo) under the sidebar header. Scoped to the beacon theme only. */
+[data-theme='beacon'] .sidebar-header {
+  position: relative;
+}
+
+[data-theme='beacon'] .sidebar-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: linear-gradient(90deg, #0085b5 0%, #a9cd38 38%, #d2ae34 68%, #e32127 100%);
+}
+
 .sidebar-logo {
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .mobile-brand .sidebar-logo {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
 }
 
 .sidebar-brand {
@@ -218,7 +234,8 @@
   width: 100%;
 }
 
-.language-menu-list {
+.language-menu-list,
+.appearance-menu-list {
   position: absolute;
   left: 0;
   right: 0;
@@ -235,7 +252,8 @@
   z-index: 120;
 }
 
-.language-menu-item {
+.language-menu-item,
+.appearance-menu-item {
   display: flex;
   align-items: center;
   width: 100%;
@@ -252,17 +270,20 @@
   transition: all 0.2s;
 }
 
-.language-menu-item:hover {
+.language-menu-item:hover,
+.appearance-menu-item:hover {
   background: var(--bg-light);
   color: var(--text-primary);
 }
 
-.language-menu-item.active {
+.language-menu-item.active,
+.appearance-menu-item.active {
   background: var(--primary-soft);
   color: var(--primary);
 }
 
-.sidebar.collapsed .language-menu-list {
+.sidebar.collapsed .language-menu-list,
+.sidebar.collapsed .appearance-menu-list {
   right: auto;
   left: calc(100% + 0.5rem);
   bottom: 0;
@@ -425,11 +446,13 @@
   transform: scaleX(-1);
 }
 
-[dir='rtl'] .language-menu-item {
+[dir='rtl'] .language-menu-item,
+[dir='rtl'] .appearance-menu-item {
   text-align: right;
 }
 
-[dir='rtl'] .sidebar.collapsed .language-menu-list {
+[dir='rtl'] .sidebar.collapsed .language-menu-list,
+[dir='rtl'] .sidebar.collapsed .appearance-menu-list {
   right: calc(100% + 0.5rem);
   left: auto;
 }
@@ -451,4 +474,90 @@
   [dir='rtl'] .main-content.mobile {
     margin-right: 0;
   }
+}
+
+/* ==================== Beacon theme: deep-blue sidebar ====================
+   The content area stays light (blue-tinted bg + white cards) while the sidebar goes
+   full beacon blue, so the theme reads instantly. Everything below is scoped to
+   [data-theme='beacon'] and never touches the other themes. */
+[data-theme='beacon'] .sidebar {
+  background: linear-gradient(180deg, #00587c 0%, #0085b5 55%, #006e97 100%);
+  border-right: none;
+}
+
+[data-theme='beacon'] .sidebar-header {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme='beacon'] .brand-name {
+  color: #ffffff;
+}
+
+[data-theme='beacon'] .brand-version {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+[data-theme='beacon'] .nav-item {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+[data-theme='beacon'] .nav-item:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+[data-theme='beacon'] .nav-item.active {
+  background: #a9cd38; /* logo lime */
+  color: #0b2a35;
+}
+
+[data-theme='beacon'] .nav-item.active svg {
+  color: #0b2a35;
+}
+
+[data-theme='beacon'] .sidebar-footer {
+  border-top-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme='beacon'] .sidebar-footer .theme-toggle-btn,
+[data-theme='beacon'] .sidebar-footer .logout-btn {
+  color: rgba(255, 255, 255, 0.85);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+[data-theme='beacon'] .sidebar-footer .theme-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+[data-theme='beacon'] .sidebar-footer .logout-btn {
+  color: #ffd7da;
+  border-color: rgba(227, 33, 39, 0.6);
+  background: rgba(227, 33, 39, 0.2);
+}
+
+[data-theme='beacon'] .sidebar-footer .logout-btn:hover {
+  background: #e32127;
+  border-color: #e32127;
+  color: #ffffff;
+}
+
+[data-theme='beacon'] .collapse-toggle:hover {
+  box-shadow: 0 4px 12px rgba(0, 133, 181, 0.45);
+}
+
+[data-theme='beacon'] .mobile-header {
+  background: linear-gradient(90deg, #00587c 0%, #0085b5 100%);
+  border-bottom: none;
+}
+
+[data-theme='beacon'] .mobile-header .brand-name,
+[data-theme='beacon'] .mobile-header .mobile-menu-btn,
+[data-theme='beacon'] .mobile-header .mobile-menu-btn svg {
+  color: #ffffff;
+  stroke: #ffffff;
+}
+
+[data-theme='beacon'] .mobile-header .mobile-menu-btn:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
 }

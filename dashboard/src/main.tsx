@@ -8,7 +8,7 @@ import App from './App.tsx';
 // routes (Login) otherwise flash the OS theme on reload even when the user explicitly picked one.
 // Mirrors applyTheme: an explicit choice sets data-theme; system/absent leaves it to the media query.
 const storedTheme = localStorage.getItem('openwa_theme');
-if (storedTheme === 'light' || storedTheme === 'dark') {
+if (storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'beacon') {
   document.documentElement.setAttribute('data-theme', storedTheme);
 }
 

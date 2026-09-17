@@ -19,6 +19,22 @@
   text-align: center;
 }
 
+/* Beacon signature: tri-color brand bar across the top of the login card. */
+[data-theme='beacon'] .login-container .login-card {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-theme='beacon'] .login-container .login-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #0085b5 0%, #a9cd38 38%, #d2ae34 68%, #e32127 100%);
+}
+
 .login-container .login-logo {
   display: flex;
   flex-direction: column;
@@ -32,6 +48,12 @@
   width: 127px;
   height: 127px;
   object-fit: contain;
+}
+
+.login-container .logo-icon.logo-vertikal {
+  width: 230px;
+  height: auto;
+  max-height: 180px;
 }
 
 .login-container .version-info {
@@ -148,6 +170,11 @@
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.1);
+}
+
+[data-theme='beacon'] .login-container .login-language:focus-within,
+[data-theme='beacon'] .login-container .input-wrapper input:focus {
+  box-shadow: 0 0 0 3px rgba(0, 133, 181, 0.15);
 }
 
 .login-container .input-wrapper input.error {
