@@ -93,7 +93,7 @@ services:
     pids_limit: ${OPENWA_PIDS_LIMIT:-2048}
     mem_limit: ${OPENWA_MEM_LIMIT:-2g} # tune up for many concurrent sessions
     ports:
-      - '127.0.0.1:${API_PORT:-2785}:2785'
+      - '0.0.0.0:${API_PORT:-2785}:2785'
     expose:
       - '2785'
     environment:
@@ -151,27 +151,6 @@ services:
       # low-resource hosts where the QR can time out before WA Web loads. Empty = default; see
       # docs/12-troubleshooting-faq.md. (Without this line the var in .env never reaches the container.)
       - WWEBJS_AUTH_TIMEOUT_MS=${WWEBJS_AUTH_TIMEOUT_MS:-}
-      # Re-start previously authenticated sessions at boot. Opt-in: the app reads the exact string
-      # "true", so a blank forward (nothing set) keeps the default off. Without this line the value in
-      # .env never reaches the container and the flag silently does nothing.
-      - AUTO_START_SESSIONS=${AUTO_START_SESSIONS:-}
-      # Fetching status@broadcast immediately after a fresh pairing can make affected accounts lose
-      # the companion at WhatsApp Web's first scheduled reload. Disabled by default; live statuses
-      # still arrive normally. Opt in only after validating the account.
-      - STATUS_SEED_ON_READY=${STATUS_SEED_ON_READY:-false}
-      # Session ownership / multi-node routing (see the "Session ownership" section of .env.example
-      # and docs/13). NODE_ID must be STABLE across restarts: the app default (the container
-      # hostname) changes on every recreate, making the new container a "new node" that has to wait
-      # out its previous identity's lease before re-adopting sessions.
-      - NODE_ID=${NODE_ID:-}
-      - NODE_URL=${NODE_URL:-}
-      - SESSION_LEASE_TTL_MS=${SESSION_LEASE_TTL_MS:-}
-      - SESSION_LEASE_HEARTBEAT_MS=${SESSION_LEASE_HEARTBEAT_MS:-}
-      - SESSION_TAKEOVER_SWEEP_MS=${SESSION_TAKEOVER_SWEEP_MS:-}
-      - SESSION_PROXY_TIMEOUT_MS=${SESSION_PROXY_TIMEOUT_MS:-}
-      # Autoreply rules per session (0 = unlimited). Blank forwards to the app default (32); an
-      # unforwarded key could not be set from .env at all, which is the whole point of this list.
-      - AUTOMATION_MAX_PER_SESSION=${AUTOMATION_MAX_PER_SESSION:-}
       # Storage. Blank-forwarded (see Database note) so a dashboard local↔S3 switch applies; a real
       # host value pins. Credentials use the canonical S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY names the
       # app and dashboard write; the legacy S3_ACCESS_KEY / S3_SECRET_KEY are ALSO forwarded (and read
@@ -186,29 +165,6 @@ services:
       - S3_SECRET_KEY=${S3_SECRET_KEY:-}
       - S3_REGION=${S3_REGION:-}
       - S3_BUCKET=${S3_BUCKET:-}
-      # Chat-media archiving (opt-in). Forwarded explicitly: this file has no env_file, so a
-      # variable absent from this list simply never reaches the container and the feature stays off
-      # no matter what the operator's .env says.
-      - CHAT_MEDIA_ARCHIVE_ENABLED=${CHAT_MEDIA_ARCHIVE_ENABLED:-}
-      - CHAT_MEDIA_ARCHIVE_MAX_BYTES=${CHAT_MEDIA_ARCHIVE_MAX_BYTES:-}
-      - CHAT_MEDIA_ARCHIVE_TTL_DAYS=${CHAT_MEDIA_ARCHIVE_TTL_DAYS:-}
-      - CHAT_MEDIA_ORPHAN_SWEEP_INTERVAL_MS=${CHAT_MEDIA_ORPHAN_SWEEP_INTERVAL_MS:-}
-      - CHAT_MEDIA_ORPHAN_GRACE_MS=${CHAT_MEDIA_ORPHAN_GRACE_MS:-}
-      # Send pacing (opt-in anti-ban governor). Forwarded explicitly for the same reason as the
-      # chat-media block above: without these lines SEND_PACING_ENABLED=true in the operator's .env
-      # never reaches the container and every send stays unpaced with no signal anywhere.
-      - SEND_PACING_ENABLED=${SEND_PACING_ENABLED:-}
-      - SEND_PACING_WARMUP_SCHEDULE=${SEND_PACING_WARMUP_SCHEDULE:-}
-      - SEND_PACING_COLD_DAILY_CAP=${SEND_PACING_COLD_DAILY_CAP:-}
-      - SEND_PACING_BREAKER_THRESHOLD=${SEND_PACING_BREAKER_THRESHOLD:-}
-      - SEND_PACING_BREAKER_COOLDOWN_MS=${SEND_PACING_BREAKER_COOLDOWN_MS:-}
-      # Server-side media conversion (opt-in). The image ships ffmpeg, but without these forwards
-      # the feature could not be switched on from .env at all.
-      - MEDIA_CONVERSION_ENABLED=${MEDIA_CONVERSION_ENABLED:-}
-      - FFMPEG_PATH=${FFMPEG_PATH:-}
-      - MEDIA_CONVERSION_TIMEOUT_MS=${MEDIA_CONVERSION_TIMEOUT_MS:-}
-      - MEDIA_CONVERSION_MAX_OUTPUT_BYTES=${MEDIA_CONVERSION_MAX_OUTPUT_BYTES:-}
-      - MEDIA_CONVERSION_CONCURRENCY=${MEDIA_CONVERSION_CONCURRENCY:-}
       # Redis. Blank-forwarded (see Database note) so a dashboard enable/disable applies; a real host
       # value pins.
       - REDIS_ENABLED=${REDIS_ENABLED:-}
@@ -229,10 +185,9 @@ services:
       # Max request body size. Base64 media sends ride in the JSON body, so the default is generous;
       # raise this for large documents (e.g. BODY_SIZE_LIMIT=50mb). Blank keeps the app default of 25mb.
       - BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-}
+      - ENABLE_SWAGGER=${ENABLE_SWAGGER:-true}
       # Plugins
       - PLUGINS_DIR=${PLUGINS_DIR:-/app/data/plugins}
-      # Plugin install-from-URL redirect policy (ssrf-guard): off unless the exact string 'true'.
-      - PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS=${PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS:-false}
       # Security
       - API_MASTER_KEY=${API_MASTER_KEY:-}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
@@ -241,7 +196,7 @@ services:
       # Docker socket proxy (openwa-api never touches /var/run/docker.sock directly)
       - DOCKER_HOST=tcp://docker-proxy:2375
     volumes:
-      - openwa-data:/app/data
+      - openwatem-data:/app/data
       - ./docker-compose.yml:/app/docker-compose.yml:ro
     depends_on:
       docker-proxy:
@@ -278,6 +233,8 @@ services:
   # ===== OPTIONAL: Built-in PostgreSQL =====
   postgres:
     image: postgres:16-alpine
+    ports:
+      - '127.0.0.1:5432:5432'
     container_name: openwa-postgres
     profiles: ['postgres', 'full']
     restart: unless-stopped
@@ -297,7 +254,7 @@ services:
       # so the built-in container works zero-config with a custom schema. Ignored when 'public'.
       POSTGRES_SCHEMA: ${POSTGRES_SCHEMA:-public}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - openwa-db-data:/var/lib/postgresql/data
       # Runs only on first init (postgres image docker-entrypoint-initdb.d semantics): creates the
       # configured schema and sets the DB default search_path. No-op for 'public'; does not re-run
       # on an already-initialized volume (see the note in scripts/postgres-init-schema.sh).
@@ -321,9 +278,7 @@ services:
       - openwa-network
     security_opt:
       - 'no-new-privileges:true'
-    # noeviction is required by BullMQ: under any other policy Redis may evict queue keys once
-    # maxmemory is reached, silently dropping queued jobs.
-    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    command: redis-server --appendonly yes
     volumes:
       - redis-data:/data
     healthcheck:
@@ -356,8 +311,8 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
+      - '0.0.0.0:9000:9000'
+      - '0.0.0.0:9001:9001'
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
       interval: 10s
@@ -371,11 +326,11 @@ volumes:
   # Pin explicit volume names so the compose path and the Docker-API orchestration path (which uses
   # the literal `openwa_<svc>-data` names in docker.service.ts) bind the SAME volume regardless of the
   # compose project name — otherwise re-enabling a built-in service could mount a fresh empty volume.
-  openwa-data:
-    name: openwa_openwa-data
+  openwatem-data:
+    name: openwatem_openwa-data
     driver: local
-  postgres-data:
-    name: openwa_postgres-data
+  openwa-db-data:
+    name: openwa_openwa-db-data
     driver: local
   redis-data:
     name: openwa_redis-data
