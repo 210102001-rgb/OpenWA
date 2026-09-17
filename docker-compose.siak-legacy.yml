@@ -230,3 +230,11 @@ volumes:
   siak-minio-data:
     name: openwasiak_minio-data
     driver: local
+
+networks:
+  # Project-scoped (no fixed names): fresh isolated nets for this stack, so there is
+  # zero interference with the main stack's openwa-network. All siak containers join
+  # these together, so DATABASE_HOST=postgres still resolves to the siak Postgres.
+  openwa-network:
+  internal-docker:
+    internal: true
