@@ -66,7 +66,8 @@
     "logs": "Registros",
     "templates": "Modelos",
     "users": "Usuários",
-    "messageHistory": "Histórico de Mensagens"
+    "messageHistory": "Histórico de Mensagens",
+    "invoices": "Invoices"
   },
   "chats": {
     "media": {
@@ -311,7 +312,8 @@
       "reconnect": "Reconectar",
       "unlink": "Desvincular",
       "delete": "Excluir",
-      "killStuck": "Forçar encerramento"
+      "killStuck": "Forçar encerramento",
+      "order": "Order"
     },
     "toasts": {
       "readyTitle": "Sessão pronta",
@@ -379,6 +381,37 @@
       "tos_block": "Bloqueado pelo WhatsApp",
       "proxy_block": "Conexão bloqueada",
       "until": "até {{date}}"
+    },
+    "order": {
+      "title": "Order package for {{name}}",
+      "package": "Package",
+      "days": "days",
+      "notes": "Notes (optional)",
+      "notesPlaceholder": "PO number, PIC name...",
+      "confirm": "Create order",
+      "loadingPackages": "Loading packages...",
+      "noPackages": "No active packages. Ask an admin to create one on the Invoices page.",
+      "loadError": "Failed to load packages",
+      "createdTitle": "Order created",
+      "createdDesc": "Invoice {{number}} is ready on the Invoices page.",
+      "errorTitle": "Failed to create order",
+      "scope": "Order for",
+      "scopeDevice": "Device (this session)",
+      "scopeAccount": "Account (all devices)",
+      "period": "Billing period",
+      "customPeriod": "Custom",
+      "customDays": "Duration (days)",
+      "amount": "Amount (empty = automatic)",
+      "amountAuto": "Automatic: {{amount}}",
+      "invalidDuration": "Fill a valid duration between 1 and 3650 days.",
+      "invalidAmount": "Fill a valid amount (whole number, 0 or more).",
+      "buyTitle": "Buy Package",
+      "orderBy": "Order by",
+      "duration": "Duration",
+      "unitDay": "Day",
+      "unitWeek": "Week",
+      "unitMonth": "Month",
+      "unitYear": "Year"
     }
   },
   "webhooks": {
@@ -1027,6 +1060,87 @@
       "resendError": "Falha ao reenviar",
       "deleteError": "Falha ao limpar",
       "clearDone": "{{count}} linha(s) limpa(s)"
+    }
+  },
+  "invoices": {
+    "title": "Invoices",
+    "subtitle": "Manual billing: order packages per device and download invoices",
+    "status": {
+      "unpaid": "Unpaid",
+      "paid": "Paid",
+      "cancelled": "Cancelled"
+    },
+    "list": {
+      "title": "Invoices ({{count}})",
+      "searchPlaceholder": "Search number, device, package...",
+      "filterAll": "All statuses",
+      "number": "Number",
+      "session": "Device",
+      "package": "Package",
+      "amount": "Amount",
+      "status": "Status",
+      "created": "Created",
+      "actions": "Actions",
+      "detail": "Detail",
+      "download": "Download",
+      "emptyTitle": "No invoices yet",
+      "emptyDescription": "Order a package from the Sessions page to create the first invoice.",
+      "error": "Failed to load invoices",
+      "scope": "Scope",
+      "filterAllScopes": "All scopes"
+    },
+    "detail": {
+      "status": "Status",
+      "session": "Device",
+      "package": "Package",
+      "period": "Period",
+      "paidAt": "Paid at",
+      "notes": "Notes",
+      "total": "Total",
+      "download": "Download invoice",
+      "downloaded": "Invoice {{number}} downloaded",
+      "downloadError": "Failed to download invoice",
+      "markPaid": "Mark paid",
+      "cancel": "Cancel invoice",
+      "statusUpdated": "Invoice status updated",
+      "statusError": "Failed to update invoice",
+      "scope": "Order for"
+    },
+    "packages": {
+      "title": "Packages",
+      "create": "New package",
+      "seed": "Load defaults",
+      "seeding": "Loading...",
+      "seeded": "Default packages loaded",
+      "seedError": "Failed to load defaults",
+      "empty": "No packages yet. Create one, or load the defaults.",
+      "name": "Name",
+      "currency": "Currency",
+      "monthly": "Monthly",
+      "annually": "Annually",
+      "days": "days",
+      "active": "Active (can be ordered)",
+      "inactive": "inactive",
+      "edit": "Edit",
+      "delete": "Delete",
+      "editTitle": "Edit package",
+      "createTitle": "New package",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving...",
+      "saved": "Package saved",
+      "saveError": "Failed to save package",
+      "deleteConfirm": "Delete package '{{name}}'? Existing invoices keep their snapshot.",
+      "deleted": "Package deleted",
+      "deleteError": "Failed to delete package",
+      "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
+      "priceMonthly": "Monthly price",
+      "priceAnnual": "Annual price",
+      "custom": "custom"
+    },
+    "scope": {
+      "device": "Device",
+      "account": "Account"
     }
   }
 }

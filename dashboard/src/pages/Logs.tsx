@@ -167,7 +167,9 @@ export function Logs() {
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    // Revoke late: the browser reads the blob URL asynchronously after click(), so
+    // revoking synchronously truncates the download.
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
   const handleExportCsv = async () => {

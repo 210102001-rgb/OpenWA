@@ -14,8 +14,12 @@ import {
   Filter,
   Skull,
   Unlink,
+  ShoppingCart,
+  Clock,
+  Package,
+  ChevronDown,
 } from 'lucide-react';
-import { sessionApi, type Session, type AccountRestriction } from '../services/api';
+import { sessionApi, billingApi, type Session, type AccountRestriction, type BillingPackage } from '../services/api';
 import { queryKeys } from '../hooks/queries';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import {
@@ -69,6 +73,15 @@ export function Sessions() {
   const [killConfirmId, setKillConfirmId] = useState<string | null>(null);
   const [unlinkConfirmId, setUnlinkConfirmId] = useState<string | null>(null);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
+  // Manual-billing order flow (mirrors Fonnte's Buy Package popup).
+  const [orderTarget, setOrderTarget] = useState<Session | null>(null);
+  const [orderScope, setOrderScope] = useState<'device' | 'account'>('device');
+  const [durationCount, setDurationCount] = useState('1');
+  const [durationUnit, setDurationUnit] = useState<'day' | 'week' | 'month' | 'year'>('month');
+  const [orderPackages, setOrderPackages] = useState<BillingPackage[]>([]);
+  const [orderPackagesLoading, setOrderPackagesLoading] = useState(false);
+  const [selectedPackageId, setSelectedPackageId] = useState('');
+  const [ordering, setOrdering] = useState(false);
 
   const fetchSessions = useCallback(async (): Promise<Session[]> => {
     try {
@@ -275,6 +288,55 @@ export function Sessions() {
       // The error response carries no Session body, so re-fetch the authoritative state — phone:null
       // and the real status come from the list endpoint, not the error envelope.
       await fetchSessions();
+    }
+  };
+
+  const openOrder = async (session: Session) => {
+    setOrderTarget(session);
+    setOrderScope('device');
+    setDurationCount('1');
+    setDurationUnit('month');
+    setSelectedPackageId('');
+    setOrderPackagesLoading(true);
+    try {
+      const pkgs = await billingApi.listPackages();
+      setOrderPackages(pkgs);
+      if (pkgs.length > 0) setSelectedPackageId(pkgs[0].id);
+    } catch (err) {
+      console.error('Failed to load packages:', err);
+      toast.error(t('sessions.order.loadError'), err instanceof Error ? err.message : undefined);
+      setOrderPackages([]);
+    } finally {
+      setOrderPackagesLoading(false);
+    }
+  };
+
+  const handleConfirmOrder = async () => {
+    if (!orderTarget || !selectedPackageId) return;
+    const count = Number(durationCount);
+    if (!Number.isInteger(count) || count < 1 || count > 120) {
+      toast.error(t('sessions.order.invalidDuration'));
+      return;
+    }
+    setOrdering(true);
+    try {
+      const invoice = await billingApi.createBillingOrder({
+        scope: orderScope,
+        sessionId: orderScope === 'device' ? orderTarget.id : undefined,
+        packageId: selectedPackageId,
+        durationCount: count,
+        durationUnit,
+      });
+      toast.success(
+        t('sessions.order.createdTitle'),
+        t('sessions.order.createdDesc', { number: invoice.invoiceNumber }),
+      );
+      setOrderTarget(null);
+    } catch (err) {
+      console.error('Failed to create order:', err);
+      toast.error(t('sessions.order.errorTitle'), err instanceof Error ? err.message : undefined);
+    } finally {
+      setOrdering(false);
     }
   };
 
@@ -723,6 +785,95 @@ export function Sessions() {
         </Modal>
       )}
 
+      {orderTarget && (
+        <Modal
+          open
+          onClose={() => setOrderTarget(null)}
+          title={t('sessions.order.buyTitle')}
+          closeLabel={t('common.close')}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setOrderTarget(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn-primary"
+                onClick={handleConfirmOrder}
+                disabled={ordering || orderPackagesLoading || !selectedPackageId}
+              >
+                {ordering ? <Loader2 className="animate-spin" size={16} /> : t('sessions.order.confirm')}
+              </button>
+            </>
+          }
+        >
+          {orderPackagesLoading ? (
+            <p className="text-muted">
+              <Loader2 className="animate-spin" size={16} /> {t('sessions.order.loadingPackages')}
+            </p>
+          ) : orderPackages.length === 0 ? (
+            <p className="text-muted">{t('sessions.order.noPackages')}</p>
+          ) : (
+            <div className="order-form">
+              <label>
+                {t('sessions.order.orderBy')}
+                <span className="order-select">
+                  <Clock size={16} />
+                  <select value={orderScope} onChange={e => setOrderScope(e.target.value as 'device' | 'account')}>
+                    <option value="device">
+                      {t('sessions.order.scopeDevice')} ({orderTarget.name})
+                    </option>
+                    <option value="account">{t('sessions.order.scopeAccount')}</option>
+                  </select>
+                  <ChevronDown size={16} />
+                </span>
+              </label>
+              <label>
+                {t('sessions.order.package')}
+                <span className="order-select">
+                  <Package size={16} />
+                  <select value={selectedPackageId} onChange={e => setSelectedPackageId(e.target.value)}>
+                    {orderPackages.map(pkg => (
+                      <option key={pkg.id} value={pkg.id}>
+                        {pkg.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} />
+                </span>
+              </label>
+              <label>
+                {t('sessions.order.duration')}
+                <span className="duration-split">
+                  <span className="duration-count">
+                    <Clock size={16} />
+                    <input
+                      type="number"
+                      min="1"
+                      max="120"
+                      step="1"
+                      value={durationCount}
+                      onChange={e => setDurationCount(e.target.value)}
+                    />
+                  </span>
+                  <span className="duration-unit">
+                    <select
+                      value={durationUnit}
+                      onChange={e => setDurationUnit(e.target.value as 'day' | 'week' | 'month' | 'year')}
+                    >
+                      <option value="day">{t('sessions.order.unitDay')}</option>
+                      <option value="week">{t('sessions.order.unitWeek')}</option>
+                      <option value="month">{t('sessions.order.unitMonth')}</option>
+                      <option value="year">{t('sessions.order.unitYear')}</option>
+                    </select>
+                    <ChevronDown size={16} />
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+        </Modal>
+      )}
+
       <div className="sessions-grid">
         {filteredSessions.length === 0 ? (
           <div className="empty-state">
@@ -791,6 +942,12 @@ export function Sessions() {
                   <Eye size={16} />
                   {t('sessions.actions.view')}
                 </button>
+                {canWrite && (
+                  <button className="btn-action" onClick={() => openOrder(session)}>
+                    <ShoppingCart size={16} />
+                    {t('sessions.actions.order')}
+                  </button>
+                )}
                 {canWrite && isSessionStarted(session) ? (
                   <button className="btn-action" onClick={() => handleStop(session.id)}>
                     <Square size={16} />

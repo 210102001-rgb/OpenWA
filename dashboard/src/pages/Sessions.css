@@ -785,3 +785,116 @@
   font-size: 0.9375rem;
   color: var(--text-primary);
 }
+
+/* Manual-billing order modal (compact dropdown form) */
+.sessions-page .order-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.sessions-page .order-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Icon dropdown: leading icon + native select + trailing chevron in one bordered box. */
+.sessions-page .order-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-light);
+  color: var(--text-muted);
+}
+
+.sessions-page .order-select > svg:first-child {
+  margin-inline-start: 0.625rem;
+  flex-shrink: 0;
+}
+
+.sessions-page .order-select > svg:last-child {
+  margin-inline-end: 0.625rem;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.sessions-page .order-select select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  appearance: none;
+  padding: 0.625rem 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* Duration split: number on the left, unit dropdown on the right, one shared border. */
+.sessions-page .duration-split {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-light);
+  overflow: hidden;
+}
+
+.sessions-page .duration-count {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  border-inline-end: 1px solid var(--border);
+}
+
+.sessions-page .duration-count svg {
+  margin-inline-start: 0.625rem;
+  flex-shrink: 0;
+}
+
+.sessions-page .duration-count input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  padding: 0.625rem 0.375rem;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.sessions-page .duration-split select {
+  border: none;
+  background: transparent;
+  outline: none;
+  appearance: none;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.sessions-page .duration-unit {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sessions-page .duration-unit select {
+  padding-inline-end: 1.75rem;
+}
+
+.sessions-page .duration-unit svg {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  pointer-events: none;
+  color: var(--text-muted);
+}

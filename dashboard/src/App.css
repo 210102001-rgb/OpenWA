@@ -21,6 +21,14 @@
   --radius: 10px;
 }
 
+/* Native select option popups don't reliably follow color-scheme (white popup +
+   light text in dark theme), so pin the option colors to the theme explicitly.
+   Applies app-wide to every native dropdown. */
+select option {
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+}
+
 /* Dark Mode */
 [data-theme='dark'] {
   /* Make native controls (select option popups, scrollbars, date pickers) follow the EXPLICIT

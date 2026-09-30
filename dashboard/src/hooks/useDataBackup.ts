@@ -32,7 +32,9 @@ export function useDataBackup(): DataBackup {
       a.href = url;
       a.download = `openwa-backup-${dump.exportedAt?.slice(0, 10) || 'data'}.json`;
       a.click();
-      URL.revokeObjectURL(url);
+      // Revoke late: the browser reads the blob URL asynchronously after click(), so
+      // revoking synchronously truncates the download.
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch (err) {
       toast.error(
         t('infrastructure.migration.exportFailed'),

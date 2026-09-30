@@ -7857,6 +7857,455 @@
           "otp"
         ]
       }
+    },
+    "/api/billing/packages": {
+      "get": {
+        "operationId": "BillingController_listPackages",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of packages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List billing packages (active only by default)",
+        "tags": [
+          "billing"
+        ]
+      },
+      "post": {
+        "operationId": "BillingController_createPackage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Package created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Package name already exists"
+          }
+        },
+        "summary": "Create a billing package (superadmin only)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/packages/seed": {
+      "post": {
+        "operationId": "BillingController_seedPackages",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Package list after seeding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Insert default packages when none exist (idempotent first-run helper)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/packages/{id}": {
+      "patch": {
+        "operationId": "BillingController_updatePackage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Package ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Package updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Package not found"
+          }
+        },
+        "summary": "Update a billing package",
+        "tags": [
+          "billing"
+        ]
+      },
+      "delete": {
+        "operationId": "BillingController_deletePackage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Package ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Package deleted"
+          },
+          "404": {
+            "description": "Package not found"
+          }
+        },
+        "summary": "Delete a billing package (invoices keep their snapshot)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/invoices": {
+      "get": {
+        "operationId": "BillingController_listInvoices",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "unpaid",
+                "paid",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "device",
+                "account"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of invoices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List invoices, optionally filtered by session, status or scope",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/invoices/{id}": {
+      "get": {
+        "operationId": "BillingController_findInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Invoice ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        },
+        "summary": "Get invoice detail",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/invoices/{id}/download": {
+      "get": {
+        "operationId": "BillingController_downloadInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Invoice ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice PDF"
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        },
+        "summary": "Download the invoice as a PDF document",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/invoices/{id}/status": {
+      "patch": {
+        "operationId": "BillingController_setInvoiceStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Invoice ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInvoiceStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invoice is already settled"
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        },
+        "summary": "Mark an unpaid invoice as paid or cancelled (superadmin settlement)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/orders": {
+      "post": {
+        "operationId": "BillingController_createBillingOrder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBillingOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Invoice created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "sessionId is required for device orders"
+          },
+          "404": {
+            "description": "Session or package not found"
+          }
+        },
+        "summary": "Order a package for a device or for the whole account (creates an unpaid invoice)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/orders": {
+      "post": {
+        "operationId": "SessionOrderController_createOrder",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Invoice created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session or package not found"
+          }
+        },
+        "summary": "Order a package for the session (creates an unpaid invoice)",
+        "tags": [
+          "billing"
+        ]
+      },
+      "get": {
+        "operationId": "SessionOrderController_listSessionOrders",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session invoices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List invoices for the session",
+        "tags": [
+          "billing"
+        ]
+      }
     }
   },
   "info": {
@@ -11120,6 +11569,308 @@
           "success",
           "messageId",
           "message"
+        ]
+      },
+      "PackageResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "monthlyPrice": {
+            "type": "number"
+          },
+          "annualPrice": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "monthlyPrice",
+          "annualPrice",
+          "currency",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreatePackageDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Package display name",
+            "example": "Regular",
+            "maxLength": 100
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "description": "Price per 30 days in whole currency units (e.g. IDR)",
+            "example": 50000
+          },
+          "annualPrice": {
+            "type": "number",
+            "description": "Price per 365 days in whole currency units",
+            "example": 500000
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO currency code",
+            "example": "IDR",
+            "default": "IDR"
+          }
+        },
+        "required": [
+          "name",
+          "monthlyPrice",
+          "annualPrice"
+        ]
+      },
+      "UpdatePackageDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Package display name",
+            "maxLength": 100
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "description": "Price per 30 days in whole currency units"
+          },
+          "annualPrice": {
+            "type": "number",
+            "description": "Price per 365 days in whole currency units"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO currency code"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive packages cannot be ordered"
+          }
+        }
+      },
+      "InvoiceResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "orderScope": {
+            "type": "string",
+            "enum": [
+              "device",
+              "account"
+            ]
+          },
+          "sessionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sessionName": {
+            "type": "string"
+          },
+          "packageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "packageName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "billingPeriod": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "paid",
+              "cancelled"
+            ]
+          },
+          "periodStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "periodEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoiceNumber",
+          "orderScope",
+          "sessionName",
+          "packageName",
+          "amount",
+          "currency",
+          "billingPeriod",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpdateInvoiceStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "New invoice status",
+            "enum": [
+              "unpaid",
+              "paid",
+              "cancelled"
+            ],
+            "example": "paid"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Operator note stored on the invoice",
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CreateBillingOrderDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "What the order applies to: one device (session) or the whole account",
+            "enum": [
+              "device",
+              "account"
+            ],
+            "example": "device"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "Session id — required when scope is device, ignored for account orders"
+          },
+          "packageId": {
+            "type": "string",
+            "description": "Package to order",
+            "example": "c0a7…"
+          },
+          "durationCount": {
+            "type": "number",
+            "description": "Duration quantity chosen at order time (pairs with durationUnit)",
+            "example": 1,
+            "default": 1
+          },
+          "durationUnit": {
+            "type": "string",
+            "description": "Duration unit chosen at order time",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "default": "month"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Final amount override. Omit for the automatic price from package + duration.",
+            "example": 75000
+          },
+          "notes": {
+            "type": "string",
+            "description": "Operator note stored on the invoice",
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "scope",
+          "packageId"
+        ]
+      },
+      "CreateOrderDto": {
+        "type": "object",
+        "properties": {
+          "packageId": {
+            "type": "string",
+            "description": "Package to order for the session",
+            "example": "c0a7…"
+          },
+          "durationCount": {
+            "type": "number",
+            "description": "Duration quantity chosen at order time (pairs with durationUnit)",
+            "example": 1,
+            "default": 1
+          },
+          "durationUnit": {
+            "type": "string",
+            "description": "Duration unit chosen at order time",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "default": "month"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Final amount override. Omit for the automatic price from package + duration.",
+            "example": 75000
+          },
+          "notes": {
+            "type": "string",
+            "description": "Operator note stored on the invoice",
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "packageId"
         ]
       }
     }

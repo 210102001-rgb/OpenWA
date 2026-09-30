@@ -142,6 +142,37 @@ export interface TemplatePayload {
   footer?: string | null;
 }
 
+export interface BillingPackage {
+  id: string;
+  name: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  currency: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BillingInvoice {
+  id: string;
+  invoiceNumber: string;
+  orderScope: 'device' | 'account';
+  sessionId: string | null;
+  sessionName: string;
+  packageId: string | null;
+  packageName: string;
+  amount: number;
+  currency: string;
+  billingPeriod: string;
+  status: 'unpaid' | 'paid' | 'cancelled';
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AuditLog {
   id: string;
   action: string;
@@ -806,6 +837,64 @@ export const templateApi = {
     }),
   delete: (sessionId: string, id: string) =>
     request<void>(`/sessions/${sessionId}/templates/${id}`, { method: 'DELETE' }),
+};
+
+// =============================================================================
+// Billing API (manual billing: per-session orders + downloadable invoices)
+// =============================================================================
+
+export const billingApi = {
+  listPackages: (includeInactive = false) =>
+    request<BillingPackage[]>(`/billing/packages${includeInactive ? '?includeInactive=true' : ''}`),
+  createPackage: (data: { name: string; monthlyPrice: number; annualPrice: number; currency?: string }) =>
+    request<BillingPackage>('/billing/packages', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updatePackage: (id: string, data: Partial<BillingPackage>) =>
+    request<BillingPackage>(`/billing/packages/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deletePackage: (id: string) => request<void>(`/billing/packages/${id}`, { method: 'DELETE' }),
+  seedPackages: () =>
+    request<BillingPackage[]>('/billing/packages/seed', {
+      method: 'POST',
+    }),
+  createOrder: (sessionId: string, packageId: string, notes?: string) =>
+    request<BillingInvoice>(`/sessions/${sessionId}/orders`, {
+      method: 'POST',
+      body: JSON.stringify({ packageId, notes }),
+    }),
+  createBillingOrder: (data: {
+    scope: 'device' | 'account';
+    sessionId?: string;
+    packageId: string;
+    durationCount?: number;
+    durationUnit?: 'day' | 'week' | 'month' | 'year';
+    amount?: number;
+    notes?: string;
+  }) =>
+    request<BillingInvoice>('/billing/orders', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listSessionOrders: (sessionId: string) => request<BillingInvoice[]>(`/sessions/${sessionId}/orders`),
+  listInvoices: (params?: { sessionId?: string; status?: string; scope?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.sessionId) query.set('sessionId', params.sessionId);
+    if (params?.status) query.set('status', params.status);
+    if (params?.scope) query.set('scope', params.scope);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<BillingInvoice[]>(`/billing/invoices${suffix}`);
+  },
+  getInvoice: (id: string) => request<BillingInvoice>(`/billing/invoices/${id}`),
+  setInvoiceStatus: (id: string, status: 'paid' | 'cancelled', notes?: string) =>
+    request<BillingInvoice>(`/billing/invoices/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, notes }),
+    }),
+  downloadInvoiceBlob: (id: string) => requestBlob(`/billing/invoices/${id}/download`),
 };
 
 // =============================================================================

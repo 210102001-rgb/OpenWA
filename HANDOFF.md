@@ -3,6 +3,7 @@
 Context: OpenWA second-instance deployment (`siak`) + a committed-feature bugfix.
 
 ## Tugas besok (pending)
+
 1. **Commit + push** dua file fix bug `datetime` → portabel (dipakai instance 2, postgres):
    - `src/modules/otp/entities/otp.entity.ts` (`expiresAt` pakai `dateColumnType()` + `DateTransformer`)
    - `src/database/migrations/1786200000000-CreateOtpTables.ts` (DDL cabang `isPostgres ? 'timestamp'+NOW() : 'datetime'+datetime('now')`)
@@ -17,8 +18,10 @@ Context: OpenWA second-instance deployment (`siak`) + a committed-feature bugfix
 3. Catatan sekuritas instance-1 & 2 yang belum dikerjakan user: `ENABLE_SWAGGER=false`, ganti `API_MASTER_KEY`/`DATABASE_PASSWORD` random, TLS proxy opsional.
 
 ## Aset yang sudah dibuat
+
 - `docker-compose.openwa2.yml` (untracked di root repo) — versi rename untuk instance-2 (project `openwa2`, container `*-2`, volume `openwa2_*`). Instance siak di VPS sebenarnya memakai rename sendiri `*-siak` + port 2787 + MinIO 9002/9003 — menyesuaikan.
 - Instance-1 (`~/OpenWA`): port 2785, jalan normal, JANGAN disentuh.
 
 ## Status umum
+
 - Belum ada commit/push baru sejak fix ini (working tree: 2 file fix + `docker-compose.openwa2.yml` untracked).

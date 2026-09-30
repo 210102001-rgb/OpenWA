@@ -45,6 +45,7 @@ import { AgentToolsModule } from './core/agent-tools/agent-tools.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { SearchModule } from './modules/search/search.module';
 import { OtpModule } from './modules/otp/otp.module';
+import { BillingModule } from './modules/billing/billing.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -171,6 +172,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/status-store/**/*.entity{.ts,.js}',
             __dirname + '/modules/automation/**/*.entity{.ts,.js}',
             __dirname + '/modules/otp/**/*.entity{.ts,.js}',
+            __dirname + '/modules/billing/**/*.entity{.ts,.js}',
           ],
           migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
           logging: configService.get<boolean>('dataDatabase.logging', false),
@@ -317,6 +319,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     ...mcpModules, // MCP Streamable-HTTP server (opt-in via MCP_ENABLED=true)
     ...serveStaticModules, // Bundled dashboard SPA (production single-port setup)
     OtpModule, // OTP gateway: generate/verify codes and send text via a WhatsApp session
+    BillingModule, // Manual billing: per-session package orders + downloadable invoices
   ],
 })
 export class AppModule {}
