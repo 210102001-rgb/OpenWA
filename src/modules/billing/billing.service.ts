@@ -406,8 +406,13 @@ export class BillingService {
    */
   async renderInvoiceHtml(invoice: BillingInvoice, clientPhone?: string | null): Promise<string> {
     const payment = await this.resolvePaymentDetails(invoice);
-    const fmtDate = (d: Date | null): string => (d ? new Date(d).toLocaleString('id-ID') : '—');
-    const fmtDateOnly = (d: Date | null): string => (d ? new Date(d).toLocaleDateString('id-ID') : '—');
+    // Invoice timestamps (Dibuat/Dibayar) are wall-clock moments - shown as WIB dates, no clock
+    // time. Period boundaries are calendar days, derived in the server calendar (resolvePricing)
+    // and stored as instants - rendered in UTC so a September period reads 1 - 30 September.
+    const fmtStampDate = (d: Date | null): string =>
+      d ? new Date(d).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' }) : '—';
+    const fmtPeriodDate = (d: Date | null): string =>
+      d ? new Date(d).toLocaleDateString('id-ID', { timeZone: 'UTC' }) : '—';
     const fmtMoney = new Intl.NumberFormat('id-ID').format(invoice.amount);
     const statusLabel =
       invoice.status === InvoiceStatus.PAID
@@ -430,9 +435,9 @@ export class BillingService {
       `<table><tr><th>Item</th><th>Keterangan</th></tr>` +
       `<tr><td>No. HP Klien</td><td>${escapeHtml(invoice.sessionName)}<br><small>${escapeHtml(contactLine)}</small></td></tr>` +
       `<tr><td>Paket</td><td>${escapeHtml(invoice.packageName)} (${escapeHtml(invoice.billingPeriod)})</td></tr>` +
-      `<tr><td>Periode</td><td>${escapeHtml(fmtDateOnly(invoice.periodStart))} &ndash; ${escapeHtml(fmtDateOnly(invoice.periodEnd))}</td></tr>` +
-      `<tr><td>Dibuat</td><td>${escapeHtml(fmtDate(invoice.createdAt))}</td></tr>` +
-      (invoice.paidAt ? `<tr><td>Dibayar</td><td>${escapeHtml(fmtDate(invoice.paidAt))}</td></tr>` : '') +
+      `<tr><td>Periode</td><td>${escapeHtml(fmtPeriodDate(invoice.periodStart))} &ndash; ${escapeHtml(fmtPeriodDate(invoice.periodEnd))}</td></tr>` +
+      `<tr><td>Dibuat</td><td>${escapeHtml(fmtStampDate(invoice.createdAt))}</td></tr>` +
+      (invoice.paidAt ? `<tr><td>Dibayar</td><td>${escapeHtml(fmtStampDate(invoice.paidAt))}</td></tr>` : '') +
       (invoice.notes ? `<tr><td>Catatan</td><td>${escapeHtml(invoice.notes)}</td></tr>` : '') +
       (payment.vaNumber ? `<tr><td>VA</td><td>${escapeHtml(payment.vaNumber)}</td></tr>` : '') +
       (payment.vaBank ? `<tr><td>Bank</td><td>${escapeHtml(payment.vaBank)}</td></tr>` : '') +
@@ -452,13 +457,23 @@ export class BillingService {
    */
   async renderInvoicePdf(invoice: BillingInvoice): Promise<Buffer> {
     const payment = await this.resolvePaymentDetails(invoice);
-    // Invoice timestamps are always WIB (Asia/Jakarta), never the server's local zone.
-    const fmtDateTime = (d: Date | null): string =>
-      d ? `${new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false })} WIB` : '-';
+    // Timestamps (Dibuat/Dibayar) are wall-clock moments: WIB, DATE only - the invoice must not
+    // print a clock time next to the status.
     const fmtDay = (d: Date | null): string =>
       d
         ? new Date(d).toLocaleDateString('id-ID', {
             timeZone: 'Asia/Jakarta',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : '-';
+    // Period boundaries are calendar days (see resolvePricing): rendered in UTC so a monthly
+    // period reads 1 - 30 September instead of spilling into 1 October.
+    const fmtPeriodDay = (d: Date | null): string =>
+      d
+        ? new Date(d).toLocaleDateString('id-ID', {
+            timeZone: 'UTC',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
@@ -479,7 +494,7 @@ export class BillingService {
           ? '#6b7280'
           : '#e32127';
     const targetLabel = invoice.orderScope === 'account' ? 'Akun' : 'Perangkat / Sesi';
-    const periodLabel = `${fmtDay(invoice.periodStart)} - ${fmtDay(invoice.periodEnd)}`;
+    const periodLabel = `${fmtPeriodDay(invoice.periodStart)} - ${fmtPeriodDay(invoice.periodEnd)}`;
     const cap = (s: string | null | undefined): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '-');
     // Show the client's WA number instead of the raw session UUID (sessions carry
     // the phone; invoices only freeze the session id/name snapshot).
@@ -605,9 +620,9 @@ export class BillingService {
       };
       dLine('Rincian', 11, 'Helvetica', slate);
       dLine(`Status: ${statusLabel}`, 13, 'Helvetica-Bold', navy);
-      dLine(`Dibuat: ${fmtDateTime(invoice.createdAt)}`, 10, 'Helvetica', slate);
+      dLine(`Dibuat: ${fmtDay(invoice.createdAt)}`, 10, 'Helvetica', slate);
       if (invoice.paidAt) {
-        dLine(`Dibayar: ${fmtDateTime(invoice.paidAt)}`, 10, 'Helvetica', slate);
+        dLine(`Dibayar: ${fmtDay(invoice.paidAt)}`, 10, 'Helvetica', slate);
       }
 
       doc.y = Math.max(leftBottom, dy) + 18;

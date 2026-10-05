@@ -84,6 +84,23 @@ function formatWIBTime(value: string | Date | null | undefined): string {
   }
 }
 
+/** Period boundaries are calendar days stored as instants in UTC (see resolvePricing on the
+ *  server): render them in UTC so a September period shows 1 - 30 September, not 1 October. */
+function formatPeriodDate(value: string | Date | null | undefined): string {
+  const date = parseInvoiceDate(value);
+  if (!date) return '—';
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    return '—';
+  }
+}
+
 export function Invoices() {
   const { t } = useTranslation();
   useDocumentTitle(t('invoices.title'));
@@ -374,9 +391,9 @@ export function Invoices() {
             <div className="detail-row">
               <span>{t('invoices.detail.period')}</span>
               <span>
-                {formatWIBDate(selected.periodStart)}
+                {formatPeriodDate(selected.periodStart)}
                 {' → '}
-                {formatWIBDate(selected.periodEnd)}
+                {formatPeriodDate(selected.periodEnd)}
               </span>
             </div>
             {selected.paidAt && (
