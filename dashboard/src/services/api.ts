@@ -169,6 +169,10 @@ export interface BillingInvoice {
   periodEnd: string | null;
   paidAt: string | null;
   notes: string | null;
+  vaNumber: string | null;
+  vaBank: string | null;
+  vaName: string | null;
+  vaNote: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -895,6 +899,35 @@ export const billingApi = {
       body: JSON.stringify({ status, notes }),
     }),
   downloadInvoiceBlob: (id: string) => requestBlob(`/billing/invoices/${id}/download`),
+  setInvoiceVa: (
+    id: string,
+    payment: { vaNumber?: string | null; vaBank?: string | null; vaName?: string | null; vaNote?: string | null },
+  ) =>
+    request<BillingInvoice>(`/billing/invoices/${id}/payment`, {
+      method: 'PATCH',
+      body: JSON.stringify(payment),
+    }),
+  getPaymentSettings: () =>
+    request<{
+      id: string;
+      vaNumber: string | null;
+      vaBank: string | null;
+      vaName: string | null;
+      vaNote: string | null;
+    }>('/billing/payment'),
+  updatePaymentSettings: (payment: {
+    vaNumber?: string | null;
+    vaBank?: string | null;
+    vaName?: string | null;
+    vaNote?: string | null;
+  }) =>
+    request<{
+      id: string;
+      vaNumber: string | null;
+      vaBank: string | null;
+      vaName: string | null;
+      vaNote: string | null;
+    }>('/billing/payment', { method: 'PATCH', body: JSON.stringify(payment) }),
 };
 
 // =============================================================================
@@ -1040,6 +1073,22 @@ export const messageApi = {
     request<MessageResponse>(`/sessions/${sessionId}/messages/send-text`, {
       method: 'POST',
       body: JSON.stringify({ chatId, text }),
+    }),
+  // Bulk re-send of stored outgoing text rows. Each id produces a NEW outbound send; the
+  // response carries a per-id outcome (sent / skipped / failed) so partial success is visible.
+  resendBulk: (
+    sessionId: string,
+    ids: string[],
+  ): Promise<{
+    total: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    results: { id: string; success: boolean; messageId?: string; skipped?: boolean; error?: string }[];
+  }> =>
+    request(`/sessions/${sessionId}/messages/resend-bulk`, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
     }),
   sendImage: (sessionId: string, chatId: string, url: string, caption?: string) =>
     request<MessageResponse>(`/sessions/${sessionId}/messages/send-image`, {

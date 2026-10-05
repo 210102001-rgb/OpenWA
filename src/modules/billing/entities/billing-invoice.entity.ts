@@ -85,6 +85,22 @@ export class BillingInvoice {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
+  /** Virtual account number filled in by a super admin for this invoice's payment. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  vaNumber!: string | null;
+
+  /** Bank behind the VA (e.g. BCA, BRI, Mandiri). */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  vaBank!: string | null;
+
+  /** Account holder name the VA is registered under. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  vaName!: string | null;
+
+  /** Extra payment instructions shown on the invoice. */
+  @Column({ type: 'text', nullable: true })
+  vaNote!: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

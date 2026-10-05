@@ -77,6 +77,7 @@ describe('MessageService', () => {
       create: jest.fn().mockImplementation((data: Partial<Message>) => ({ id: 'msg-uuid-1', ...data }) as Message),
       save: jest.fn().mockImplementation(msg => Promise.resolve(msg)),
       findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn(),
@@ -892,6 +893,55 @@ describe('MessageService', () => {
       const { deleted } = await service.clearMessages('sess-1', { ids: ['m-pending', 'm-failed'] });
       expect(deleted).toBe(2);
       expect(repository.delete).toHaveBeenCalledWith(['m-pending', 'm-failed']);
+    });
+  });
+
+  // ── resendBulk ─────────
+  describe('resendBulk', () => {
+    const textRow = (id: string, overrides: Partial<Message> = {}): Message =>
+      ({
+        id,
+        sessionId: 'sess-1',
+        chatId: '628999@c.us',
+        body: 'hello again',
+        type: 'text',
+        direction: MessageDirection.OUTGOING,
+        status: MessageStatus.FAILED,
+        ...overrides,
+      }) as Message;
+
+    it('re-sends outgoing text rows, skips the rest, and reports unknown ids', async () => {
+      (repository.find as jest.Mock).mockResolvedValue([
+        textRow('m-ok'),
+        textRow('m-in', { direction: MessageDirection.INCOMING }),
+        textRow('m-media', { type: 'image', body: '' }),
+      ]);
+      const result = await service.resendBulk('sess-1', ['m-ok', 'm-in', 'm-media', 'm-missing']);
+      expect(result.total).toBe(4);
+      expect(result.sent).toBe(1);
+      expect(result.skipped).toBe(2);
+      expect(result.failed).toBe(1);
+      expect(mockEngine.sendTextMessage).toHaveBeenCalledWith('628999@c.us', 'hello again');
+      expect(result.results.find(r => r.id === 'm-ok')).toMatchObject({ success: true });
+      expect(result.results.find(r => r.id === 'm-in')).toMatchObject({ success: false, skipped: true });
+      expect(result.results.find(r => r.id === 'm-missing')).toMatchObject({ success: false });
+    });
+
+    it('a failed send is reported without aborting the rest', async () => {
+      (repository.find as jest.Mock).mockResolvedValue([textRow('m-bad'), textRow('m-good')]);
+      mockEngine.sendTextMessage.mockRejectedValueOnce(new Error('engine boom'));
+      const result = await service.resendBulk('sess-1', ['m-bad', 'm-good']);
+      expect(result.sent).toBe(1);
+      expect(result.failed).toBe(1);
+      expect(result.results.find(r => r.id === 'm-bad')).toMatchObject({ success: false, error: 'engine boom' });
+      expect(result.results.find(r => r.id === 'm-good')).toMatchObject({ success: true });
+    });
+
+    it('an empty id list is a no-op', async () => {
+      (repository.find as jest.Mock).mockResolvedValue([]);
+      const result = await service.resendBulk('sess-1', []);
+      expect(result).toEqual({ total: 0, sent: 0, failed: 0, skipped: 0, results: [] });
+      expect(mockEngine.sendTextMessage).not.toHaveBeenCalled();
     });
   });
 

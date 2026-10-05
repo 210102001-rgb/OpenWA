@@ -11,6 +11,7 @@ import {
   ArrayMaxSize,
   MaxLength,
   IsIn,
+  IsUUID,
 } from 'class-validator';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 import { MESSAGE_TEXT_MAX_LENGTH } from './send-message.dto';
@@ -280,6 +281,23 @@ export class UnpinMessageDto {
   @IsString()
   @IsNotEmpty()
   messageId!: string;
+}
+
+/**
+ * Bulk resend: re-send stored text messages by their local row ids. Only outgoing text rows
+ * with a body are actually re-sent — anything else is reported as skipped so the caller can
+ * tell "not sent" apart from "send failed". Capped at 100 ids per call so one request cannot
+ * turn into an unbounded send burst against the engine (anti-ban backpressure).
+ */
+export const RESEND_BULK_MAX_IDS = 100;
+
+export class ResendBulkMessageDto {
+  @ApiProperty({ description: 'Stored message row ids (UUIDs) to re-send', type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(RESEND_BULK_MAX_IDS)
+  @IsUUID('4', { each: true })
+  ids!: string[];
 }
 
 export class EditMessageDto {

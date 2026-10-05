@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Loader2, Package, Plus, ReceiptText, Search, Trash2, Pencil, Sparkles } from 'lucide-react';
-import { billingApi, type BillingInvoice, type BillingPackage } from '../services/api';
+import { Download, Loader2, ReceiptText, Search } from 'lucide-react';
+import { billingApi, type BillingInvoice } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
@@ -11,22 +11,6 @@ import './Invoices.css';
 
 type StatusFilter = 'all' | 'unpaid' | 'paid' | 'cancelled';
 type ScopeFilter = 'all' | 'device' | 'account';
-
-type PackageForm = {
-  name: string;
-  monthlyPrice: string;
-  annualPrice: string;
-  currency: string;
-  isActive: boolean;
-};
-
-const emptyPackageForm: PackageForm = {
-  name: '',
-  monthlyPrice: '',
-  annualPrice: '',
-  currency: 'IDR',
-  isActive: true,
-};
 
 function formatMoney(amount: number, currency: string): string {
   try {
@@ -110,27 +94,28 @@ export function Invoices() {
   const canManage = isAdmin && !scoped;
 
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
-  const [packages, setPackages] = useState<BillingPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<BillingInvoice | null>(null);
+  const [vaInput, setVaInput] = useState('');
+  const [vaBankInput, setVaBankInput] = useState('');
+  const [vaNameInput, setVaNameInput] = useState('');
+  const [vaNoteInput, setVaNoteInput] = useState('');
+  const [savingVa, setSavingVa] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [settlingId, setSettlingId] = useState<string | null>(null);
 
-  const [packageForm, setPackageForm] = useState<PackageForm>(emptyPackageForm);
-  const [editingPackage, setEditingPackage] = useState<BillingPackage | null>(null);
-  const [showPackageModal, setShowPackageModal] = useState(false);
-  const [savingPackage, setSavingPackage] = useState(false);
-  const [seeding, setSeeding] = useState(false);
+  // Global payment VA shown on every invoice (unless an invoice overrides it).
+  const [globalVa, setGlobalVa] = useState({ bank: '', number: '', name: '', note: '' });
+  const [savingGlobalVa, setSavingGlobalVa] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [invoiceList, packageList] = await Promise.all([billingApi.listInvoices(), billingApi.listPackages(true)]);
-      setInvoices(invoiceList);
-      setPackages(packageList);
+      setInvoices(await billingApi.listInvoices());
     } catch (err) {
       toast.error(t('invoices.list.error'), err instanceof Error ? err.message : undefined);
     } finally {
@@ -141,6 +126,46 @@ export function Invoices() {
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    billingApi
+      .getPaymentSettings()
+      .then(settings =>
+        setGlobalVa({
+          bank: settings.vaBank ?? '',
+          number: settings.vaNumber ?? '',
+          name: settings.vaName ?? '',
+          note: settings.vaNote ?? '',
+        }),
+      )
+      .catch(() => undefined);
+  }, [canManage]);
+
+  const handleSaveGlobalVa = useCallback(async () => {
+    setSavingGlobalVa(true);
+    try {
+      await billingApi.updatePaymentSettings({
+        vaBank: globalVa.bank.trim() === '' ? null : globalVa.bank.trim(),
+        vaNumber: globalVa.number.trim() === '' ? null : globalVa.number.trim(),
+        vaName: globalVa.name.trim() === '' ? null : globalVa.name.trim(),
+        vaNote: globalVa.note.trim() === '' ? null : globalVa.note.trim(),
+      });
+      toast.success(t('invoices.detail.vaSaved'));
+      setShowPaymentModal(false);
+    } catch (err) {
+      toast.error(t('invoices.detail.vaError'), err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingGlobalVa(false);
+    }
+  }, [globalVa, t, toast]);
+
+  useEffect(() => {
+    setVaInput(selected?.vaNumber ?? '');
+    setVaBankInput(selected?.vaBank ?? '');
+    setVaNameInput(selected?.vaName ?? '');
+    setVaNoteInput(selected?.vaNote ?? '');
+  }, [selected?.id, selected?.vaNumber, selected?.vaBank, selected?.vaName, selected?.vaNote]);
 
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -196,83 +221,25 @@ export function Invoices() {
     [t, toast],
   );
 
-  const openCreatePackage = useCallback(() => {
-    setEditingPackage(null);
-    setPackageForm(emptyPackageForm);
-    setShowPackageModal(true);
-  }, []);
-
-  const openEditPackage = useCallback((pkg: BillingPackage) => {
-    setEditingPackage(pkg);
-    setPackageForm({
-      name: pkg.name,
-      monthlyPrice: String(pkg.monthlyPrice),
-      annualPrice: String(pkg.annualPrice),
-      currency: pkg.currency,
-      isActive: pkg.isActive,
-    });
-    setShowPackageModal(true);
-  }, []);
-
-  const handleSavePackage = useCallback(async () => {
-    const monthlyPrice = Number(packageForm.monthlyPrice);
-    const annualPrice = Number(packageForm.annualPrice);
-    const validPrice = (n: number) => Number.isInteger(n) && n >= 0;
-    if (!packageForm.name.trim() || !validPrice(monthlyPrice) || !validPrice(annualPrice)) {
-      toast.error(t('invoices.packages.invalidForm'));
-      return;
-    }
-    setSavingPackage(true);
+  const handleSetVa = useCallback(async () => {
+    if (!selected) return;
+    setSavingVa(true);
     try {
-      const payload = {
-        name: packageForm.name.trim(),
-        monthlyPrice,
-        annualPrice,
-        currency: packageForm.currency.trim() || 'IDR',
-        ...(editingPackage ? { isActive: packageForm.isActive } : {}),
-      };
-      if (editingPackage) {
-        const updated = await billingApi.updatePackage(editingPackage.id, payload);
-        setPackages(prev => prev.map(pkg => (pkg.id === updated.id ? updated : pkg)));
-      } else {
-        const created = await billingApi.createPackage(payload);
-        setPackages(prev => [...prev, created]);
-      }
-      setShowPackageModal(false);
-      toast.success(t('invoices.packages.saved'));
+      const updated = await billingApi.setInvoiceVa(selected.id, {
+        vaNumber: vaInput.trim() === '' ? null : vaInput.trim(),
+        vaBank: vaBankInput.trim() === '' ? null : vaBankInput.trim(),
+        vaName: vaNameInput.trim() === '' ? null : vaNameInput.trim(),
+        vaNote: vaNoteInput.trim() === '' ? null : vaNoteInput.trim(),
+      });
+      setInvoices(prev => prev.map(item => (item.id === updated.id ? updated : item)));
+      setSelected(updated);
+      toast.success(t('invoices.detail.vaSaved'));
     } catch (err) {
-      toast.error(t('invoices.packages.saveError'), err instanceof Error ? err.message : undefined);
+      toast.error(t('invoices.detail.vaError'), err instanceof Error ? err.message : undefined);
     } finally {
-      setSavingPackage(false);
+      setSavingVa(false);
     }
-  }, [packageForm, editingPackage, t, toast]);
-
-  const handleDeletePackage = useCallback(
-    async (pkg: BillingPackage) => {
-      if (!window.confirm(t('invoices.packages.deleteConfirm', { name: pkg.name }))) return;
-      try {
-        await billingApi.deletePackage(pkg.id);
-        setPackages(prev => prev.filter(item => item.id !== pkg.id));
-        toast.success(t('invoices.packages.deleted'));
-      } catch (err) {
-        toast.error(t('invoices.packages.deleteError'), err instanceof Error ? err.message : undefined);
-      }
-    },
-    [t, toast],
-  );
-
-  const handleSeed = useCallback(async () => {
-    setSeeding(true);
-    try {
-      const seeded = await billingApi.seedPackages();
-      setPackages(seeded);
-      toast.success(t('invoices.packages.seeded'));
-    } catch (err) {
-      toast.error(t('invoices.packages.seedError'), err instanceof Error ? err.message : undefined);
-    } finally {
-      setSeeding(false);
-    }
-  }, [t, toast]);
+  }, [selected, vaInput, vaBankInput, vaNameInput, vaNoteInput, t, toast]);
 
   if (loading) {
     return (
@@ -286,84 +253,38 @@ export function Invoices() {
     <div className="invoices-page">
       <PageHeader title={t('invoices.title')} subtitle={t('invoices.subtitle')} />
 
-      {canManage && (
-        <section className="packages-section">
-          <div className="section-header">
-            <h2>
-              <Package size={18} />
-              {t('invoices.packages.title')}
-            </h2>
-            <div className="section-actions">
-              {packages.length === 0 && (
-                <button className="btn-sm" onClick={handleSeed} disabled={seeding}>
-                  <Sparkles size={14} />
-                  {seeding ? t('invoices.packages.seeding') : t('invoices.packages.seed')}
-                </button>
-              )}
-              <button className="btn-sm btn-primary" onClick={openCreatePackage}>
-                <Plus size={14} />
-                {t('invoices.packages.create')}
-              </button>
-            </div>
-          </div>
-          {packages.length === 0 ? (
-            <p className="text-muted">{t('invoices.packages.empty')}</p>
-          ) : (
-            <div className="packages-grid">
-              {packages.map(pkg => (
-                <div key={pkg.id} className={`package-card${pkg.isActive ? '' : ' inactive'}`}>
-                  <div className="package-name">{pkg.name}</div>
-                  <div className="package-price">
-                    {formatMoney(pkg.monthlyPrice, pkg.currency)} / {t('invoices.packages.monthly')}
-                  </div>
-                  <div className="package-meta">
-                    {formatMoney(pkg.annualPrice, pkg.currency)} / {t('invoices.packages.annually')}
-                    {!pkg.isActive && ` · ${t('invoices.packages.inactive')}`}
-                  </div>
-                  <div className="package-actions">
-                    <button className="btn-action" onClick={() => openEditPackage(pkg)}>
-                      <Pencil size={14} />
-                      {t('invoices.packages.edit')}
-                    </button>
-                    <button className="btn-action danger" onClick={() => handleDeletePackage(pkg)}>
-                      <Trash2 size={14} />
-                      {t('invoices.packages.delete')}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       <section className="invoices-section">
         <div className="section-header">
           <h2>
             <ReceiptText size={18} />
             {t('invoices.list.title', { count: filteredInvoices.length })}
           </h2>
-          <div className="invoices-filters">
-            <div className="search-box">
-              <Search size={14} />
-              <input
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                placeholder={t('invoices.list.searchPlaceholder')}
-              />
-            </div>
-            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as StatusFilter)}>
-              <option value="all">{t('invoices.list.filterAll')}</option>
-              <option value="unpaid">{t('invoices.status.unpaid')}</option>
-              <option value="paid">{t('invoices.status.paid')}</option>
-              <option value="cancelled">{t('invoices.status.cancelled')}</option>
-            </select>
-            <select value={scopeFilter} onChange={event => setScopeFilter(event.target.value as ScopeFilter)}>
-              <option value="all">{t('invoices.list.filterAllScopes')}</option>
-              <option value="device">{t('invoices.scope.device')}</option>
-              <option value="account">{t('invoices.scope.account')}</option>
-            </select>
+          {canManage && (
+            <button className="btn-sm btn-primary" onClick={() => setShowPaymentModal(true)}>
+              {t('invoices.detail.paymentTitle')}
+            </button>
+          )}
+        </div>
+        <div className="invoices-filters">
+          <div className="search-box">
+            <Search size={14} />
+            <input
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder={t('invoices.list.searchPlaceholder')}
+            />
           </div>
+          <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as StatusFilter)}>
+            <option value="all">{t('invoices.list.filterAll')}</option>
+            <option value="unpaid">{t('invoices.status.unpaid')}</option>
+            <option value="paid">{t('invoices.status.paid')}</option>
+            <option value="cancelled">{t('invoices.status.cancelled')}</option>
+          </select>
+          <select value={scopeFilter} onChange={event => setScopeFilter(event.target.value as ScopeFilter)}>
+            <option value="all">{t('invoices.list.filterAllScopes')}</option>
+            <option value="device">{t('invoices.scope.device')}</option>
+            <option value="account">{t('invoices.scope.account')}</option>
+          </select>
         </div>
 
         {filteredInvoices.length === 0 ? (
@@ -453,9 +374,9 @@ export function Invoices() {
             <div className="detail-row">
               <span>{t('invoices.detail.period')}</span>
               <span>
-                {formatWIB(selected.periodStart)}
+                {formatWIBDate(selected.periodStart)}
                 {' → '}
-                {formatWIB(selected.periodEnd)}
+                {formatWIBDate(selected.periodEnd)}
               </span>
             </div>
             {selected.paidAt && (
@@ -470,6 +391,50 @@ export function Invoices() {
                 <span>{selected.notes}</span>
               </div>
             )}
+            <div className="detail-row">
+              <span>{t('invoices.detail.va')}</span>
+              {canManage ? (
+                <span className="va-edit">
+                  <input
+                    type="text"
+                    value={vaBankInput}
+                    onChange={event => setVaBankInput(event.target.value)}
+                    placeholder="Bank (BCA/BRI/...)"
+                    maxLength={50}
+                  />
+                  <input
+                    type="text"
+                    value={vaInput}
+                    onChange={event => setVaInput(event.target.value)}
+                    placeholder={t('invoices.detail.vaPlaceholder')}
+                    maxLength={100}
+                  />
+                  <input
+                    type="text"
+                    value={vaNameInput}
+                    onChange={event => setVaNameInput(event.target.value)}
+                    placeholder="Atas nama"
+                    maxLength={100}
+                  />
+                  <input
+                    type="text"
+                    value={vaNoteInput}
+                    onChange={event => setVaNoteInput(event.target.value)}
+                    placeholder="Instruksi (opsional)"
+                    maxLength={1024}
+                  />
+                  <button className="btn-sm" onClick={handleSetVa} disabled={savingVa}>
+                    {t('invoices.detail.saveVa')}
+                  </button>
+                </span>
+              ) : (
+                <span>
+                  {selected.vaBank ? `${selected.vaBank} - ` : ''}
+                  {selected.vaNumber ?? '—'}
+                  {selected.vaName ? ` (${selected.vaName})` : ''}
+                </span>
+              )}
+            </div>
             <div className="detail-row total">
               <span>{t('invoices.detail.total')}</span>
               <span>{formatMoney(selected.amount, selected.currency)}</span>
@@ -506,68 +471,56 @@ export function Invoices() {
         </Modal>
       )}
 
-      {showPackageModal && (
+      {showPaymentModal && (
         <Modal
           open
-          onClose={() => setShowPackageModal(false)}
-          title={editingPackage ? t('invoices.packages.editTitle') : t('invoices.packages.createTitle')}
+          onClose={() => setShowPaymentModal(false)}
+          title={t('invoices.detail.paymentTitle')}
           footer={
             <>
-              <button className="btn-sm" onClick={() => setShowPackageModal(false)}>
+              <button className="btn-sm" onClick={() => setShowPaymentModal(false)}>
                 {t('invoices.packages.cancel')}
               </button>
-              <button className="btn-sm btn-primary" onClick={handleSavePackage} disabled={savingPackage}>
-                {savingPackage ? t('invoices.packages.saving') : t('invoices.packages.save')}
+              <button className="btn-sm btn-primary" onClick={handleSaveGlobalVa} disabled={savingGlobalVa}>
+                {savingGlobalVa ? t('invoices.packages.saving') : t('invoices.detail.paymentSave')}
               </button>
             </>
           }
         >
+          <p className="text-muted">{t('invoices.detail.paymentHint')}</p>
           <div className="form-grid">
             <label>
-              {t('invoices.packages.name')}
+              Bank
               <input
-                value={packageForm.name}
-                onChange={event => setPackageForm({ ...packageForm, name: event.target.value })}
+                value={globalVa.bank}
+                maxLength={50}
+                onChange={e => setGlobalVa({ ...globalVa, bank: e.target.value })}
               />
             </label>
             <label>
-              {t('invoices.packages.priceMonthly')}
+              Nomor VA
               <input
-                type="number"
-                min="0"
-                step="1"
-                value={packageForm.monthlyPrice}
-                onChange={event => setPackageForm({ ...packageForm, monthlyPrice: event.target.value })}
+                value={globalVa.number}
+                maxLength={100}
+                onChange={e => setGlobalVa({ ...globalVa, number: e.target.value })}
               />
             </label>
             <label>
-              {t('invoices.packages.priceAnnual')}
+              Atas Nama
               <input
-                type="number"
-                min="0"
-                step="1"
-                value={packageForm.annualPrice}
-                onChange={event => setPackageForm({ ...packageForm, annualPrice: event.target.value })}
+                value={globalVa.name}
+                maxLength={100}
+                onChange={e => setGlobalVa({ ...globalVa, name: e.target.value })}
               />
             </label>
             <label>
-              {t('invoices.packages.currency')}
+              Instruksi
               <input
-                value={packageForm.currency}
-                maxLength={3}
-                onChange={event => setPackageForm({ ...packageForm, currency: event.target.value.toUpperCase() })}
+                value={globalVa.note}
+                maxLength={1024}
+                onChange={e => setGlobalVa({ ...globalVa, note: e.target.value })}
               />
             </label>
-            {editingPackage && (
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={packageForm.isActive}
-                  onChange={event => setPackageForm({ ...packageForm, isActive: event.target.checked })}
-                />
-                {t('invoices.packages.active')}
-              </label>
-            )}
           </div>
         </Modal>
       )}

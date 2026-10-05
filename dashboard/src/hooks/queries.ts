@@ -437,6 +437,16 @@ export function useResendMessageMutation(sessionId: string) {
   });
 }
 
+export function useResendBulkMutation(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => messageApi.resendBulk(sessionId, ids),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+    },
+  });
+}
+
 export function useClearHistoryMutation(sessionId: string) {
   const queryClient = useQueryClient();
   return useMutation({

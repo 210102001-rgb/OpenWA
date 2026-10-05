@@ -44,6 +44,7 @@ import {
   StarMessageDto,
   VotePollDto,
   UnpinMessageDto,
+  ResendBulkMessageDto,
 } from './dto/message-actions.dto';
 import { RequireRole } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
@@ -664,6 +665,22 @@ export class MessageController {
   @ApiResponse({ status: 404, description: 'Message not found' })
   async edit(@Param('sessionId') sessionId: string, @Body() dto: EditMessageDto): Promise<MessageResponseDto> {
     return this.messageService.editMessage(sessionId, dto);
+  }
+
+  @Post('resend-bulk')
+  @RequireRole(ApiKeyRole.OPERATOR)
+  @ApiOperation({
+    summary: 'Re-send stored text messages in bulk',
+    description:
+      'Re-sends stored outgoing text messages by their local row ids. Each id produces a NEW outbound ' +
+      'send (the original row is kept). Non-text or incoming rows are reported as skipped, never sent.',
+  })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiResponse({ status: 201, description: 'Per-message resend outcomes' })
+  @ApiResponse({ status: 400, description: 'Session not active or invalid request' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  async resendBulk(@Param('sessionId') sessionId: string, @Body() dto: ResendBulkMessageDto) {
+    return this.messageService.resendBulk(sessionId, dto.ids);
   }
 
   // ========== Bulk Messaging ==========

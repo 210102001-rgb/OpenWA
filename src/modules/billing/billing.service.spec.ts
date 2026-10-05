@@ -5,6 +5,7 @@ import { ConflictException, NotFoundException, BadRequestException } from '@nest
 import { BillingService } from './billing.service';
 import { BillingPackage } from './entities/billing-package.entity';
 import { BillingInvoice, InvoiceStatus } from './entities/billing-invoice.entity';
+import { BillingPaymentSettings } from './entities/billing-payment-settings.entity';
 import { Session } from '../session/entities/session.entity';
 
 function createMockPackage(overrides: Partial<BillingPackage> = {}): BillingPackage {
@@ -39,6 +40,10 @@ function createMockInvoice(overrides: Partial<BillingInvoice> = {}): BillingInvo
     periodEnd: new Date(),
     paidAt: null,
     notes: null,
+    vaNumber: null,
+    vaBank: null,
+    vaName: null,
+    vaNote: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -61,11 +66,13 @@ describe('BillingService', () => {
   let packages: jest.Mocked<Partial<Repository<BillingPackage>>>;
   let invoices: jest.Mocked<Partial<Repository<BillingInvoice>>>;
   let sessions: jest.Mocked<Partial<Repository<Session>>>;
+  let paymentSettings: jest.Mocked<Partial<Repository<BillingPaymentSettings>>>;
 
   beforeEach(async () => {
     packages = mockRepo<BillingPackage>();
     invoices = mockRepo<BillingInvoice>();
     sessions = mockRepo<Session>();
+    paymentSettings = mockRepo<BillingPaymentSettings>();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -73,6 +80,10 @@ describe('BillingService', () => {
         { provide: getRepositoryToken(BillingPackage, 'data'), useValue: packages },
         { provide: getRepositoryToken(BillingInvoice, 'data'), useValue: invoices },
         { provide: getRepositoryToken(Session, 'data'), useValue: sessions },
+        {
+          provide: getRepositoryToken(BillingPaymentSettings, 'data'),
+          useValue: paymentSettings,
+        },
       ],
     }).compile();
 
@@ -145,7 +156,13 @@ describe('BillingService', () => {
       expect(invoice.sessionName).toBe('device-1');
       expect(invoice.packageName).toBe('Regular');
       expect(invoice.amount).toBe(50000);
-      expect(invoice.billingPeriod).toBe('1 Month');
+      const monthLabel = (d: Date) => {
+        const l = d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+        return l.charAt(0).toUpperCase() + l.slice(1);
+      };
+      const prev = new Date();
+      prev.setMonth(prev.getMonth() - 1);
+      expect(invoice.billingPeriod).toBe(monthLabel(prev));
       expect(invoice.invoiceNumber).toMatch(/^INV-\d{8}-[0-9A-F]{6}$/);
       expect(invoice.notes).toBe('manual');
       expect(invoices.save).toHaveBeenCalled();
@@ -161,7 +178,7 @@ describe('BillingService', () => {
         durationUnit: 'year',
       });
       expect(invoice.amount).toBe(500000);
-      expect(invoice.billingPeriod).toBe('1 Year');
+      expect(invoice.billingPeriod).toBe('1 Tahun');
       const spanDays = ((invoice.periodEnd as Date).getTime() - (invoice.periodStart as Date).getTime()) / 86400000;
       expect(spanDays).toBe(365);
       expect((invoice.periodStart as Date).getTime()).toBeGreaterThanOrEqual(before);
@@ -175,10 +192,11 @@ describe('BillingService', () => {
         durationCount: 3,
         durationUnit: 'month',
       });
-      expect(invoice.billingPeriod).toBe('3 Months');
+      expect(invoice.billingPeriod).toMatch(/^[A-Z][a-z]+ \d{4} – [A-Z][a-z]+ \d{4}$/);
       expect(invoice.amount).toBe(150000);
-      const spanDays = ((invoice.periodEnd as Date).getTime() - (invoice.periodStart as Date).getTime()) / 86400000;
-      expect(spanDays).toBe(90);
+      const now = new Date();
+      expect((invoice.periodStart as Date).getMonth()).toBe((now.getMonth() - 3 + 12) % 12);
+      expect((invoice.periodStart as Date).getDate()).toBe(1);
     });
 
     it('prorates weeks and days from the monthly price', async () => {
@@ -189,7 +207,7 @@ describe('BillingService', () => {
         durationCount: 2,
         durationUnit: 'week',
       });
-      expect(invoice.billingPeriod).toBe('2 Weeks');
+      expect(invoice.billingPeriod).toBe('2 Minggu');
       expect(invoice.amount).toBe(Math.round((50000 * 14) / 30));
     });
 
@@ -203,14 +221,18 @@ describe('BillingService', () => {
         amount: 60000,
       });
       expect(invoice.amount).toBe(60000);
-      expect(invoice.billingPeriod).toBe('2 Months');
+      expect(invoice.billingPeriod).toMatch(/^[A-Z][a-z]+ \d{4} – [A-Z][a-z]+ \d{4}$/);
+      const prev = new Date();
+      prev.setMonth(prev.getMonth() - 1);
+      expect((invoice.periodStart as Date).getMonth()).toBe((prev.getMonth() + 11) % 12);
+      expect((invoice.periodStart as Date).getDate()).toBe(1);
     });
 
     it('defaults to 1 month when no duration is given', async () => {
       (sessions.findOne as jest.Mock).mockResolvedValueOnce({ id: 'sess-1', name: 'device-1' });
       (packages.findOne as jest.Mock).mockResolvedValueOnce(createMockPackage());
       const invoice = await service.createOrder('sess-1', { packageId: 'pkg-uuid-1' });
-      expect(invoice.billingPeriod).toBe('1 Month');
+      expect(invoice.billingPeriod).toMatch(/^[A-Z][a-z]+ \d{4}$/);
       expect(invoice.amount).toBe(50000);
     });
 
@@ -283,15 +305,15 @@ describe('BillingService', () => {
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     });
 
-    it('renders printable invoice HTML with escaped content', () => {
+    it('renders printable invoice HTML with escaped content', async () => {
       const invoice = createMockInvoice({ sessionName: '<b>evil</b>', notes: '<script>x</script>' });
-      const html = service.renderInvoiceHtml(invoice);
+      const html = await service.renderInvoiceHtml(invoice);
       expect(html).toContain('INV-20260929-ABCDEF');
       expect(html).toContain('&lt;b&gt;evil&lt;/b&gt;');
       expect(html).toContain('&lt;script&gt;');
       expect(html).not.toContain('<script>x</script>');
       expect(html).toContain('BELUM BAYAR');
-      expect(service.renderInvoiceHtml(createMockInvoice({ status: InvoiceStatus.PAID }))).toContain('LUNAS');
+      expect(await service.renderInvoiceHtml(createMockInvoice({ status: InvoiceStatus.PAID }))).toContain('LUNAS');
     });
   });
 });

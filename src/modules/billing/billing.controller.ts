@@ -18,12 +18,14 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/
 import { BillingService } from './billing.service';
 import { BillingPackage } from './entities/billing-package.entity';
 import { BillingInvoice, InvoiceStatus } from './entities/billing-invoice.entity';
+import { BillingPaymentSettings } from './entities/billing-payment-settings.entity';
 import {
   CreateBillingOrderDto,
   CreatePackageDto,
   UpdatePackageDto,
   CreateOrderDto,
   UpdateInvoiceStatusDto,
+  UpdateInvoicePaymentDto,
   PackageResponseDto,
   InvoiceResponseDto,
 } from './dto/billing.dto';
@@ -138,6 +140,32 @@ export class BillingController {
   @ApiResponse({ status: 404, description: 'Invoice not found' })
   async setInvoiceStatus(@Param('id') id: string, @Body() dto: UpdateInvoiceStatusDto): Promise<BillingInvoice> {
     return this.billingService.setInvoiceStatus(id, dto);
+  }
+
+  @Get('payment')
+  @RequireRole(ApiKeyRole.VIEWER)
+  @ApiOperation({ summary: 'Get the global payment VA details shown on invoices' })
+  async getPaymentSettings(): Promise<BillingPaymentSettings> {
+    return this.billingService.getPaymentSettings();
+  }
+
+  @Patch('payment')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @RequireUnscopedKey()
+  @ApiOperation({ summary: 'Update the global payment VA details (superadmin only)' })
+  async updatePaymentSettings(@Body() dto: UpdateInvoicePaymentDto): Promise<BillingPaymentSettings> {
+    return this.billingService.updatePaymentSettings(dto);
+  }
+
+  @Patch('invoices/:id/payment')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @RequireUnscopedKey()
+  @ApiOperation({ summary: 'Set or update the VA number for an invoice (superadmin only)' })
+  @ApiParam({ name: 'id', description: 'Invoice ID' })
+  @ApiResponse({ status: 200, description: 'Invoice updated', type: InvoiceResponseDto })
+  @ApiResponse({ status: 404, description: 'Invoice not found' })
+  async setInvoicePayment(@Param('id') id: string, @Body() dto: UpdateInvoicePaymentDto): Promise<BillingInvoice> {
+    return this.billingService.setInvoicePayment(id, dto);
   }
 
   @Post('orders')

@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm';
 import { SessionService } from '../session/session.service';
 import { EngineRegistry } from '../../engine/engine-registry.service';
@@ -963,6 +963,52 @@ export class MessageService {
     } catch (err) {
       this.logger.warn(`Failed to flag deleted message ${dto.messageId} as revoked`, { error: String(err) });
     }
+  }
+
+  /**
+   * Re-send stored text messages by their local row ids. Each id resolves to a NEW outbound send
+   * (a fresh row + a fresh WhatsApp message) — the original row is left untouched so history stays
+   * auditable. Only outgoing `text` rows with a body are re-sent; anything else (incoming rows,
+   * media/poll/location markers, empty bodies) is reported as skipped, never sent. Sends run
+   * sequentially so a batch of N never hammers the engine with N concurrent sends, and one item's
+   * failure never aborts the rest — every outcome lands in `results`.
+   */
+  async resendBulk(
+    sessionId: string,
+    ids: string[],
+  ): Promise<{
+    total: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    results: { id: string; success: boolean; messageId?: string; skipped?: boolean; error?: string }[];
+  }> {
+    const uniqueIds = [...new Set(ids)];
+    const rows = uniqueIds.length ? await this.messageRepository.find({ where: { sessionId, id: In(uniqueIds) } }) : [];
+    const byId = new Map(rows.map(row => [row.id, row]));
+
+    const results: { id: string; success: boolean; messageId?: string; skipped?: boolean; error?: string }[] = [];
+    for (const id of uniqueIds) {
+      const row = byId.get(id);
+      if (!row) {
+        results.push({ id, success: false, error: 'Message not found' });
+        continue;
+      }
+      if (row.direction !== MessageDirection.OUTGOING || row.type !== 'text' || !row.body) {
+        results.push({ id, success: false, skipped: true, error: 'Only outgoing text messages can be resent' });
+        continue;
+      }
+      try {
+        const sent = await this.sendText(sessionId, { chatId: row.chatId, text: row.body });
+        results.push({ id, success: true, messageId: sent.messageId });
+      } catch (error) {
+        results.push({ id, success: false, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+
+    const sent = results.filter(r => r.success).length;
+    const skipped = results.filter(r => r.skipped).length;
+    return { total: results.length, sent, failed: results.length - sent - skipped, skipped, results };
   }
 
   // ========== Edit Message ==========

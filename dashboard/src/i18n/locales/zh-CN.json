@@ -67,7 +67,8 @@
     "logs": "日志",
     "users": "用户",
     "messageHistory": "消息历史",
-    "invoices": "Invoices"
+    "invoices": "Invoices",
+    "packages": "Packages"
   },
   "chats": {
     "media": {
@@ -1030,7 +1031,9 @@
       "message": "消息",
       "direction": "方向",
       "status": "状态",
-      "actions": "操作"
+      "actions": "操作",
+      "selectPage": "Select all rows on this page",
+      "selectRow": "Select message {{id}}"
     },
     "statuses": {
       "pending": "待发送",
@@ -1053,13 +1056,58 @@
       "clearFiltered": "清除筛选结果",
       "clearing": "正在清除...",
       "confirmClear": "确认清除？",
-      "reset": "重置筛选条件"
+      "reset": "重置筛选条件",
+      "view": "View details",
+      "close": "Close",
+      "copy": "Copy text",
+      "clearSelection": "Clear selection",
+      "resendSelected": "Resend ({{count}})",
+      "deleteSelected": "Delete ({{count}})",
+      "resending": "Resending...",
+      "deleting": "Deleting...",
+      "confirmResend": "Confirm resend ({{count}})?",
+      "confirmDeleteSelected": "Confirm delete ({{count}})?"
     },
     "toasts": {
       "resent": "消息已重新发送",
       "resendError": "重新发送失败",
       "deleteError": "清除失败",
-      "clearDone": "已清除 {{count}} 条"
+      "clearDone": "已清除 {{count}} 条",
+      "resentBulk": "{{count}} message(s) resent",
+      "resentBulkPartial": "{{sent}} resent, {{skipped}} skipped, {{failed}} failed",
+      "copied": "Message text copied",
+      "copyError": "Failed to copy message text"
+    },
+    "selected": "{{selected}} selected ({{total}} total)",
+    "detail": {
+      "title": "Message details",
+      "rowId": "Row ID",
+      "waId": "WhatsApp ID",
+      "session": "Session",
+      "chat": "Chat",
+      "chatName": "Chat name",
+      "from": "From",
+      "to": "To",
+      "author": "Author",
+      "type": "Type",
+      "direction": "Direction",
+      "status": "Status",
+      "created": "Stored at",
+      "sentAt": "Sent at",
+      "noBody": "No text body",
+      "media": "Media",
+      "mediaOmitted": "content omitted",
+      "quoted": "Quoted message",
+      "reactions": "Reactions",
+      "call": "Call",
+      "callVideo": "Video call",
+      "callVoice": "Voice call",
+      "callMissed": "missed"
+    },
+    "hints": {
+      "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
+      "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
     }
   },
   "invoices": {
@@ -1096,6 +1144,14 @@
       "period": "Period",
       "paidAt": "Paid at",
       "notes": "Notes",
+      "va": "VA Number",
+      "vaPlaceholder": "e.g. 8808 0000 1111 2222",
+      "vaSaved": "VA number saved",
+      "vaError": "Failed to save VA number",
+      "saveVa": "Save VA",
+      "paymentTitle": "Global Payment VA",
+      "paymentHint": "Shown on every invoice unless an invoice sets its own override.",
+      "paymentSave": "Save VA Settings",
       "total": "Total",
       "download": "Download invoice",
       "downloaded": "Invoice {{number}} downloaded",

@@ -7,6 +7,8 @@ import {
   DeleteMessageDto,
   ForwardMessageDto,
   EditMessageDto,
+  ResendBulkMessageDto,
+  RESEND_BULK_MAX_IDS,
 } from './message-actions.dto';
 
 /**
@@ -139,5 +141,32 @@ describe('message action DTOs', () => {
   it('EditMessageDto: missing messageId is rejected', async () => {
     const errs = await errorsFor(EditMessageDto, { chatId: 'x@c.us', body: 'new text' });
     expect(errs.some(e => e.property === 'messageId')).toBe(true);
+  });
+
+  it('ResendBulkMessageDto: valid UUID ids pass', async () => {
+    expect(
+      await errorsFor(ResendBulkMessageDto, {
+        ids: ['123e4567-e89b-42d3-a456-426614174000', '123e4567-e89b-42d3-a456-426614174001'],
+      }),
+    ).toHaveLength(0);
+  });
+
+  it('ResendBulkMessageDto: an empty id list is rejected', async () => {
+    const errs = await errorsFor(ResendBulkMessageDto, { ids: [] });
+    expect(errs.some(e => e.property === 'ids')).toBe(true);
+  });
+
+  it('ResendBulkMessageDto: a non-UUID id is rejected', async () => {
+    const errs = await errorsFor(ResendBulkMessageDto, { ids: ['not-a-uuid'] });
+    expect(errs.some(e => e.property === 'ids')).toBe(true);
+  });
+
+  it(`ResendBulkMessageDto: more than ${RESEND_BULK_MAX_IDS} ids are rejected (anti-ban backpressure)`, async () => {
+    const ids = Array.from(
+      { length: RESEND_BULK_MAX_IDS + 1 },
+      (_, i) => `123e4567-e89b-42d3-a456-${String(i).padStart(12, '0')}`,
+    );
+    const errs = await errorsFor(ResendBulkMessageDto, { ids });
+    expect(errs.some(e => e.property === 'ids')).toBe(true);
   });
 });

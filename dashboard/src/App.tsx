@@ -25,6 +25,7 @@ const MessagesHistory = lazy(() => import('./pages/MessagesHistory').then(m => (
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
 const Invoices = lazy(() => import('./pages/Invoices').then(m => ({ default: m.Invoices })));
+const Packages = lazy(() => import('./pages/Packages').then(m => ({ default: m.Packages })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -153,6 +154,7 @@ function AppContent() {
               <Route path="message-tester" element={<MessageTester />} />
               <Route path="message-history" element={<MessagesHistory />} />
               <Route path="invoices" element={<Invoices />} />
+              {role === 'admin' && !scoped && <Route path="packages" element={<Packages />} />}
               {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
               {role === 'admin' && !scoped && <Route path="plugins" element={<Plugins />} />}
               <Route path="*" element={<Navigate to="/" replace />} />

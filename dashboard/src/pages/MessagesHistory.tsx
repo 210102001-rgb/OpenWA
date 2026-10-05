@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search, Filter, Loader2, FileText, AlertCircle, RotateCcw, Trash2 } from 'lucide-react';
+import { Search, Filter, Loader2, FileText, AlertCircle, RotateCcw, Trash2, Eye, X, Copy } from 'lucide-react';
 import type { ChatMessage } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -10,6 +10,7 @@ import {
   useSessionsQuery,
   useMessageHistoryQuery,
   useResendMessageMutation,
+  useResendBulkMutation,
   useClearHistoryMutation,
 } from '../hooks/queries';
 import { useRole } from '../hooks/useRole';
@@ -17,6 +18,7 @@ import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { pageWindow } from '../utils/pageWindow';
+import { shortJid } from '../utils/formatJid';
 import './MessagesHistory.css';
 
 const STATUSES = ['pending', 'sent', 'delivered', 'read', 'failed'] as const;
@@ -33,6 +35,8 @@ interface ClearHistoryFilters {
   startDate?: string;
   endDate?: string;
 }
+
+type BulkAction = 'resend' | 'delete';
 
 export function MessagesHistory() {
   const { t } = useTranslation();
@@ -52,6 +56,11 @@ export function MessagesHistory() {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  // Multi-select across pages (row ids are stable UUIDs) + detail drawer + bulk confirm.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [detail, setDetail] = useState<ChatMessage | null>(null);
+  const [confirmBulk, setConfirmBulk] = useState<BulkAction | null>(null);
 
   const limit = 25;
 
@@ -151,7 +160,9 @@ export function MessagesHistory() {
   }, [isConnected, sessionId, queryClient]);
 
   const resendMutation = useResendMessageMutation(sessionId);
+  const resendBulkMutation = useResendBulkMutation(sessionId);
   const clearMutation = useClearHistoryMutation(sessionId);
+  const bulkBusy = clearMutation.isPending || resendBulkMutation.isPending;
 
   const resetFilters = () => {
     setStatusFilter('all');
@@ -162,6 +173,15 @@ export function MessagesHistory() {
     setSearchQuery('');
     setPage(1);
     setConfirmClear(false);
+  };
+
+  const switchSession = (value: string) => {
+    setSessionId(value);
+    setPage(1);
+    setConfirmClear(false);
+    setConfirmBulk(null);
+    setSelectedIds(new Set());
+    setDetail(null);
   };
 
   const activeFilters: ClearHistoryFilters = {
@@ -188,7 +208,16 @@ export function MessagesHistory() {
     clearMutation.mutate(
       { ids: [message.id] },
       {
-        onSuccess: result => toast.success(t('messagesHistory.toasts.clearDone', { count: result.deleted })),
+        onSuccess: result => {
+          toast.success(t('messagesHistory.toasts.clearDone', { count: result.deleted }));
+          setSelectedIds(prev => {
+            if (!prev.has(message.id)) return prev;
+            const next = new Set(prev);
+            next.delete(message.id);
+            return next;
+          });
+          if (detail?.id === message.id) setDetail(null);
+        },
         onError: () => toast.error(t('messagesHistory.toasts.deleteError')),
       },
     );
@@ -207,10 +236,121 @@ export function MessagesHistory() {
     clearMutation.mutate(activeFilters, {
       onSuccess: result => {
         toast.success(t('messagesHistory.toasts.clearDone', { count: result.deleted }));
+        setSelectedIds(new Set());
         setPage(1);
       },
       onError: () => toast.error(t('messagesHistory.toasts.deleteError')),
     });
+  };
+
+  // ── Multi-select ──
+  const toggleSelect = (id: string) => {
+    setConfirmBulk(null);
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const pageIds = messages.map(m => m.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.has(id));
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate =
+        selectedIds.size > 0 && !allPageSelected && pageIds.some(id => selectedIds.has(id));
+    }
+  });
+
+  const toggleSelectPage = () => {
+    setConfirmBulk(null);
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allPageSelected) pageIds.forEach(id => next.delete(id));
+      else pageIds.forEach(id => next.add(id));
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setConfirmBulk(null);
+  };
+
+  // ── Bulk actions (selection) ──
+  const handleBulkDelete = () => {
+    if (!canWrite || selectedIds.size === 0 || bulkBusy) return;
+    if (confirmBulk !== 'delete') {
+      setConfirmBulk('delete');
+      return;
+    }
+    setConfirmBulk(null);
+    clearMutation.mutate(
+      { ids: [...selectedIds] },
+      {
+        onSuccess: result => {
+          toast.success(t('messagesHistory.toasts.clearDone', { count: result.deleted }));
+          setSelectedIds(new Set());
+          if (detail && selectedIds.has(detail.id)) setDetail(null);
+        },
+        onError: () => toast.error(t('messagesHistory.toasts.deleteError')),
+      },
+    );
+  };
+
+  const handleBulkResend = () => {
+    if (!canWrite || selectedIds.size === 0 || bulkBusy) return;
+    if (confirmBulk !== 'resend') {
+      setConfirmBulk('resend');
+      return;
+    }
+    setConfirmBulk(null);
+    resendBulkMutation.mutate([...selectedIds], {
+      onSuccess: result => {
+        if (result.sent > 0 && result.failed === 0 && result.skipped === 0) {
+          toast.success(t('messagesHistory.toasts.resentBulk', { count: result.sent }));
+        } else if (result.sent > 0) {
+          toast.success(
+            t('messagesHistory.toasts.resentBulkPartial', {
+              sent: result.sent,
+              skipped: result.skipped,
+              failed: result.failed,
+            }),
+          );
+        } else {
+          toast.error(t('messagesHistory.toasts.resendError'));
+        }
+        setSelectedIds(new Set());
+      },
+      onError: () => toast.error(t('messagesHistory.toasts.resendError')),
+    });
+  };
+
+  // ── Detail drawer ──
+  const openDetail = (message: ChatMessage) => {
+    setDetail(message);
+  };
+  const closeDetail = () => setDetail(null);
+
+  useEffect(() => {
+    if (!detail) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetail(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [detail]);
+
+  const copyDetailBody = async () => {
+    if (!detail?.body) return;
+    try {
+      await navigator.clipboard.writeText(detail.body);
+      toast.success(t('messagesHistory.toasts.copied'));
+    } catch {
+      toast.error(t('messagesHistory.toasts.copyError'));
+    }
   };
 
   const canResend = (message: ChatMessage) =>
@@ -223,6 +363,9 @@ export function MessagesHistory() {
   };
 
   const formatTimestamp = (date: string) => new Date(date).toLocaleString();
+
+  const selectedCount = selectedIds.size;
+  const detailSessionName = allSessions.find(s => s.id === sessionId)?.name;
 
   return (
     <div className="messages-history-page">
@@ -240,11 +383,7 @@ export function MessagesHistory() {
           <span className="filter-label">{t('messagesHistory.session')}</span>
           <CustomSelect
             value={sessionId}
-            onChange={value => {
-              setSessionId(value);
-              setPage(1);
-              setConfirmClear(false);
-            }}
+            onChange={switchSession}
             options={allSessions.map(s => ({
               value: s.id,
               label: `${s.name} (${s.phone || t('messageTester.sessionOptionPhoneNone')})`,
@@ -322,16 +461,57 @@ export function MessagesHistory() {
       </div>
 
       <div className="bulk-bar">
-        <span className="total-count">{t('messagesHistory.total', { total })}</span>
+        <span className="total-count">
+          {selectedCount > 0
+            ? t('messagesHistory.selected', { selected: selectedCount, total })
+            : t('messagesHistory.total', { total })}
+        </span>
         {canWrite && (
           <div className="bulk-actions">
+            {selectedCount > 0 && (
+              <>
+                <button className="reset-filters" onClick={clearSelection}>
+                  {t('messagesHistory.actions.clearSelection')}
+                </button>
+                <button
+                  className={`btn-secondary ${confirmBulk === 'resend' ? 'confirming warn' : ''}`}
+                  onClick={handleBulkResend}
+                  disabled={bulkBusy || resendMutation.isPending}
+                  title={t('messagesHistory.hints.resendBulk')}
+                >
+                  {resendBulkMutation.isPending ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <RotateCcw size={16} />
+                  )}
+                  {resendBulkMutation.isPending
+                    ? t('messagesHistory.actions.resending')
+                    : confirmBulk === 'resend'
+                      ? t('messagesHistory.actions.confirmResend', { count: selectedCount })
+                      : t('messagesHistory.actions.resendSelected', { count: selectedCount })}
+                </button>
+                <button
+                  className={`btn-secondary ${confirmBulk === 'delete' ? 'confirming' : ''}`}
+                  onClick={handleBulkDelete}
+                  disabled={bulkBusy}
+                  title={t('messagesHistory.hints.deleteBulk')}
+                >
+                  {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                  {clearMutation.isPending
+                    ? t('messagesHistory.actions.deleting')
+                    : confirmBulk === 'delete'
+                      ? t('messagesHistory.actions.confirmDeleteSelected', { count: selectedCount })
+                      : t('messagesHistory.actions.deleteSelected', { count: selectedCount })}
+                </button>
+              </>
+            )}
             <button className="reset-filters" onClick={resetFilters} disabled={!hasFilters(activeFilters)}>
               {t('messagesHistory.actions.reset')}
             </button>
             <button
               className={`btn-secondary ${confirmClear ? 'confirming' : ''}`}
               onClick={handleClearFiltered}
-              disabled={total === 0 || clearMutation.isPending || resendMutation.isPending}
+              disabled={total === 0 || bulkBusy || resendMutation.isPending}
             >
               {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
               {clearMutation.isPending
@@ -350,8 +530,20 @@ export function MessagesHistory() {
         </div>
       ) : (
         <div className="history-table-container">
-          <div className="history-table">
+          <div className={`history-table${canWrite ? ' with-select' : ''}`}>
             <div className="table-row header">
+              {canWrite && (
+                <span className="select-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    checked={allPageSelected}
+                    onChange={toggleSelectPage}
+                    aria-label={t('messagesHistory.columns.selectPage')}
+                    disabled={messages.length === 0}
+                  />
+                </span>
+              )}
               <span>{t('messagesHistory.columns.time')}</span>
               <span>{t('messagesHistory.columns.target')}</span>
               <span>{t('messagesHistory.columns.type')}</span>
@@ -368,9 +560,28 @@ export function MessagesHistory() {
               </div>
             ) : (
               messages.map(message => (
-                <div key={message.id} className="table-row">
+                <div
+                  key={message.id}
+                  className={`table-row${selectedIds.has(message.id) ? ' selected' : ''}`}
+                  onClick={e => {
+                    if ((e.target as HTMLElement).closest('button, input, a')) return;
+                    openDetail(message);
+                  }}
+                >
+                  {canWrite && (
+                    <span className="select-cell">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(message.id)}
+                        onChange={() => toggleSelect(message.id)}
+                        aria-label={t('messagesHistory.columns.selectRow', { id: message.id })}
+                      />
+                    </span>
+                  )}
                   <span className="timestamp">{formatTimestamp(message.createdAt)}</span>
-                  <span className="target">{message.chatId}</span>
+                  <span className="target" title={message.chatId}>
+                    {shortJid(message.chatId)}
+                  </span>
                   <span className="type-badge">{message.type}</span>
                   <span className="body">{bodyLabel(message)}</span>
                   <span className={`direction-badge ${message.direction}`}>
@@ -382,6 +593,13 @@ export function MessagesHistory() {
                     </span>
                   </span>
                   <span className="actions-cell">
+                    <button
+                      className="icon-btn"
+                      title={t('messagesHistory.actions.view')}
+                      onClick={() => openDetail(message)}
+                    >
+                      <Eye size={16} />
+                    </button>
                     {canWrite && (
                       <>
                         <button
@@ -427,6 +645,161 @@ export function MessagesHistory() {
           </button>
         </div>
       )}
+
+      {detail && (
+        <MessageDetailDrawer
+          message={detail}
+          sessionName={detailSessionName}
+          canWrite={canWrite}
+          canResend={canResend(detail)}
+          resending={resendMutation.isPending}
+          onResend={() => handleResend(detail)}
+          onDelete={() => handleDeleteRow(detail)}
+          onCopy={copyDetailBody}
+          onClose={closeDetail}
+        />
+      )}
+    </div>
+  );
+}
+
+function MessageDetailDrawer(props: {
+  message: ChatMessage;
+  sessionName?: string;
+  canWrite: boolean;
+  canResend: boolean;
+  resending: boolean;
+  onResend: () => void;
+  onDelete: () => void;
+  onCopy: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { message, sessionName, canWrite, canResend, resending, onResend, onDelete, onCopy, onClose } = props;
+  const media = message.metadata?.media;
+  const mediaSrc =
+    media?.data != null
+      ? media.data.startsWith('data:')
+        ? media.data
+        : `data:${media.mimetype};base64,${media.data}`
+      : null;
+  const quoted = message.metadata?.quotedMessage;
+  const reactions = message.metadata?.reactions;
+  const call = message.metadata?.call;
+
+  // View-only shortening: phone/group JIDs render without their @c.us/@g.us suffix in the
+  // drawer, while the full JID stays one hover away (title) and is what every action sends.
+  const jidRow = (label: string, jid: string) => ({ label, value: shortJid(jid), title: jid });
+  const rows: { label: string; value: string; title?: string }[] = [
+    { label: t('messagesHistory.detail.rowId'), value: message.id },
+    ...(message.waMessageId ? [{ label: t('messagesHistory.detail.waId'), value: message.waMessageId }] : []),
+    ...(sessionName ? [{ label: t('messagesHistory.detail.session'), value: sessionName }] : []),
+    jidRow(t('messagesHistory.detail.chat'), message.chatId),
+    ...(message.chatName ? [{ label: t('messagesHistory.detail.chatName'), value: message.chatName }] : []),
+    jidRow(t('messagesHistory.detail.from'), message.from),
+    jidRow(t('messagesHistory.detail.to'), message.to),
+    ...(message.author ? [jidRow(t('messagesHistory.detail.author'), message.author)] : []),
+    { label: t('messagesHistory.detail.type'), value: message.type },
+    { label: t('messagesHistory.detail.direction'), value: t(`messagesHistory.directions.${message.direction}`) },
+    { label: t('messagesHistory.detail.status'), value: t(`messagesHistory.statuses.${message.status}`) },
+    { label: t('messagesHistory.detail.created'), value: new Date(message.createdAt).toLocaleString() },
+    ...(message.timestamp
+      ? [{ label: t('messagesHistory.detail.sentAt'), value: new Date(message.timestamp * 1000).toLocaleString() }]
+      : []),
+  ];
+
+  return (
+    <div className="detail-overlay" onClick={onClose}>
+      <aside
+        className="detail-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('messagesHistory.detail.title')}
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="detail-header">
+          <h3>{t('messagesHistory.detail.title')}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label={t('messagesHistory.actions.close')}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="detail-body-full">
+          <div className="detail-body-text">{message.body || t('messagesHistory.detail.noBody')}</div>
+          {message.body && (
+            <button className="detail-copy" onClick={onCopy}>
+              <Copy size={14} />
+              {t('messagesHistory.actions.copy')}
+            </button>
+          )}
+        </div>
+
+        {mediaSrc && media?.mimetype.startsWith('image/') && (
+          <img className="detail-media" src={mediaSrc} alt={media.filename ?? message.type} />
+        )}
+        {media && !mediaSrc?.startsWith('data:image') && (
+          <dl className="detail-list">
+            <div>
+              <dt>{t('messagesHistory.detail.media')}</dt>
+              <dd>
+                {media.mimetype}
+                {media.filename ? ` · ${media.filename}` : ''}
+                {typeof media.sizeBytes === 'number' ? ` · ${Math.round(media.sizeBytes / 1024)} KB` : ''}
+                {media.omitted ? ` · ${t('messagesHistory.detail.mediaOmitted')}` : ''}
+              </dd>
+            </div>
+          </dl>
+        )}
+
+        {quoted && (
+          <div className="detail-quoted">
+            <span className="detail-quoted-label">{t('messagesHistory.detail.quoted')}</span>
+            <p>{quoted.body || quoted.id}</p>
+          </div>
+        )}
+        {reactions && Object.keys(reactions).length > 0 && (
+          <div className="detail-quoted">
+            <span className="detail-quoted-label">{t('messagesHistory.detail.reactions')}</span>
+            <p>
+              {Object.entries(reactions)
+                .map(([emoji, who]) => `${emoji} ${who}`)
+                .join(' · ')}
+            </p>
+          </div>
+        )}
+        {call && (
+          <div className="detail-quoted">
+            <span className="detail-quoted-label">{t('messagesHistory.detail.call')}</span>
+            <p>
+              {call.video ? t('messagesHistory.detail.callVideo') : t('messagesHistory.detail.callVoice')}
+              {call.missed ? ` · ${t('messagesHistory.detail.callMissed')}` : ''}
+            </p>
+          </div>
+        )}
+
+        <dl className="detail-list">
+          {rows.map(row => (
+            <div key={row.label}>
+              <dt>{row.label}</dt>
+              <dd title={row.title}>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {canWrite && (
+          <div className="detail-footer">
+            <button className="btn-secondary" disabled={!canResend || resending} onClick={onResend}>
+              {resending ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+              {t('messagesHistory.actions.resend')}
+            </button>
+            <button className="btn-secondary danger" onClick={onDelete}>
+              <Trash2 size={16} />
+              {t('messagesHistory.actions.delete')}
+            </button>
+          </div>
+        )}
+        <p className="detail-note">{t('messagesHistory.hints.deleteLocalOnly')}</p>
+      </aside>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import path from 'path';
 import PDFDocument from 'pdfkit';
 import { BillingPackage } from './entities/billing-package.entity';
 import { BillingInvoice, InvoiceStatus } from './entities/billing-invoice.entity';
+import { BillingPaymentSettings } from './entities/billing-payment-settings.entity';
 import { Session } from '../session/entities/session.entity';
 import { CreatePackageDto, UpdatePackageDto, CreateOrderDto, UpdateInvoiceStatusDto } from './dto/billing.dto';
 import { createLogger } from '../../common/services/logger.service';
@@ -51,7 +52,56 @@ export class BillingService {
     // graph in, so the session table is queried directly instead.
     @InjectRepository(Session, 'data')
     private readonly sessionRepository: Repository<Session>,
+    @InjectRepository(BillingPaymentSettings, 'data')
+    private readonly paymentSettingsRepository: Repository<BillingPaymentSettings>,
   ) {}
+
+  // --------------------------------------------------------- payment settings --
+
+  async getPaymentSettings(): Promise<BillingPaymentSettings> {
+    const existing = await this.paymentSettingsRepository.findOne({ where: { id: 'default' } });
+    if (existing) return existing;
+    return this.paymentSettingsRepository.save(
+      this.paymentSettingsRepository.create({
+        id: 'default',
+        vaNumber: null,
+        vaBank: null,
+        vaName: null,
+        vaNote: null,
+      }),
+    );
+  }
+
+  async updatePaymentSettings(dto: {
+    vaNumber?: string | null;
+    vaBank?: string | null;
+    vaName?: string | null;
+    vaNote?: string | null;
+  }): Promise<BillingPaymentSettings> {
+    const settings = await this.getPaymentSettings();
+    for (const key of ['vaNumber', 'vaBank', 'vaName', 'vaNote'] as const) {
+      const value = dto[key];
+      if (value !== undefined) {
+        const trimmed = value === null ? null : value.trim();
+        settings[key] = trimmed === '' ? null : trimmed;
+      }
+    }
+    const saved = await this.paymentSettingsRepository.save(settings);
+    this.logger.log('Global payment settings updated');
+    return saved;
+  }
+
+  /** Effective VA details for an invoice: invoice override wins, else the global settings. */
+  private async resolvePaymentDetails(
+    invoice: BillingInvoice,
+  ): Promise<{ vaNumber: string | null; vaBank: string | null; vaName: string | null; vaNote: string | null }> {
+    const hasOverride = invoice.vaNumber || invoice.vaBank || invoice.vaName || invoice.vaNote;
+    if (hasOverride) {
+      return { vaNumber: invoice.vaNumber, vaBank: invoice.vaBank, vaName: invoice.vaName, vaNote: invoice.vaNote };
+    }
+    const global = await this.getPaymentSettings();
+    return { vaNumber: global.vaNumber, vaBank: global.vaBank, vaName: global.vaName, vaNote: global.vaNote };
+  }
 
   // ---------------------------------------------------------------- packages --
 
@@ -174,13 +224,13 @@ export class BillingService {
 
   /**
    * Resolve the final price + coverage from the order-time duration
-   * (`count` × `unit`, e.g. 1 Month). Month/year multiples use the package
+   * (`count` × `unit`, e.g. 1 Bulan). Month/year multiples use the package
    * prices; day/week fall back to monthly prorata. An explicit amount always wins.
    */
   private resolvePricing(
     pkg: BillingPackage,
     dto: { durationCount?: number; durationUnit?: 'day' | 'week' | 'month' | 'year'; amount?: number },
-  ): { billingPeriod: string; durationDays: number; amount: number } {
+  ): { billingPeriod: string; durationDays: number; amount: number; periodStart: Date; periodEnd: Date } {
     const unitDays = { day: 1, week: 7, month: 30, year: 365 } as const;
     const count = dto.durationCount ?? 1;
     const unit = dto.durationUnit ?? 'month';
@@ -191,17 +241,43 @@ export class BillingService {
         : unit === 'year'
           ? pkg.annualPrice * count
           : Math.round((pkg.monthlyPrice * durationDays) / 30);
-    const billingPeriod = `${count} ${unit[0].toUpperCase()}${unit.slice(1)}${count > 1 ? 's' : ''}`;
-    return { billingPeriod, durationDays, amount: dto.amount ?? base };
+    let periodStart = new Date();
+    let periodEnd = new Date(periodStart.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    if (unit === 'month') {
+      // Billing covers full calendar months of usage: an invoice created on 1 Oct
+      // is for September. For multi-month orders the last covered month is the
+      // month before the creation month.
+      const now = new Date();
+      periodStart = new Date(now.getFullYear(), now.getMonth() - count, 1);
+      periodEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    }
+    const calendarDays = Math.round((periodEnd.getTime() - periodStart.getTime()) / 86400000) + 1;
+    const monthYear = (d: Date): string => {
+      const label = d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    };
+    const billingPeriod =
+      unit === 'month'
+        ? count === 1
+          ? monthYear(periodStart)
+          : `${monthYear(periodStart)} – ${monthYear(new Date(periodEnd.getTime() - 1))}`
+        : `${count} ${{ day: 'Hari', week: 'Minggu', month: 'Bulan', year: 'Tahun' }[unit]}`;
+    return {
+      billingPeriod,
+      durationDays: unit === 'month' ? calendarDays : durationDays,
+      amount: dto.amount ?? base,
+      periodStart,
+      periodEnd,
+    };
   }
 
   private async issueInvoice(
     pkg: BillingPackage,
-    pricing: { billingPeriod: string; durationDays: number; amount: number },
+    pricing: { billingPeriod: string; durationDays: number; amount: number; periodStart?: Date; periodEnd?: Date },
     target: { orderScope: 'device' | 'account'; sessionId: string | null; sessionName: string; notes: string | null },
   ): Promise<BillingInvoice> {
-    const periodStart = new Date();
-    const periodEnd = new Date(periodStart.getTime() + pricing.durationDays * 24 * 60 * 60 * 1000);
+    const periodStart = pricing.periodStart ?? new Date();
+    const periodEnd = pricing.periodEnd ?? new Date(periodStart.getTime() + pricing.durationDays * 24 * 60 * 60 * 1000);
     const amount = pricing.amount;
 
     // Invoice numbers carry a random suffix; retry on the (unlikely) unique collision.
@@ -289,13 +365,49 @@ export class BillingService {
     return saved;
   }
 
+  /** Set or clear the VA payment details an admin enters for this invoice. */
+  async setInvoicePayment(
+    id: string,
+    payment: { vaNumber?: string | null; vaBank?: string | null; vaName?: string | null; vaNote?: string | null },
+  ): Promise<BillingInvoice> {
+    const invoice = await this.findInvoice(id);
+    for (const key of ['vaNumber', 'vaBank', 'vaName', 'vaNote'] as const) {
+      const value = payment[key];
+      if (value !== undefined) {
+        const trimmed = value === null ? null : value.trim();
+        invoice[key] = trimmed === '' ? null : trimmed;
+      }
+    }
+    const saved = await this.invoiceRepository.save(invoice);
+    this.logger.log('Invoice VA updated', { invoiceId: id });
+    return saved;
+  }
+
+  /**
+   * Resolve the client's WA number for an invoice, falling back to '-' when the
+   * session is gone or has no phone yet. Invoices freeze only the session
+   * id/name snapshot, so the live session row is the source of truth for the phone.
+   */
+  private async resolveInvoiceClientPhone(invoice: BillingInvoice): Promise<string> {
+    if (!invoice.sessionId) return '-';
+    try {
+      const session = await this.sessionRepository.findOne({ where: { id: invoice.sessionId } });
+      if (session?.phone) return session.phone;
+    } catch {
+      // A lookup failure must never break the PDF download — fall through to '-'.
+    }
+    return '-';
+  }
+
   /**
    * Standalone printable invoice document (the downloadable invoice detail).
    * Self-contained HTML with inline styles so the file renders identically when
    * saved and opened later — no external assets, no JS.
    */
-  renderInvoiceHtml(invoice: BillingInvoice): string {
+  async renderInvoiceHtml(invoice: BillingInvoice, clientPhone?: string | null): Promise<string> {
+    const payment = await this.resolvePaymentDetails(invoice);
     const fmtDate = (d: Date | null): string => (d ? new Date(d).toLocaleString('id-ID') : '—');
+    const fmtDateOnly = (d: Date | null): string => (d ? new Date(d).toLocaleDateString('id-ID') : '—');
     const fmtMoney = new Intl.NumberFormat('id-ID').format(invoice.amount);
     const statusLabel =
       invoice.status === InvoiceStatus.PAID
@@ -303,6 +415,7 @@ export class BillingService {
         : invoice.status === InvoiceStatus.CANCELLED
           ? 'BATAL'
           : 'BELUM BAYAR';
+    const contactLine = invoice.orderScope === 'account' ? 'Account' : (clientPhone ?? invoice.sessionId ?? '-');
     return (
       `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">` +
       `<title>Invoice ${escapeHtml(invoice.invoiceNumber)}</title>` +
@@ -314,14 +427,18 @@ export class BillingService {
       `@media print{.no-print{display:none}}</style></head><body>` +
       `<h1>Invoice ${escapeHtml(invoice.invoiceNumber)}</h1>` +
       `<p>Status: <span class="status">${statusLabel}</span></p>` +
-      `<table><tr><th>Item</th><th>Detail</th></tr>` +
-      `<tr><td>Device / Session</td><td>${escapeHtml(invoice.sessionName)}<br><small>${escapeHtml(invoice.sessionId)}</small></td></tr>` +
+      `<table><tr><th>Item</th><th>Keterangan</th></tr>` +
+      `<tr><td>No. HP Klien</td><td>${escapeHtml(invoice.sessionName)}<br><small>${escapeHtml(contactLine)}</small></td></tr>` +
       `<tr><td>Paket</td><td>${escapeHtml(invoice.packageName)} (${escapeHtml(invoice.billingPeriod)})</td></tr>` +
-      `<tr><td>Periode</td><td>${escapeHtml(fmtDate(invoice.periodStart))} &ndash; ${escapeHtml(fmtDate(invoice.periodEnd))}</td></tr>` +
+      `<tr><td>Periode</td><td>${escapeHtml(fmtDateOnly(invoice.periodStart))} &ndash; ${escapeHtml(fmtDateOnly(invoice.periodEnd))}</td></tr>` +
       `<tr><td>Dibuat</td><td>${escapeHtml(fmtDate(invoice.createdAt))}</td></tr>` +
       (invoice.paidAt ? `<tr><td>Dibayar</td><td>${escapeHtml(fmtDate(invoice.paidAt))}</td></tr>` : '') +
       (invoice.notes ? `<tr><td>Catatan</td><td>${escapeHtml(invoice.notes)}</td></tr>` : '') +
-      `<tr><td class="total">Total</td><td class="total">${escapeHtml(invoice.currency)} ${escapeHtml(fmtMoney)}</td></tr>` +
+      (payment.vaNumber ? `<tr><td>VA</td><td>${escapeHtml(payment.vaNumber)}</td></tr>` : '') +
+      (payment.vaBank ? `<tr><td>Bank</td><td>${escapeHtml(payment.vaBank)}</td></tr>` : '') +
+      (payment.vaName ? `<tr><td>Atas Nama</td><td>${escapeHtml(payment.vaName)}</td></tr>` : '') +
+      (payment.vaNote ? `<tr><td>Instruksi</td><td>${escapeHtml(payment.vaNote)}</td></tr>` : '') +
+      `<tr><td class="total">Total Tagihan</td><td class="total">${escapeHtml(invoice.currency)} ${escapeHtml(fmtMoney)}</td></tr>` +
       `</table><button class="no-print" onclick="window.print()">Cetak / Simpan PDF</button>` +
       `</body></html>`
     );
@@ -333,7 +450,8 @@ export class BillingService {
    * beacon mark). Built with the bundled Helvetica font only, so generation
    * needs no external assets.
    */
-  renderInvoicePdf(invoice: BillingInvoice): Promise<Buffer> {
+  async renderInvoicePdf(invoice: BillingInvoice): Promise<Buffer> {
+    const payment = await this.resolvePaymentDetails(invoice);
     // Invoice timestamps are always WIB (Asia/Jakarta), never the server's local zone.
     const fmtDateTime = (d: Date | null): string =>
       d ? `${new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false })} WIB` : '-';
@@ -360,9 +478,12 @@ export class BillingService {
         : invoice.status === InvoiceStatus.CANCELLED
           ? '#6b7280'
           : '#e32127';
-    const targetLabel = invoice.orderScope === 'account' ? 'Account' : 'Device / Session';
-    const periodLabel = `${fmtDateTime(invoice.periodStart)} - ${fmtDateTime(invoice.periodEnd)}`;
+    const targetLabel = invoice.orderScope === 'account' ? 'Akun' : 'Perangkat / Sesi';
+    const periodLabel = `${fmtDay(invoice.periodStart)} - ${fmtDay(invoice.periodEnd)}`;
     const cap = (s: string | null | undefined): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '-');
+    // Show the client's WA number instead of the raw session UUID (sessions carry
+    // the phone; invoices only freeze the session id/name snapshot).
+    const contactLine = invoice.orderScope === 'account' ? targetLabel : await this.resolveInvoiceClientPhone(invoice);
 
     return new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', margin: 56 });
@@ -387,9 +508,9 @@ export class BillingService {
       const contentWidth = right - left;
       const bottom = doc.page.height - doc.page.margins.bottom;
 
-      // ---------- navy band (full bleed) ----------
+      // ---------- white band (full bleed) ----------
       const bandH = 160;
-      doc.rect(0, 0, pageW, bandH).fill(navy);
+      doc.rect(0, 0, pageW, bandH).fill('#ffffff');
 
       // Goffi Beacon logo (PNG raster — the SVG sources can't embed in a PDF).
       const markSize = 88;
@@ -422,7 +543,7 @@ export class BillingService {
         doc.circle(markCx, markCy, 3.5).fill('#ffffff');
       }
       doc
-        .fillColor('#ffffff')
+        .fillColor(navy)
         .fontSize(30)
         .font('Helvetica-Bold')
         .text('Goffi Beacon', markX + markSize + 14, 63);
@@ -434,6 +555,7 @@ export class BillingService {
       const stampY = 26;
       doc.save();
       doc.rotate(-8, { origin: [stampX + stampW / 2, stampY + stampH / 2] });
+      doc.roundedRect(stampX, stampY, stampW, stampH, 5).fill('#ffffff');
       doc.lineWidth(3).strokeColor(statusColor).roundedRect(stampX, stampY, stampW, stampH, 5).stroke();
       doc
         .fillColor(statusColor)
@@ -443,12 +565,12 @@ export class BillingService {
       doc.restore();
 
       doc
-        .fillColor(gold)
+        .fillColor(navy)
         .fontSize(17)
         .font('Helvetica-Bold')
         .text(`INVOICE #${invoice.invoiceNumber}`, left, 98, { width: contentWidth, align: 'right' });
       doc
-        .fillColor('#ffffff')
+        .fillColor(slate)
         .fontSize(10)
         .font('Helvetica')
         .text(fmtDay(invoice.createdAt), left, doc.y + 2, {
@@ -465,17 +587,13 @@ export class BillingService {
 
       // ---------- invoice to / detail ----------
       const infoTop = doc.y;
-      doc.fillColor(slate).fontSize(11).font('Helvetica').text('Invoice to', left, infoTop, { width: 290 });
+      doc.fillColor(slate).fontSize(11).font('Helvetica').text('Ditagihkan kepada', left, infoTop, { width: 290 });
       doc
         .fillColor(navy)
         .fontSize(20)
         .font('Helvetica-Bold')
         .text(invoice.sessionName ?? '-', { width: 290 });
-      doc
-        .fillColor(slate)
-        .fontSize(11)
-        .font('Helvetica')
-        .text(invoice.sessionId ?? targetLabel, { width: 290 });
+      doc.fillColor(slate).fontSize(11).font('Helvetica').text(contactLine, { width: 290 });
       const leftBottom = doc.y;
 
       const detailW = 200;
@@ -485,7 +603,7 @@ export class BillingService {
         doc.fillColor(color).fontSize(size).font(font).text(text, detailX, dy, { width: detailW, align: 'right' });
         dy = doc.y;
       };
-      dLine('Detail', 11, 'Helvetica', slate);
+      dLine('Rincian', 11, 'Helvetica', slate);
       dLine(`Status: ${statusLabel}`, 13, 'Helvetica-Bold', navy);
       dLine(`Dibuat: ${fmtDateTime(invoice.createdAt)}`, 10, 'Helvetica', slate);
       if (invoice.paidAt) {
@@ -504,9 +622,9 @@ export class BillingService {
       const xTotal = xPeriod + colPeriod;
       const headY = doc.y;
       doc.fillColor(slate).fontSize(9).font('Helvetica-Bold');
-      doc.text('DEVICE', left, headY, { width: colDevice });
-      doc.text('PACKAGE', xPack, headY, { width: colPack });
-      doc.text('PERIOD', xPeriod, headY, { width: colPeriod });
+      doc.text('KLIEN / NO. HP', left, headY, { width: colDevice });
+      doc.text('PAKET', xPack, headY, { width: colPack });
+      doc.text('PERIODE', xPeriod, headY, { width: colPeriod });
       doc.text('TOTAL', xTotal, headY, { width: colTotal, align: 'right' });
       doc.y = headY + 16;
       doc.strokeColor(navy).lineWidth(2).moveTo(left, doc.y).lineTo(right, doc.y).stroke();
@@ -524,7 +642,7 @@ export class BillingService {
         .fillColor(muted)
         .fontSize(9)
         .font('Helvetica')
-        .text(invoice.sessionId ?? targetLabel, {
+        .text(contactLine, {
           width: colDevice - 8,
         });
       const deviceBottom = doc.y;
@@ -550,8 +668,11 @@ export class BillingService {
         .stroke();
       doc.y = rowBottom + 22;
 
-      // ---------- package detail ----------
-      doc.fillColor(slate).fontSize(11).font('Helvetica').text('Package detail :');
+      // ---------- package detail (left-aligned; explicit x so it never inherits
+      // the right-aligned cursor left behind by the totals row) ----------
+      doc.fillColor(slate).fontSize(11).font('Helvetica').text('Rincian paket :', left, doc.y, {
+        width: contentWidth,
+      });
       doc.y += 4;
       const bullets = [
         `Paket : ${invoice.packageName ?? '-'}`,
@@ -572,25 +693,60 @@ export class BillingService {
           .text(invoice.notes, left + 16, doc.y, { width: contentWidth - 16 });
       }
 
-      // ---------- subtotal / total ----------
+      // ---------- total + payment block ----------
+      // Single joined grey bar: VA on the left, total on the right.
       doc.y += 18;
-      const totH = 66;
+      const totH = 100;
       const totY = doc.y;
       const boxW = 210;
       doc.rect(left, totY, contentWidth, totH).fill(strip);
-      doc.rect(right - boxW, totY, boxW, totH).fill(navy);
+      const vaPad = 20;
+      const vaW = contentWidth - boxW - vaPad * 2 - 10;
+      // Left accent strip marking the VA column.
+      doc.rect(left, totY, 4, totH).fill(beaconBlue);
+      // Left: VA info.
+      doc
+        .fillColor(slate)
+        .fontSize(9)
+        .font('Helvetica-Bold')
+        .text('PEMBAYARAN MELALUI VIRTUAL ACCOUNT', left + vaPad, totY + 12, {
+          width: vaW,
+        });
+      if (payment.vaNumber) {
+        doc
+          .fillColor(navy)
+          .fontSize(16)
+          .font('Helvetica-Bold')
+          .text(payment.vaNumber, left + vaPad, totY + 28, { width: vaW });
+        doc.fillColor(slate).fontSize(9).font('Helvetica');
+        let infoY = doc.y + 2;
+        if (payment.vaBank) {
+          doc.text(`Bank: ${payment.vaBank}`, left + vaPad, infoY, { width: vaW });
+          infoY = doc.y;
+        }
+        if (payment.vaName) {
+          doc.text(`Atas nama: ${payment.vaName}`, left + vaPad, infoY, { width: vaW });
+          infoY = doc.y;
+        }
+        if (payment.vaNote) {
+          doc.text(payment.vaNote, left + vaPad, infoY, { width: vaW });
+        } else {
+          doc.text('Transfer tepat sesuai nominal total tagihan.', left + vaPad, infoY, { width: vaW });
+        }
+      } else {
+        doc
+          .fillColor(muted)
+          .fontSize(11)
+          .font('Helvetica-Oblique')
+          .text('VA belum diisi oleh admin.', left + vaPad, totY + 32, { width: vaW });
+      }
+      // Right: TOTAL box (subtotal and total are always identical, so only TOTAL).
       doc
         .fillColor(navy)
         .fontSize(11)
         .font('Helvetica-Bold')
-        .text('SUBTOTAL', left + 14, totY + 10, { width: 200 });
-      doc.fontSize(20).text(totalLabel, left + 14, totY + 28, { width: 220 });
-      doc
-        .fillColor('#ffffff')
-        .fontSize(11)
-        .font('Helvetica-Bold')
-        .text('TOTAL', right - boxW + 14, totY + 10, { width: boxW - 28, align: 'right' });
-      doc.fontSize(22).text(totalLabel, right - boxW + 14, totY + 28, { width: boxW - 28, align: 'right' });
+        .text('TOTAL TAGIHAN', right - boxW + 14, totY + 10, { width: boxW - 28, align: 'right' });
+      doc.fontSize(20).text(totalLabel, right - boxW + 14, totY + 28, { width: boxW - 28, align: 'right' });
       doc.y = totY + totH + 20;
 
       // ---------- footer ----------

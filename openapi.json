@@ -3366,6 +3366,48 @@
         ]
       }
     },
+    "/api/sessions/{sessionId}/messages/resend-bulk": {
+      "post": {
+        "description": "Re-sends stored outgoing text messages by their local row ids. Each id produces a NEW outbound send (the original row is kept). Non-text or incoming rows are reported as skipped, never sent.",
+        "operationId": "MessageController_resendBulk",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendBulkMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Per-message resend outcomes"
+          },
+          "400": {
+            "description": "Session not active or invalid request"
+          },
+          "404": {
+            "description": "Session not found"
+          }
+        },
+        "summary": "Re-send stored text messages in bulk",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
     "/api/sessions/{sessionId}/messages/send-bulk": {
       "post": {
         "operationId": "MessageController_sendBulk",
@@ -8191,6 +8233,89 @@
         ]
       }
     },
+    "/api/billing/payment": {
+      "get": {
+        "operationId": "BillingController_getPaymentSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get the global payment VA details shown on invoices",
+        "tags": [
+          "billing"
+        ]
+      },
+      "patch": {
+        "operationId": "BillingController_updatePaymentSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInvoicePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update the global payment VA details (superadmin only)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/invoices/{id}/payment": {
+      "patch": {
+        "operationId": "BillingController_setInvoicePayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Invoice ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInvoicePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        },
+        "summary": "Set or update the VA number for an invoice (superadmin only)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/api/billing/orders": {
       "post": {
         "operationId": "BillingController_createBillingOrder",
@@ -10236,6 +10361,21 @@
           "body"
         ]
       },
+      "ResendBulkMessageDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "Stored message row ids (UUIDs) to re-send",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
       "BulkMediaDto": {
         "type": "object",
         "properties": {
@@ -11733,6 +11873,22 @@
             "type": "string",
             "nullable": true
           },
+          "vaNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "vaBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "vaName": {
+            "type": "string",
+            "nullable": true
+          },
+          "vaNote": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -11778,6 +11934,38 @@
         "required": [
           "status"
         ]
+      },
+      "UpdateInvoicePaymentDto": {
+        "type": "object",
+        "properties": {
+          "vaNumber": {
+            "type": "object",
+            "description": "Virtual account number for this invoice (set by super admin)",
+            "example": "8808 0000 1111 2222",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "vaBank": {
+            "type": "object",
+            "description": "Bank name behind the VA",
+            "example": "BCA",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "vaName": {
+            "type": "object",
+            "description": "Account holder name",
+            "example": "PT Goffi Beacon",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "vaNote": {
+            "type": "object",
+            "description": "Extra payment instructions",
+            "maxLength": 1024,
+            "nullable": true
+          }
+        }
       },
       "CreateBillingOrderDto": {
         "type": "object",

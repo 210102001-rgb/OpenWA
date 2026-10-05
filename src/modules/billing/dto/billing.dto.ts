@@ -172,6 +172,42 @@ export class UpdateInvoiceStatusDto {
   notes?: string;
 }
 
+export class UpdateInvoicePaymentDto {
+  @ApiPropertyOptional({
+    description: 'Virtual account number for this invoice (set by super admin)',
+    example: '8808 0000 1111 2222',
+    maxLength: 100,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  vaNumber?: string | null;
+
+  @ApiPropertyOptional({ description: 'Bank name behind the VA', example: 'BCA', maxLength: 50, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  vaBank?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Account holder name',
+    example: 'PT Goffi Beacon',
+    maxLength: 100,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  vaName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Extra payment instructions', maxLength: NOTES_MAX_LENGTH, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTES_MAX_LENGTH)
+  vaNote?: string | null;
+}
+
 export class PackageResponseDto {
   @ApiProperty()
   id!: string;
@@ -243,6 +279,18 @@ export class InvoiceResponseDto {
 
   @ApiPropertyOptional({ type: String, nullable: true })
   notes!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  vaNumber!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  vaBank!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  vaName!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  vaNote!: string | null;
 
   @ApiProperty()
   createdAt!: Date;
