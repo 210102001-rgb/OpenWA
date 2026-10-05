@@ -468,17 +468,6 @@ export class BillingService {
             year: 'numeric',
           })
         : '-';
-    // Period boundaries are calendar days (see resolvePricing): rendered in UTC so a monthly
-    // period reads 1 - 30 September instead of spilling into 1 October.
-    const fmtPeriodDay = (d: Date | null): string =>
-      d
-        ? new Date(d).toLocaleDateString('id-ID', {
-            timeZone: 'UTC',
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })
-        : '-';
     const fmtMoney = new Intl.NumberFormat('id-ID').format(invoice.amount);
     const totalLabel = invoice.currency === 'IDR' ? `Rp ${fmtMoney}` : `${invoice.currency} ${fmtMoney}`;
     const statusLabel =
@@ -494,7 +483,6 @@ export class BillingService {
           ? '#6b7280'
           : '#e32127';
     const targetLabel = invoice.orderScope === 'account' ? 'Akun' : 'Perangkat / Sesi';
-    const periodLabel = `${fmtPeriodDay(invoice.periodStart)} - ${fmtPeriodDay(invoice.periodEnd)}`;
     const cap = (s: string | null | undefined): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '-');
     // Show the client's WA number instead of the raw session UUID (sessions carry
     // the phone; invoices only freeze the session id/name snapshot).
@@ -692,7 +680,6 @@ export class BillingService {
       const bullets = [
         `Paket : ${invoice.packageName ?? '-'}`,
         `Periode : ${cap(invoice.billingPeriod)}`,
-        `Tanggal : ${periodLabel}`,
       ];
       doc.fillColor(slate).fontSize(10).font('Helvetica');
       for (const bullet of bullets) {
@@ -709,25 +696,28 @@ export class BillingService {
       }
 
       // ---------- total + payment block ----------
-      // Single joined grey bar: VA on the left, total on the right.
+      // The grey bar carries a VA column only once an admin has filled a VA number: with no VA there
+      // is nothing to pay into yet, so the client invoice must not print the virtual-account
+      // placeholder text that is shown while the VA is unset - the bar then carries the total alone.
+      const hasVa = Boolean(payment.vaNumber);
       doc.y += 18;
-      const totH = 100;
+      const totH = hasVa ? 100 : 76;
       const totY = doc.y;
       const boxW = 210;
       doc.rect(left, totY, contentWidth, totH).fill(strip);
       const vaPad = 20;
       const vaW = contentWidth - boxW - vaPad * 2 - 10;
-      // Left accent strip marking the VA column.
-      doc.rect(left, totY, 4, totH).fill(beaconBlue);
-      // Left: VA info.
-      doc
-        .fillColor(slate)
-        .fontSize(9)
-        .font('Helvetica-Bold')
-        .text('PEMBAYARAN MELALUI VIRTUAL ACCOUNT', left + vaPad, totY + 12, {
-          width: vaW,
-        });
       if (payment.vaNumber) {
+        // Left accent strip marking the VA column.
+        doc.rect(left, totY, 4, totH).fill(beaconBlue);
+        // Left: VA info.
+        doc
+          .fillColor(slate)
+          .fontSize(9)
+          .font('Helvetica-Bold')
+          .text('PEMBAYARAN MELALUI VIRTUAL ACCOUNT', left + vaPad, totY + 12, {
+            width: vaW,
+          });
         doc
           .fillColor(navy)
           .fontSize(16)
@@ -748,20 +738,16 @@ export class BillingService {
         } else {
           doc.text('Transfer tepat sesuai nominal total tagihan.', left + vaPad, infoY, { width: vaW });
         }
-      } else {
-        doc
-          .fillColor(muted)
-          .fontSize(11)
-          .font('Helvetica-Oblique')
-          .text('VA belum diisi oleh admin.', left + vaPad, totY + 32, { width: vaW });
       }
-      // Right: TOTAL box (subtotal and total are always identical, so only TOTAL).
+      // Right: TOTAL box (subtotal and total are always identical, so only TOTAL). Without a VA
+      // column the total sits centred in the shorter bar instead of hugging its top edge.
+      const totalTop = hasVa ? totY + 10 : totY + 18;
       doc
         .fillColor(navy)
         .fontSize(11)
         .font('Helvetica-Bold')
-        .text('TOTAL TAGIHAN', right - boxW + 14, totY + 10, { width: boxW - 28, align: 'right' });
-      doc.fontSize(20).text(totalLabel, right - boxW + 14, totY + 28, { width: boxW - 28, align: 'right' });
+        .text('TOTAL TAGIHAN', right - boxW + 14, totalTop, { width: boxW - 28, align: 'right' });
+      doc.fontSize(20).text(totalLabel, right - boxW + 14, totalTop + 18, { width: boxW - 28, align: 'right' });
       doc.y = totY + totH + 20;
 
       // ---------- footer ----------
