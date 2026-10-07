@@ -11,10 +11,10 @@ import {
   MaxLength,
   Min,
   Max,
-  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToStrictBoolean } from '../../../common/utils/strict-boolean';
+import { ArrayMaxSizeFromEnv } from './bulk-message-cap';
 
 class BulkMediaDto {
   @ApiPropertyOptional({ description: 'Media URL (http/https)' })
@@ -134,11 +134,12 @@ export class SendBulkMessageDto {
 
   @ApiProperty({
     description:
-      'Array of messages (max 100 per request; exact duplicate entries are collapsed — first occurrence wins)',
+      'Array of messages (max 100 per request by default; exact duplicate entries are collapsed — first occurrence wins). ' +
+      'The cap is BULK_MAX_MESSAGES_PER_REQUEST (default 100, ceiling 50000).',
     type: [BulkMessageItemDto],
   })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSizeFromEnv()
   @ValidateNested({ each: true })
   @Type(() => BulkMessageItemDto)
   messages!: BulkMessageItemDto[];

@@ -201,6 +201,9 @@ services:
       # default (off). Measured 5 Oct 2026 on the siak instance: without this line,
       # `onApplicationBootstrap` found no claimable session and no "Auto-starting …" was logged.
       - AUTO_START_SESSIONS=${AUTO_START_SESSIONS:-}
+      # Bulk send. Blank-forwarded like the pacing keys above: an operator who raises the per-request
+      # cap in .env must have it reach the container, and one who sets nothing must not pin it blank.
+      - BULK_MAX_MESSAGES_PER_REQUEST=${BULK_MAX_MESSAGES_PER_REQUEST:-}
       # Docker socket proxy (openwa-api never touches /var/run/docker.sock directly)
       - DOCKER_HOST=tcp://docker-proxy:2375
     volumes:
