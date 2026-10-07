@@ -193,6 +193,14 @@ services:
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
       # Forward the plain-HTTP dashboard CSP override; unset preserves the application default.
       - CSP_UPGRADE_INSECURE_REQUESTS=${CSP_UPGRADE_INSECURE_REQUESTS:-}
+      # Session behaviour. This production compose never forwarded this flag while
+      # docker-compose.dev.yml did — so `AUTO_START_SESSIONS=true` in .env never reached the
+      # container, and sessions stayed down after a recreate (the app reads
+      # `env.AUTO_START_SESSIONS === 'true'`, feature-flags.ts). Blank-forwarded like the
+      # DATABASE_*/ENGINE_TYPE keys so .env or data/.env.generated decides; unset keeps the app
+      # default (off). Measured 5 Oct 2026 on the siak instance: without this line,
+      # `onApplicationBootstrap` found no claimable session and no "Auto-starting …" was logged.
+      - AUTO_START_SESSIONS=${AUTO_START_SESSIONS:-}
       # Docker socket proxy (openwa-api never touches /var/run/docker.sock directly)
       - DOCKER_HOST=tcp://docker-proxy:2375
     volumes:
