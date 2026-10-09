@@ -66,6 +66,13 @@ services:
       - XDG_CACHE_HOME=/tmp/.cache
       - PORT=2785
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      # Stable node identity so session ownership survives a container recreate (see .env).
+      - NODE_ID=${NODE_ID:-siak}
+      # Forward the flag the .env already sets; without it the container never sees it and
+      # sessions stay down after a recreate.
+      - AUTO_START_SESSIONS=${AUTO_START_SESSIONS:-true}
+      # Kirim massal: batas jumlah pesan per permintaan (bawaan 100 pada kode).
+      - BULK_MAX_MESSAGES_PER_REQUEST=${BULK_MAX_MESSAGES_PER_REQUEST:-100}
       # Pinned to the legacy SIAK Postgres. DATABASE_PASSWORD comes from this folder's
       # .env and MUST equal the original value (see header). Everything else stays
       # blank-forwarded so the dashboard-saved config in the reused volume keeps working.
