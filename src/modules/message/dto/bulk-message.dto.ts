@@ -14,7 +14,6 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToStrictBoolean } from '../../../common/utils/strict-boolean';
-import { ArrayMaxSizeFromEnv } from './bulk-message-cap';
 
 class BulkMediaDto {
   @ApiPropertyOptional({ description: 'Media URL (http/https)' })
@@ -124,6 +123,44 @@ class BulkMessageOptionsDto {
   @IsOptional()
   @IsBoolean()
   stopOnError?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Batas bawah jeda acak antar pesan (ms). Harus dikirim bersama maxDelay. Jika keduanya diisi, delayBetweenMessages dan randomizeDelay diabaikan.',
+    minimum: 1000,
+    maximum: 120000,
+    example: 30000,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(1000)
+  @Max(120000)
+  minDelay?: number;
+
+  @ApiPropertyOptional({
+    description: 'Batas atas jeda acak antar pesan (ms). Harus dikirim bersama minDelay.',
+    minimum: 1000,
+    maximum: 120000,
+    example: 50000,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(1000)
+  @Max(120000)
+  maxDelay?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Jeda (ms) sebelum batch ini mulai bila harus menunggu batch lain di session yang sama. Kosong = pakai env.',
+    minimum: 0,
+    maximum: 600000,
+    example: 120000,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(600000)
+  batchGapMs?: number;
 }
 
 export class SendBulkMessageDto {
@@ -134,12 +171,10 @@ export class SendBulkMessageDto {
 
   @ApiProperty({
     description:
-      'Array of messages (max 100 per request by default; exact duplicate entries are collapsed — first occurrence wins). ' +
-      'The cap is BULK_MAX_MESSAGES_PER_REQUEST (default 100, ceiling 50000).',
+      'Array of messages (no per-request cap; exact duplicate entries are collapsed — first occurrence wins)',
     type: [BulkMessageItemDto],
   })
   @IsArray()
-  @ArrayMaxSizeFromEnv()
   @ValidateNested({ each: true })
   @Type(() => BulkMessageItemDto)
   messages!: BulkMessageItemDto[];

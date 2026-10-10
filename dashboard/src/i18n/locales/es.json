@@ -636,7 +636,7 @@
     "forwardMessageIdHint": "ID del mensaje que se va a reenviar",
     "bulkRecipients": "Destinatarios",
     "bulkRecipientsPlaceholder": "+62812345678",
-    "bulkRecipientsHint": "Un número de teléfono o ID de chat por línea (máx. 100)",
+    "bulkRecipientsHint": "Un número de teléfono o ID de chat por línea",
     "bulkRecipientsCount": "Destinatarios: {{count}}",
     "bulkDelay": "Retraso entre mensajes (ms)",
     "bulkDelayHint": "1000–60000 ms (predeterminado: 3000)",

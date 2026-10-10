@@ -681,7 +681,7 @@
     "forwardMessageIdHint": "ID der weiterzuleitenden Nachricht",
     "bulkRecipients": "Empfänger",
     "bulkRecipientsPlaceholder": "+491701234567",
-    "bulkRecipientsHint": "Eine Telefonnummer oder Chat-ID pro Zeile (max. 100)",
+    "bulkRecipientsHint": "Eine Telefonnummer oder Chat-ID pro Zeile",
     "bulkRecipientsCount": "Empfänger: {{count}}",
     "bulkDelay": "Verzögerung zwischen Nachrichten (ms)",
     "bulkDelayHint": "1000–60000 ms (Standard: 3000)",

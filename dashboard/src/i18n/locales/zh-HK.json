@@ -681,7 +681,7 @@
     "forwardMessageIdHint": "要轉發的訊息 ID",
     "bulkRecipients": "收件人",
     "bulkRecipientsPlaceholder": "+62812345678",
-    "bulkRecipientsHint": "每行一個電話號碼或對話 ID（最多 100 個）",
+    "bulkRecipientsHint": "每行一個電話號碼或對話 ID",
     "bulkRecipientsCount": "收件人：{{count}}",
     "bulkDelay": "訊息之間的延遲（毫秒）",
     "bulkDelayHint": "1000–60000 毫秒（預設 3000）",

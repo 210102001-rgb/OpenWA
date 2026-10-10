@@ -66,6 +66,9 @@ export class MessageBatch {
     delayBetweenMessages: number;
     randomizeDelay: boolean;
     stopOnError: boolean;
+    minDelay?: number;
+    maxDelay?: number;
+    batchGapMs?: number;
   };
 
   @Column({ type: jsonColumnType(), nullable: true })

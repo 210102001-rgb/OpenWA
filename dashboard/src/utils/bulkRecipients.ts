@@ -1,5 +1,6 @@
-// The backend caps a bulk batch at 100 messages (ArrayMaxSize on SendBulkMessageDto).
-export const BULK_MAX_RECIPIENTS = 100;
+// The backend no longer caps a bulk batch per request — keep this as a very high
+// safety bound only so the dashboard form validation stays finite.
+export const BULK_MAX_RECIPIENTS = Number.MAX_SAFE_INTEGER;
 
 /**
  * Parse the bulk-recipients textarea (one entry per line) into chat IDs: trims whitespace,

@@ -201,13 +201,41 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
     it('reaps only its own when both are present', async () => {
       const mine = { id: 'b2', sessionId: 'my-session', status: BatchStatus.PROCESSING } as MessageBatch;
       const peers = { id: 'b1', sessionId: 'peer-session', status: BatchStatus.PROCESSING } as MessageBatch;
-      repo.find.mockResolvedValue([mine, peers]);
+      // Query-aware: the boot reaper also sweeps PENDING (queued-but-never-started); nothing pending here.
+      repo.find.mockImplementation((opts: { where: { status: BatchStatus } }) =>
+        Promise.resolve(opts.where.status === BatchStatus.PROCESSING ? [mine, peers] : []),
+      );
 
       await (await withOwnership(['my-session'])).onApplicationBootstrap();
 
       expect(mine.status).toBe(BatchStatus.FAILED);
       expect(peers.status).toBe(BatchStatus.PROCESSING);
       expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails owned PENDING batches that never started (died while queued), leaves peer PENDING alone', async () => {
+      const mine = {
+        id: 'b3',
+        sessionId: 'my-session',
+        status: BatchStatus.PENDING,
+        messages: [],
+      } as unknown as MessageBatch;
+      const peers = {
+        id: 'b4',
+        sessionId: 'peer-session',
+        status: BatchStatus.PENDING,
+        messages: [],
+      } as unknown as MessageBatch;
+      repo.find.mockImplementation((opts: { where: { status: BatchStatus } }) =>
+        Promise.resolve(opts.where.status === BatchStatus.PENDING ? [mine, peers] : []),
+      );
+
+      await (await withOwnership(['my-session'])).onApplicationBootstrap();
+
+      expect(mine.status).toBe(BatchStatus.FAILED);
+      expect(peers.status).toBe(BatchStatus.PENDING);
+      expect(repo.save).toHaveBeenCalledTimes(1);
+      expect(repo.save).toHaveBeenCalledWith(mine);
     });
   });
 });

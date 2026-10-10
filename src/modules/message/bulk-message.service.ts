@@ -5,6 +5,9 @@ import {
   NotFoundException,
   Optional,
   OnApplicationBootstrap,
+  OnModuleDestroy,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, QueryDeepPartialEntity, Repository } from 'typeorm';
@@ -34,6 +37,13 @@ import { SsrfBlockedError, SSRF_BLOCKED_CLIENT_MESSAGE } from '../../common/secu
 import { renderTemplate } from '../../common/utils/template-render';
 import { IWhatsAppEngine, MessageResult } from '../../engine/interfaces/whatsapp-engine.interface';
 import { resolveNonNegativeIntEnv } from '../../config/configuration';
+import { BatchDelayOptions, computeMessageDelay } from './batch-delay';
+import {
+  SessionBatchQueue,
+  pickGapMs,
+  resolveMaxQueuedPerSession,
+  resolveSessionBatchGapRange,
+} from './session-batch-queue';
 
 // Type definitions for bulk message content
 interface BulkMessageContent {
@@ -97,10 +107,15 @@ interface BatchExecutionState {
 }
 
 @Injectable()
-export class BulkMessageService implements OnApplicationBootstrap {
+export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(BulkMessageService.name);
   private readonly processingBatches = new Map<string, boolean>(); // Track active batches for cancellation
   private inFlightBatches = 0; // count of batches currently in processBatch (memory bound, see cap above)
+  private shuttingDown = false;
+  private readonly sessionQueue = new SessionBatchQueue({
+    isShuttingDown: () => this.shuttingDown,
+    defaultGapMs: () => pickGapMs(resolveSessionBatchGapRange()),
+  });
 
   constructor(
     @InjectRepository(MessageBatch, 'data')
@@ -145,6 +160,30 @@ export class BulkMessageService implements OnApplicationBootstrap {
     if (skipped > 0) {
       this.logger.log(`Left ${skipped} PROCESSING batch(es) alone: their sessions are held by another node`);
     }
+    // Queued-but-never-started batches: with the per-session queue a batch can sit PENDING in the DB
+    // while waiting for an earlier batch (or its gap) when the process dies. The in-memory queue is
+    // gone after a restart and nothing would ever drive them, so they would sit PENDING forever.
+    // They never reached markBatchProcessing, so zero messages went out — FAILED (never attempted) is
+    // the honest terminal state and the caller can re-issue knowingly. Scoped by session ownership
+    // like the PROCESSING reaper above: a PENDING batch on a live peer's session is left alone.
+    const pending = await this.batchRepository.find({ where: { status: BatchStatus.PENDING } });
+    const orphanedPending = await this.ownedByThisNode(pending);
+    for (const batch of orphanedPending) {
+      await this.failOrphanedBatch(batch);
+    }
+    if (orphanedPending.length > 0) {
+      this.logger.warn(
+        `Marked ${orphanedPending.length} orphaned PENDING batch(es) FAILED on startup (queued but never started)`,
+      );
+    }
+    const skippedPending = pending.length - orphanedPending.length;
+    if (skippedPending > 0) {
+      this.logger.log(`Left ${skippedPending} PENDING batch(es) alone: their sessions are held by another node`);
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.shuttingDown = true;
   }
 
   private async failOrphanedBatch(batch: MessageBatch): Promise<void> {
@@ -226,10 +265,19 @@ export class BulkMessageService implements OnApplicationBootstrap {
     if (maxConcurrentBatches > 0 && this.inFlightBatches >= maxConcurrentBatches) {
       throw new BadRequestException(`Too many bulk batches in progress (max ${maxConcurrentBatches}); retry shortly`);
     }
+    const { minDelay, maxDelay } = dto.options ?? {};
+    if ((minDelay == null) !== (maxDelay == null) || (minDelay != null && maxDelay != null && maxDelay < minDelay)) {
+      throw new BadRequestException(
+        'minDelay dan maxDelay harus dikirim berpasangan dan maxDelay tidak boleh lebih kecil dari minDelay',
+      );
+    }
     const options = {
       delayBetweenMessages: dto.options?.delayBetweenMessages ?? 3000,
       randomizeDelay: dto.options?.randomizeDelay ?? true,
       stopOnError: dto.options?.stopOnError ?? false,
+      minDelay: dto.options?.minDelay,
+      maxDelay: dto.options?.maxDelay,
+      batchGapMs: dto.options?.batchGapMs,
     };
 
     const progress: BatchProgress = {
@@ -253,11 +301,19 @@ export class BulkMessageService implements OnApplicationBootstrap {
 
     // Reserve synchronously in the same turn as the cap check. There is deliberately no await between
     // them, so a burst cannot all observe the same stale count and overshoot the ceiling.
+    // The per-session queue slot is reserved in the same turn: batches on one session run one at a
+    // time while different sessions stay parallel. Like inFlightBatches, the slot is held from here
+    // (including any queue wait/gap) until the queued job finishes — the global cap therefore also
+    // bounds waiting batches.
+    if (!this.sessionQueue.tryReserve(sessionId, resolveMaxQueuedPerSession())) {
+      throw new HttpException('Antrian batch untuk session ini penuh, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
+    }
     this.inFlightBatches++;
     try {
       await this.batchRepository.save(batch);
     } catch (error) {
       this.inFlightBatches--;
+      this.sessionQueue.release(sessionId);
       throw error;
     }
     this.logger.log(
@@ -267,10 +323,17 @@ export class BulkMessageService implements OnApplicationBootstrap {
           : ` (${dto.messages.length - messages.length} exact duplicate entr${dto.messages.length - messages.length === 1 ? 'y' : 'ies'} dropped)`),
     );
 
-    // Start processing asynchronously
-    this.processBatch(batch.id, true).catch(err => {
-      this.logger.error(`Batch ${batchId} processing error: ${String(err)}`);
-    });
+    // Queue behind earlier batches of the same session (other sessions run in parallel). A batch
+    // that actually waited gets the inter-batch gap before starting; a lone batch starts at once.
+    // enqueue() releases the session reservation when the job settles — never release it here too.
+    this.sessionQueue
+      .enqueue(sessionId, () => this.processBatch(batch.id, true), {
+        gapMs: dto.options?.batchGapMs,
+        skipGap: () => this.processingBatches.get(batch.id) === false,
+      })
+      .catch(err => {
+        this.logger.error(`Batch ${batchId} processing error: ${String(err)}`);
+      });
 
     return batch;
   }
@@ -835,12 +898,8 @@ export class BulkMessageService implements OnApplicationBootstrap {
     }
   }
 
-  private calculateDelay(options: { delayBetweenMessages: number; randomizeDelay: boolean }): number {
-    let delay = options.delayBetweenMessages;
-    if (options.randomizeDelay) {
-      delay += Math.random() * 2000; // Add 0-2 seconds random
-    }
-    return delay;
+  private calculateDelay(options: BatchDelayOptions): number {
+    return computeMessageDelay(options);
   }
 
   private sleep(ms: number): Promise<void> {

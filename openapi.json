@@ -10503,6 +10503,27 @@
             "type": "boolean",
             "description": "Stop batch on first error",
             "default": false
+          },
+          "minDelay": {
+            "type": "number",
+            "description": "Batas bawah jeda acak antar pesan (ms). Harus dikirim bersama maxDelay. Jika keduanya diisi, delayBetweenMessages dan randomizeDelay diabaikan.",
+            "minimum": 1000,
+            "maximum": 120000,
+            "example": 30000
+          },
+          "maxDelay": {
+            "type": "number",
+            "description": "Batas atas jeda acak antar pesan (ms). Harus dikirim bersama minDelay.",
+            "minimum": 1000,
+            "maximum": 120000,
+            "example": 50000
+          },
+          "batchGapMs": {
+            "type": "number",
+            "description": "Jeda (ms) sebelum batch ini mulai bila harus menunggu batch lain di session yang sama. Kosong = pakai env.",
+            "minimum": 0,
+            "maximum": 600000,
+            "example": 120000
           }
         }
       },
@@ -10514,7 +10535,7 @@
             "description": "Custom batch ID (auto-generated if not provided)"
           },
           "messages": {
-            "description": "Array of messages (max 100 per request; exact duplicate entries are collapsed — first occurrence wins)",
+            "description": "Array of messages (no per-request cap; exact duplicate entries are collapsed — first occurrence wins)",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BulkMessageItemDto"

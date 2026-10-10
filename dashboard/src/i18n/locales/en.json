@@ -778,7 +778,7 @@
     "forwardMessageIdHint": "ID of the message to forward",
     "bulkRecipients": "Recipients",
     "bulkRecipientsPlaceholder": "+62812345678",
-    "bulkRecipientsHint": "One phone number or chat ID per line (max 100)",
+    "bulkRecipientsHint": "One phone number or chat ID per line",
     "bulkRecipientsCount": "Recipients: {{count}}",
     "bulkDelay": "Delay Between Messages (ms)",
     "bulkDelayHint": "1000–60000 ms (default 3000)",
