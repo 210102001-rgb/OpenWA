@@ -204,6 +204,12 @@ services:
       # Bulk send. Blank-forwarded like the pacing keys above: an operator who raises the per-request
       # cap in .env must have it reach the container, and one who sets nothing must not pin it blank.
       - BULK_MAX_MESSAGES_PER_REQUEST=${BULK_MAX_MESSAGES_PER_REQUEST:-}
+      # Per-session batch queue + inter-batch gap. Blank-forwarded so a host value pins and a blank
+      # lets .env / data/.env.generated decide (see BLANK_SHADOWED_ENV_KEYS); unset keeps the app
+      # defaults (max 5 queued per session, no gap).
+      - BULK_MAX_QUEUED_PER_SESSION=${BULK_MAX_QUEUED_PER_SESSION:-}
+      - BULK_SESSION_BATCH_GAP_MIN_MS=${BULK_SESSION_BATCH_GAP_MIN_MS:-}
+      - BULK_SESSION_BATCH_GAP_MAX_MS=${BULK_SESSION_BATCH_GAP_MAX_MS:-}
       # Docker socket proxy (openwa-api never touches /var/run/docker.sock directly)
       - DOCKER_HOST=tcp://docker-proxy:2375
     volumes:

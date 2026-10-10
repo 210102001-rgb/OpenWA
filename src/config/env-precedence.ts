@@ -61,6 +61,11 @@ export const BLANK_SHADOWED_ENV_KEYS: string[] = [
   // Bulk send. Same blank-forwarding reason: a host that sets nothing must not push an empty string
   // in as the cap.
   'BULK_MAX_MESSAGES_PER_REQUEST',
+  // Per-session batch queue + inter-batch gap. Blank-forwarded by compose like the cap above, so an
+  // operator who sets nothing must not have an empty string shadow .env / data/.env.generated.
+  'BULK_MAX_QUEUED_PER_SESSION',
+  'BULK_SESSION_BATCH_GAP_MIN_MS',
+  'BULK_SESSION_BATCH_GAP_MAX_MS',
   // Server-side media conversion, same arrangement.
   'MEDIA_CONVERSION_ENABLED',
   'FFMPEG_PATH',
