@@ -66,6 +66,10 @@ export const BLANK_SHADOWED_ENV_KEYS: string[] = [
   'BULK_MAX_QUEUED_PER_SESSION',
   'BULK_SESSION_BATCH_GAP_MIN_MS',
   'BULK_SESSION_BATCH_GAP_MAX_MS',
+  // Jeda bawaan + lantai jeda antar pesan. Blank-forwarded dengan alasan yang sama.
+  'BULK_DEFAULT_DELAY_MS',
+  'BULK_MIN_DELAY_MS',
+  'BULK_JITTER_MAX_MS',
   // Server-side media conversion, same arrangement.
   'MEDIA_CONVERSION_ENABLED',
   'FFMPEG_PATH',

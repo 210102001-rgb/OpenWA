@@ -1,3 +1,5 @@
+import { resolveNonNegativeIntEnv } from '../../config/configuration';
+
 export interface BatchDelayOptions {
   delayBetweenMessages: number;
   randomizeDelay: boolean;
@@ -5,6 +7,37 @@ export interface BatchDelayOptions {
   minDelay?: number;
   /** Batas atas jeda acak (ms). Dipakai hanya bersama minDelay. */
   maxDelay?: number;
+  /**
+   * Lebar acak (ms) untuk batch ini. Diisi saat batch dibuat (lihat BulkMessageService):
+   * bawaan server memakai BULK_JITTER_MAX_MS, sedangkan delay yang dikirim pemanggil tetap
+   * memakai acak lama 0-2000 ms. Kosong (baris lama) = pakai DEFAULT_JITTER_MAX_MS.
+   */
+  jitterMaxMs?: number;
+}
+
+/**
+ * Lantai jeda antar pesan (ms): tidak ada jeda yang lebih pendek dari ini, apa pun permintaan
+ * pemanggil. 0 = tanpa lantai (perilaku lama). Opt-in lewat env supaya pembaruan kode tidak
+ * pernah memperlambat kiriman dengan sendirinya.
+ */
+export const DEFAULT_MIN_DELAY_MS = 0;
+export const MAX_MIN_DELAY_MS = 600_000;
+
+/**
+ * Lebar acak jeda (ms) yang ditambahkan bila `randomizeDelay` menyala. Bawaan kode 2000
+ * (perilaku lama, acak 0-2000 ms). Bisa diatur per instance lewat BULK_JITTER_MAX_MS.
+ */
+export const DEFAULT_JITTER_MAX_MS = 2000;
+export const MAX_JITTER_MS = 120_000;
+
+export function resolveJitterMaxMs(env: NodeJS.ProcessEnv = process.env): number {
+  const nilai = resolveNonNegativeIntEnv(env.BULK_JITTER_MAX_MS, DEFAULT_JITTER_MAX_MS);
+  return Math.min(nilai, MAX_JITTER_MS);
+}
+
+export function resolveMinDelayMs(env: NodeJS.ProcessEnv = process.env): number {
+  const nilai = resolveNonNegativeIntEnv(env.BULK_MIN_DELAY_MS, DEFAULT_MIN_DELAY_MS);
+  return Math.min(nilai, MAX_MIN_DELAY_MS);
 }
 
 /** True kalau rentang min/max lengkap dan valid. */
@@ -17,16 +50,30 @@ export function hasDelayRange(options: Pick<BatchDelayOptions, 'minDelay' | 'max
  * Hitung jeda (ms) sebelum pesan berikutnya.
  * - Ada rentang valid: acak antara minDelay dan maxDelay.
  * - Tidak ada: perilaku lama (delayBetweenMessages + acak 0-2000 ms bila randomizeDelay).
+ * - `floorMs` (env BULK_MIN_DELAY_MS) menaikkan hasil mana pun yang lebih pendek dari lantai,
+ *   termasuk hasil rentang min/max yang diminta pemanggil.
+ * - lebar acak = `options.jitterMaxMs` (keputusan saat batch dibuat). Bila kosong, jatuh ke
+ *   `jitterMs` (env BULK_JITTER_MAX_MS) dan akhirnya ke DEFAULT_JITTER_MAX_MS (2000 ms).
+ *   Jadi batch yang delaynya ditentukan pemanggil tetap berperilaku lama: 9000 -> 9-11 detik.
  */
-export function computeMessageDelay(options: BatchDelayOptions, random: () => number = Math.random): number {
-  if (hasDelayRange(options)) {
-    const min = options.minDelay as number;
-    const max = options.maxDelay as number;
-    return Math.round(min + random() * (max - min));
-  }
-  let delay = options.delayBetweenMessages;
-  if (options.randomizeDelay) {
-    delay += random() * 2000; // 0-2 detik, sama seperti kode lama
-  }
-  return delay;
+export function computeMessageDelay(
+  options: BatchDelayOptions,
+  random: () => number = Math.random,
+  floorMs: number = resolveMinDelayMs(),
+  jitterMs: number = resolveJitterMaxMs(),
+): number {
+  const hitung = (): number => {
+    if (hasDelayRange(options)) {
+      const min = options.minDelay as number;
+      const max = options.maxDelay as number;
+      return Math.round(min + random() * (max - min));
+    }
+    let delay = options.delayBetweenMessages;
+    if (options.randomizeDelay) {
+      delay += random() * (options.jitterMaxMs ?? jitterMs);
+    }
+    return delay;
+  };
+  const delay = hitung();
+  return floorMs > 0 ? Math.max(delay, floorMs) : delay;
 }

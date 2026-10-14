@@ -37,13 +37,26 @@ import { SsrfBlockedError, SSRF_BLOCKED_CLIENT_MESSAGE } from '../../common/secu
 import { renderTemplate } from '../../common/utils/template-render';
 import { IWhatsAppEngine, MessageResult } from '../../engine/interfaces/whatsapp-engine.interface';
 import { resolveNonNegativeIntEnv } from '../../config/configuration';
-import { BatchDelayOptions, computeMessageDelay } from './batch-delay';
+import { BatchDelayOptions, computeMessageDelay, DEFAULT_JITTER_MAX_MS, resolveJitterMaxMs } from './batch-delay';
 import {
   SessionBatchQueue,
   pickGapMs,
   resolveMaxQueuedPerSession,
   resolveSessionBatchGapRange,
 } from './session-batch-queue';
+
+/**
+ * Jeda antar pesan BAWAAN (ms) bila pemanggil tidak mengirim delayBetweenMessages dan tidak
+ * mengirim pasangan minDelay/maxDelay. Dibaca dari env supaya operator bisa menetapkan laju
+ * aman per instance tanpa mengubah kode: BULK_DEFAULT_DELAY_MS (bawaan kode tetap 3000).
+ */
+export const DEFAULT_DELAY_BETWEEN_MESSAGES = 3000;
+export const MAX_DEFAULT_DELAY_MS = 600_000;
+
+export function resolveDefaultDelayMs(env: NodeJS.ProcessEnv = process.env): number {
+  const nilai = resolveNonNegativeIntEnv(env.BULK_DEFAULT_DELAY_MS, DEFAULT_DELAY_BETWEEN_MESSAGES);
+  return Math.min(nilai, MAX_DEFAULT_DELAY_MS);
+}
 
 // Type definitions for bulk message content
 interface BulkMessageContent {
@@ -271,13 +284,20 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
         'minDelay dan maxDelay harus dikirim berpasangan dan maxDelay tidak boleh lebih kecil dari minDelay',
       );
     }
+    // "Bawaan" harus dinilai dari APAKAH pemanggil mengirim delayBetweenMessages, karena
+    // lebar acak pun ikut keputusan itu: pemanggil yang menentukan jedanya sendiri tetap
+    // memakai acak lama 0-2000 ms (9000 -> 9-11 detik), sedangkan bawaan server memakai
+    // BULK_DEFAULT_DELAY_MS + BULK_JITTER_MAX_MS (30 detik + acak 0-15 detik). Disimpan
+    // per batch supaya batch yang sudah masuk tidak berubah perilaku saat operator mengubah env.
+    const pakaiBawaan = dto.options?.delayBetweenMessages == null;
     const options = {
-      delayBetweenMessages: dto.options?.delayBetweenMessages ?? 3000,
+      delayBetweenMessages: pakaiBawaan ? resolveDefaultDelayMs() : dto.options!.delayBetweenMessages!,
       randomizeDelay: dto.options?.randomizeDelay ?? true,
       stopOnError: dto.options?.stopOnError ?? false,
       minDelay: dto.options?.minDelay,
       maxDelay: dto.options?.maxDelay,
       batchGapMs: dto.options?.batchGapMs,
+      jitterMaxMs: pakaiBawaan ? resolveJitterMaxMs() : DEFAULT_JITTER_MAX_MS,
     };
 
     const progress: BatchProgress = {

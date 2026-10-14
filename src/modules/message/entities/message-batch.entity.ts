@@ -69,6 +69,11 @@ export class MessageBatch {
     minDelay?: number;
     maxDelay?: number;
     batchGapMs?: number;
+    /** Lebar acak (ms) yang berlaku untuk batch INI. Diisi saat batch dibuat: hanya
+     *  bawaan server (delay tidak dikirim pemanggil) yang memakai nilai env; batch dengan
+     *  delay dari pemanggil tetap memakai acak lama 0-2000 ms. Baris lama tanpa kolom ini
+     *  jatuh ke DEFAULT_JITTER_MAX_MS. */
+    jitterMaxMs?: number;
   };
 
   @Column({ type: jsonColumnType(), nullable: true })
