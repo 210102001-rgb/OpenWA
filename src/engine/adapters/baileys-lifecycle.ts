@@ -179,7 +179,23 @@ export class BaileysLifecycle {
     }
     const b = await this.loadLib();
     const { state, saveCreds } = await b.useMultiFileAuthState(this.host.authPath);
-    const { version } = await b.fetchLatestBaileysVersion();
+    // Try fetching version from WhatsApp Web directly first, fallback to Baileys GitHub version
+    let version: [number, number, number] | undefined;
+    try {
+      const waWebVersion = await b.fetchLatestWaWebVersion();
+      if (waWebVersion?.isLatest) {
+        version = waWebVersion.version;
+        this.host.logger.log(`Using WA Web version: ${version.join('.')}`, { sessionId: this.host.config.sessionId });
+      }
+    } catch (err) {
+      this.host.logger.warn(`Failed to fetch WA Web version: ${err}`, { sessionId: this.host.config.sessionId });
+    }
+    // Fallback to Baileys version if WA Web fetch failed or returned stale version
+    if (!version) {
+      const baileysVersion = await b.fetchLatestBaileysVersion();
+      version = baileysVersion.version;
+      this.host.logger.log(`Using Baileys version: ${version.join('.')}`, { sessionId: this.host.config.sessionId });
+    }
     // BaileysLogger matches ILogger exactly; cast needed because the module resolves the type
     // through a deep import path that TypeScript does not auto-unify here. Shared by the key
     // store wrapper below and the socket itself, rather than constructing two instances.
