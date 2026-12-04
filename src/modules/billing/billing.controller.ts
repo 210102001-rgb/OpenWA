@@ -12,6 +12,7 @@ import {
   Header,
   Res,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
@@ -23,7 +24,6 @@ import {
   CreateBillingOrderDto,
   CreatePackageDto,
   UpdatePackageDto,
-  CreateOrderDto,
   UpdateInvoiceStatusDto,
   UpdateInvoicePaymentDto,
   PackageResponseDto,
@@ -31,6 +31,7 @@ import {
 } from './dto/billing.dto';
 import { RequireRole, RequireUnscopedKey, CurrentApiKey } from '../auth/decorators/auth.decorators';
 import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
+import { sessionScopeVisible } from '../../common/security/session-scope';
 
 @ApiTags('billing')
 @Controller('billing')
@@ -39,6 +40,7 @@ export class BillingController {
 
   @Get('packages')
   @RequireRole(ApiKeyRole.VIEWER)
+  @RequireUnscopedKey()
   @ApiOperation({ summary: 'List billing packages (active only by default)' })
   @ApiQuery({ name: 'includeInactive', required: false, type: Boolean })
   @ApiResponse({ status: 200, description: 'List of packages', type: [PackageResponseDto] })
@@ -99,8 +101,9 @@ export class BillingController {
     @Query('sessionId') sessionId?: string,
     @Query('status') status?: InvoiceStatus,
     @Query('scope') scope?: 'device' | 'account',
+    @CurrentApiKey() apiKey?: ApiKey,
   ): Promise<BillingInvoice[]> {
-    return this.billingService.listInvoices(sessionId, status, scope);
+    return this.billingService.listInvoices(sessionId, status, scope, apiKey?.allowedSessions);
   }
 
   @Get('invoices/:id')
@@ -109,8 +112,8 @@ export class BillingController {
   @ApiParam({ name: 'id', description: 'Invoice ID' })
   @ApiResponse({ status: 200, description: 'Invoice details', type: InvoiceResponseDto })
   @ApiResponse({ status: 404, description: 'Invoice not found' })
-  async findInvoice(@Param('id') id: string): Promise<BillingInvoice> {
-    return this.billingService.findInvoice(id);
+  async findInvoice(@Param('id') id: string, @CurrentApiKey() apiKey?: ApiKey): Promise<BillingInvoice> {
+    return this.billingService.findInvoiceVisible(id, apiKey?.allowedSessions);
   }
 
   @Get('invoices/:id/download')
@@ -120,8 +123,12 @@ export class BillingController {
   @ApiResponse({ status: 200, description: 'Invoice PDF' })
   @ApiResponse({ status: 404, description: 'Invoice not found' })
   @Header('Content-Type', 'application/pdf')
-  async downloadInvoice(@Param('id') id: string, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const invoice = await this.billingService.findInvoice(id);
+  async downloadInvoice(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+    @CurrentApiKey() apiKey?: ApiKey,
+  ): Promise<void> {
+    const invoice = await this.billingService.findInvoiceVisible(id, apiKey?.allowedSessions);
     const pdf = await this.billingService.renderInvoicePdf(invoice);
     // Send the bytes explicitly: returning the Buffer lets Nest's Express adapter treat it as
     // an object and JSON-serialize it, so clients would download {"type":"Buffer",...} as .pdf.
@@ -144,6 +151,7 @@ export class BillingController {
 
   @Get('payment')
   @RequireRole(ApiKeyRole.VIEWER)
+  @RequireUnscopedKey()
   @ApiOperation({ summary: 'Get the global payment VA details shown on invoices' })
   async getPaymentSettings(): Promise<BillingPaymentSettings> {
     return this.billingService.getPaymentSettings();
@@ -179,6 +187,11 @@ export class BillingController {
     @CurrentApiKey() apiKey?: ApiKey,
   ): Promise<BillingInvoice> {
     if (dto.scope === 'account') {
+      // An account order bills the whole deployment, not one session — a session-restricted key
+      // must never place one (the ApiKeyGuard fence cannot see the body-carried scope).
+      if (apiKey?.allowedSessions != null && apiKey.allowedSessions.length > 0) {
+        throw new ForbiddenException('Account orders require an unscoped API key');
+      }
       return this.billingService.createAccountOrder(
         {
           packageId: dto.packageId,
@@ -193,6 +206,9 @@ export class BillingController {
     if (!dto.sessionId) {
       throw new BadRequestException('sessionId is required when scope is device');
     }
+    if (!sessionScopeVisible(apiKey?.allowedSessions, dto.sessionId)) {
+      throw new ForbiddenException("sessionId is outside the API key's allowed sessions");
+    }
     return this.billingService.createOrder(dto.sessionId, {
       packageId: dto.packageId,
       durationCount: dto.durationCount,
@@ -200,35 +216,5 @@ export class BillingController {
       amount: dto.amount,
       notes: dto.notes,
     });
-  }
-}
-
-/**
- * The per-session "Order" endpoint: `POST /sessions/:sessionId/orders`.
- * Lives under the sessions prefix (like templates) so the ApiKeyGuard's
- * `:sessionId` scope check applies to session-confined credentials.
- */
-@ApiTags('billing')
-@Controller('sessions/:sessionId/orders')
-export class SessionOrderController {
-  constructor(private readonly billingService: BillingService) {}
-
-  @Post()
-  @RequireRole(ApiKeyRole.OPERATOR)
-  @ApiOperation({ summary: 'Order a package for the session (creates an unpaid invoice)' })
-  @ApiParam({ name: 'sessionId', description: 'Session ID' })
-  @ApiResponse({ status: 201, description: 'Invoice created', type: InvoiceResponseDto })
-  @ApiResponse({ status: 404, description: 'Session or package not found' })
-  async createOrder(@Param('sessionId') sessionId: string, @Body() dto: CreateOrderDto): Promise<BillingInvoice> {
-    return this.billingService.createOrder(sessionId, dto);
-  }
-
-  @Get()
-  @RequireRole(ApiKeyRole.OPERATOR)
-  @ApiOperation({ summary: 'List invoices for the session' })
-  @ApiParam({ name: 'sessionId', description: 'Session ID' })
-  @ApiResponse({ status: 200, description: 'Session invoices', type: [InvoiceResponseDto] })
-  async listSessionOrders(@Param('sessionId') sessionId: string): Promise<BillingInvoice[]> {
-    return this.billingService.listInvoices(sessionId);
   }
 }

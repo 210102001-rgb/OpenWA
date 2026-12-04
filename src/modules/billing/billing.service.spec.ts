@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import { BillingPackage } from './entities/billing-package.entity';
@@ -277,7 +277,7 @@ describe('BillingService', () => {
     it('lists with filters and finds one', async () => {
       await service.listInvoices('sess-1', InvoiceStatus.UNPAID);
       expect(invoices.find).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { sessionId: 'sess-1', status: InvoiceStatus.UNPAID } }),
+        expect.objectContaining({ where: { sessionId: In(['sess-1']), status: InvoiceStatus.UNPAID } }),
       );
       (invoices.findOne as jest.Mock).mockResolvedValueOnce(createMockInvoice());
       await expect(service.findInvoice('inv-uuid-1')).resolves.toMatchObject({ id: 'inv-uuid-1' });
@@ -303,6 +303,51 @@ describe('BillingService', () => {
       const pdf = await service.renderInvoicePdf(createMockInvoice());
       expect(Buffer.isBuffer(pdf)).toBe(true);
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    });
+
+    it('scopes the invoice list to the calling key allowlist', async () => {
+      await service.listInvoices(undefined, undefined, undefined, ['sess-1', 'sess-2']);
+      expect(invoices.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { sessionId: In(['sess-1', 'sess-2']) } }),
+      );
+
+      // A requested session inside the allowlist narrows to just that session.
+      await service.listInvoices('sess-2', undefined, undefined, ['sess-1', 'sess-2']);
+      expect(invoices.find).toHaveBeenLastCalledWith(expect.objectContaining({ where: { sessionId: In(['sess-2']) } }));
+
+      // A requested session outside the allowlist returns nothing without querying.
+      jest.clearAllMocks();
+      await expect(service.listInvoices('sess-9', undefined, undefined, ['sess-1'])).resolves.toEqual([]);
+      expect(invoices.find).not.toHaveBeenCalled();
+
+      // Status/scope filters keep working alongside the session scope.
+      await service.listInvoices(undefined, InvoiceStatus.PAID, 'device', ['sess-1']);
+      expect(invoices.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { sessionId: In(['sess-1']), status: InvoiceStatus.PAID, orderScope: 'device' },
+        }),
+      );
+    });
+
+    it('keeps account invoices invisible to scoped keys but visible to unscoped keys', async () => {
+      const accountInvoice = createMockInvoice({ id: 'inv-acct', orderScope: 'account', sessionId: null });
+      (invoices.findOne as jest.Mock).mockResolvedValue(accountInvoice);
+      await expect(service.findInvoiceVisible('inv-acct', ['sess-1'])).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.findInvoiceVisible('inv-acct', undefined)).resolves.toMatchObject({ id: 'inv-acct' });
+      await expect(service.findInvoiceVisible('inv-acct', [])).resolves.toMatchObject({ id: 'inv-acct' });
+      await expect(service.findInvoiceVisible('inv-acct', null)).resolves.toMatchObject({ id: 'inv-acct' });
+    });
+
+    it('404s a scoped key on another session invoice, resolves its own', async () => {
+      (invoices.findOne as jest.Mock).mockResolvedValue(createMockInvoice({ sessionId: 'sess-2' }));
+      await expect(service.findInvoiceVisible('inv-uuid-1', ['sess-1'])).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.findInvoiceVisible('inv-uuid-1', ['sess-1', 'sess-2'])).resolves.toMatchObject({
+        id: 'inv-uuid-1',
+      });
+      // The 404 is indistinguishable from a missing invoice.
+      await expect(service.findInvoiceVisible('inv-uuid-1', ['sess-1'])).rejects.toThrow(
+        "Invoice with id 'inv-uuid-1' not found",
+      );
     });
 
     it('renders printable invoice HTML with escaped content', async () => {

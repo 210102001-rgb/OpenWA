@@ -47,6 +47,7 @@ const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships
  * (control characters from forwarded/binary-decoded messages), and one such byte makes the whole
  * workbook unreadable ("file is corrupt"), so they are dropped rather than escaped.
  */
+// eslint-disable-next-line no-control-regex
 const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
 export type ExportFormat = 'xlsx' | 'csv';
@@ -160,16 +161,11 @@ export function formatChatTarget(chatId?: string | null): string {
   return user;
 }
 
-export function exportRowCells(
-  row: ExportMessageRow,
-  timeZone: string,
-  chatNames?: Map<string, string>,
-): string[] {
+export function exportRowCells(row: ExportMessageRow, timeZone: string, chatNames?: Map<string, string>): string[] {
   const chat = formatChatTarget(row.chatId);
   // Only about one message in eight carries a name, so fall back to the newest name known for that
   // chat (looked up once per export) and finally to the number — never to a blank cell.
-  const resolved =
-    (row.chatName ?? '').trim() || (row.chatId ? (chatNames?.get(row.chatId) ?? '') : '');
+  const resolved = (row.chatName ?? '').trim() || (row.chatId ? (chatNames?.get(row.chatId) ?? '') : '');
   return [
     formatTimestamp(row.createdAt, timeZone),
     row.direction ?? '',

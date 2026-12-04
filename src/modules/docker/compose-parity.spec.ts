@@ -172,8 +172,12 @@ describe('DockerService managed specs ↔ docker-compose.yml parity', () => {
 
   it.each(PROFILES)('%s: binds the same pinned named volume as compose', async profile => {
     const cfg = await capture(profile);
-    const composeVol = `${profile}-data`;
-    expect(compose.services[profile].volumes).toContain(`${composeVol}:${VOLUME_PATH[profile]}`);
+    // Derive the volume key from the compose service itself (postgres uses `openwa-db-data`,
+    // not `postgres-data`): the invariant under lock is that both launch paths bind the SAME
+    // pinned volume, whichever key compose declares for it.
+    const entry = (compose.services[profile].volumes ?? []).find(v => v.endsWith(`:${VOLUME_PATH[profile]}`));
+    expect(entry).toBeDefined();
+    const composeVol = entry!.split(':')[0];
     // The compose volume name is pinned to the literal name the Docker-API path binds.
     expect(compose.volumes[composeVol].name).toBe(`openwa_${composeVol}`);
     expect(cfg.HostConfig.Binds).toEqual([`openwa_${composeVol}:${VOLUME_PATH[profile]}`]);

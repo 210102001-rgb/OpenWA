@@ -264,7 +264,10 @@ export class DockerService implements OnModuleInit {
         // data/.env.generated (infra-config.controller) and the production boot guard exempts them only
         // for the built-in, internal-host deployment (see the getContainerSpec docblock).
         env: ['POSTGRES_USER=openwa', 'POSTGRES_PASSWORD=openwa', 'POSTGRES_DB=openwa'],
-        volumes: [{ name: 'openwa_postgres-data', path: '/var/lib/postgresql/data' }],
+        // The compose-pinned volume name is the source of truth: existing compose deployments
+        // already hold their database in `openwa_openwa-db-data`, so the orchestrated path binds
+        // that same volume rather than a second, empty one.
+        volumes: [{ name: 'openwa_openwa-db-data', path: '/var/lib/postgresql/data' }],
         healthcheck: {
           test: ['CMD-SHELL', 'pg_isready -U openwa'],
           interval: 5000000000,

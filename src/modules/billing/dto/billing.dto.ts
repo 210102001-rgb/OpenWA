@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsInt, Min, Max, MaxLength, IsBoolean, IsUUID, IsIn } from 'class-validator';
+import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 import { InvoiceStatus } from '../entities/billing-invoice.entity';
 
 const NAME_MAX_LENGTH = 100;
@@ -15,11 +16,13 @@ export class CreatePackageDto {
   name!: string;
 
   @ApiProperty({ description: 'Price per 30 days in whole currency units (e.g. IDR)', example: 50000 })
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   monthlyPrice!: number;
 
   @ApiProperty({ description: 'Price per 365 days in whole currency units', example: 500000 })
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   annualPrice!: number;
@@ -41,12 +44,14 @@ export class UpdatePackageDto {
 
   @ApiPropertyOptional({ description: 'Price per 30 days in whole currency units' })
   @IsOptional()
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   monthlyPrice?: number;
 
   @ApiPropertyOptional({ description: 'Price per 365 days in whole currency units' })
   @IsOptional()
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   annualPrice?: number;
@@ -59,6 +64,7 @@ export class UpdatePackageDto {
 
   @ApiPropertyOptional({ description: 'Inactive packages cannot be ordered' })
   @IsOptional()
+  @ToStrictBoolean()
   @IsBoolean()
   isActive?: boolean;
 }
@@ -93,6 +99,7 @@ export class CreateOrderDto {
     example: 75000,
   })
   @IsOptional()
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   amount?: number;
@@ -149,6 +156,7 @@ export class CreateBillingOrderDto {
     example: 75000,
   })
   @IsOptional()
+  @ToStrictNumber()
   @IsInt()
   @Min(0)
   amount?: number;

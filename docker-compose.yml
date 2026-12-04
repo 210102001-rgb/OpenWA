@@ -188,6 +188,9 @@ services:
       - ENABLE_SWAGGER=${ENABLE_SWAGGER:-true}
       # Plugins
       - PLUGINS_DIR=${PLUGINS_DIR:-/app/data/plugins}
+      # Plugin download redirect policy (security-sensitive hop in ssrf-guard): forwarded with a
+      # secure default so an operator's .env takes effect; only the exact string 'true' enables it.
+      - PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS=${PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS:-false}
       # Security
       - API_MASTER_KEY=${API_MASTER_KEY:-}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
@@ -210,6 +213,43 @@ services:
       - BULK_MAX_QUEUED_PER_SESSION=${BULK_MAX_QUEUED_PER_SESSION:-}
       - BULK_SESSION_BATCH_GAP_MIN_MS=${BULK_SESSION_BATCH_GAP_MIN_MS:-}
       - BULK_SESSION_BATCH_GAP_MAX_MS=${BULK_SESSION_BATCH_GAP_MAX_MS:-}
+      # Session ownership / multi-node routing (see the "Session ownership" section of .env.example
+      # and docs/13). NODE_ID must be STABLE across restarts: the app default (the container
+      # hostname) changes on every recreate, making the new container a "new node" that has to wait
+      # out its previous identity's lease before re-adopting sessions. Blank-forwarded like the
+      # BULK_* keys above (see BLANK_SHADOWED_ENV_KEYS).
+      - NODE_ID=${NODE_ID:-}
+      - NODE_URL=${NODE_URL:-}
+      - SESSION_LEASE_TTL_MS=${SESSION_LEASE_TTL_MS:-}
+      - SESSION_LEASE_HEARTBEAT_MS=${SESSION_LEASE_HEARTBEAT_MS:-}
+      - SESSION_TAKEOVER_SWEEP_MS=${SESSION_TAKEOVER_SWEEP_MS:-}
+      - SESSION_PROXY_TIMEOUT_MS=${SESSION_PROXY_TIMEOUT_MS:-}
+      # Chat-media archiving (opt-in). Blank-forwarded: without these lines
+      # CHAT_MEDIA_ARCHIVE_ENABLED=true in .env never reaches the container and the archive stays
+      # silently off.
+      - CHAT_MEDIA_ARCHIVE_ENABLED=${CHAT_MEDIA_ARCHIVE_ENABLED:-}
+      - CHAT_MEDIA_ARCHIVE_MAX_BYTES=${CHAT_MEDIA_ARCHIVE_MAX_BYTES:-}
+      - CHAT_MEDIA_ARCHIVE_TTL_DAYS=${CHAT_MEDIA_ARCHIVE_TTL_DAYS:-}
+      - CHAT_MEDIA_ORPHAN_SWEEP_INTERVAL_MS=${CHAT_MEDIA_ORPHAN_SWEEP_INTERVAL_MS:-}
+      - CHAT_MEDIA_ORPHAN_GRACE_MS=${CHAT_MEDIA_ORPHAN_GRACE_MS:-}
+      # Send pacing (opt-in anti-ban governor). Forwarded explicitly for the same reason as the
+      # chat-media block above: without these lines SEND_PACING_ENABLED=true in the operator's .env
+      # never reaches the container and every send stays unpaced with no signal anywhere.
+      - SEND_PACING_ENABLED=${SEND_PACING_ENABLED:-}
+      - SEND_PACING_WARMUP_SCHEDULE=${SEND_PACING_WARMUP_SCHEDULE:-}
+      - SEND_PACING_COLD_DAILY_CAP=${SEND_PACING_COLD_DAILY_CAP:-}
+      - SEND_PACING_BREAKER_THRESHOLD=${SEND_PACING_BREAKER_THRESHOLD:-}
+      - SEND_PACING_BREAKER_COOLDOWN_MS=${SEND_PACING_BREAKER_COOLDOWN_MS:-}
+      # Server-side media conversion (opt-in). The image ships ffmpeg, but without these forwards
+      # the feature could not be switched on from .env at all.
+      - MEDIA_CONVERSION_ENABLED=${MEDIA_CONVERSION_ENABLED:-}
+      - FFMPEG_PATH=${FFMPEG_PATH:-}
+      - MEDIA_CONVERSION_TIMEOUT_MS=${MEDIA_CONVERSION_TIMEOUT_MS:-}
+      - MEDIA_CONVERSION_MAX_OUTPUT_BYTES=${MEDIA_CONVERSION_MAX_OUTPUT_BYTES:-}
+      - MEDIA_CONVERSION_CONCURRENCY=${MEDIA_CONVERSION_CONCURRENCY:-}
+      # Autoreply rule cap. Blank-forwarded like the knobs above (registered in
+      # BLANK_SHADOWED_ENV_KEYS).
+      - AUTOMATION_MAX_PER_SESSION=${AUTOMATION_MAX_PER_SESSION:-}
       # Docker socket proxy (openwa-api never touches /var/run/docker.sock directly)
       - DOCKER_HOST=tcp://docker-proxy:2375
     volumes:
@@ -250,8 +290,8 @@ services:
   # ===== OPTIONAL: Built-in PostgreSQL =====
   postgres:
     image: postgres:16-alpine
-    ports:
-      - '127.0.0.1:5432:5432'
+    # No host ports: the datastore is reachable only on openwa-network (same as the
+    # Docker-API orchestrated path). Use `docker exec` / the network for admin access.
     container_name: openwa-postgres
     profiles: ['postgres', 'full']
     restart: unless-stopped
@@ -295,7 +335,9 @@ services:
       - openwa-network
     security_opt:
       - 'no-new-privileges:true'
-    command: redis-server --appendonly yes
+    # noeviction is required by BullMQ: under any other policy Redis may evict queue keys
+    # once maxmemory is reached, silently dropping queued jobs.
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
     healthcheck:
@@ -328,8 +370,8 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - '0.0.0.0:9000:9000'
-      - '0.0.0.0:9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
       interval: 10s
@@ -340,9 +382,11 @@ services:
       - 'com.openwa.builtin=true'
 
 volumes:
-  # Pin explicit volume names so the compose path and the Docker-API orchestration path (which uses
-  # the literal `openwa_<svc>-data` names in docker.service.ts) bind the SAME volume regardless of the
-  # compose project name — otherwise re-enabling a built-in service could mount a fresh empty volume.
+  # Pin explicit volume names so the compose path and the Docker-API orchestration path (which binds
+  # these same literal names in docker.service.ts) share the SAME volume regardless of the compose
+  # project name — otherwise re-enabling a built-in service could mount a fresh empty volume. The
+  # postgres key stays `openwa-db-data`: existing deployments already hold their database in the
+  # pinned `openwa_openwa-db-data` volume, and renaming it would orphan that data.
   openwatem-data:
     name: openwatem_openwa-data
     driver: local
