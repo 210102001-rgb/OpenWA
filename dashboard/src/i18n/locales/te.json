@@ -1066,7 +1066,9 @@
       "resending": "Resending...",
       "deleting": "Deleting...",
       "confirmResend": "Confirm resend ({{count}})?",
-      "confirmDeleteSelected": "Confirm delete ({{count}})?"
+      "confirmDeleteSelected": "Confirm delete ({{count}})?",
+      "export": "Excel కి ఎగుమతి",
+      "exporting": "ఎగుమతి అవుతోంది…"
     },
     "toasts": {
       "resent": "సందేశం మళ్లీ పంపబడింది",
@@ -1076,7 +1078,11 @@
       "resentBulk": "{{count}} message(s) resent",
       "resentBulkPartial": "{{sent}} resent, {{skipped}} skipped, {{failed}} failed",
       "copied": "Message text copied",
-      "copyError": "Failed to copy message text"
+      "copyError": "Failed to copy message text",
+      "exported": "ఎగుమతి డౌన్‌లోడ్ అయింది",
+      "exportError": "ఎగుమతి విఫలమైంది",
+      "exportTimeout": "ఎగుమతి సమయం ముగిసింది — సర్వర్ స్పందించలేదు; మళ్లీ ప్రయత్నించండి",
+      "exportInvalidFile": "సర్వర్ చెల్లుబాటు అయ్యే Excel ఫైల్‌ను అందించలేదు"
     },
     "selected": "{{selected}} selected ({{total}} total)",
     "detail": {
@@ -1107,7 +1113,8 @@
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
       "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
-      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp.",
+      "export": "ఫిల్టర్లకు సరిపోలే అన్ని వరుసలను Excel ఫైల్ (.xlsx)గా డౌన్‌లోడ్ చేయండి"
     }
   },
   "invoices": {

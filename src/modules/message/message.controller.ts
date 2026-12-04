@@ -10,11 +10,32 @@ import {
   HttpStatus,
   StreamableFile,
   BadRequestException,
+  NotFoundException,
+  HttpException,
   Delete,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { MessageService } from './message.service';
+import { MessageService, type GetMessagesOptions } from './message.service';
+import {
+  CSV_BOM,
+  CSV_MIME,
+  XLSX_HEADER_STYLE_ID,
+  EXPORT_ROW_LIMIT,
+  XLSX_SHEET_FOOTER,
+  XLSX_MIME,
+  createBufferedTextWriter,
+  createXlsxArchive,
+  csvRow,
+  exportRowCells,
+  normalizeTimeZone,
+  parseExportFormat,
+  resolveExportLabels,
+  xlsxRowXml,
+  xlsxSheetHeaderXml,
+  type ExportLabels,
+} from './message-export';
 import { BulkMessageService } from './bulk-message.service';
 import { MessageDirection, MessageStatus } from './entities/message.entity';
 import {
@@ -48,10 +69,17 @@ import {
 } from './dto/message-actions.dto';
 import { RequireRole } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
+import { createLogger } from '../../common/services/logger.service';
 
 @ApiTags('messages')
 @Controller('sessions/:sessionId/messages')
 export class MessageController {
+  private readonly logger = createLogger('MessageController');
+
+  // One export at a time: two tabs exporting a 38k-message session at once is what drained the
+  // database pool hard enough to drop the WhatsApp sessions, so the second request is refused.
+  private exportInFlight: string | null = null;
+
   constructor(
     private readonly messageService: MessageService,
     private readonly bulkMessageService: BulkMessageService,
@@ -116,6 +144,190 @@ export class MessageController {
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
     });
+  }
+
+  /**
+   * Export the filtered history as a spreadsheet.
+   *
+   * The list endpoint deliberately caps `limit` at 100, so a client-side export of a 38k-message
+   * session would mean ~400 requests and the whole file held in a browser tab. Here the rows are
+   * read with keyset pagination and written into the response as they arrive: memory stays flat and
+   * the download is a single request.
+   */
+  @Get('export')
+  @ApiOperation({
+    summary: 'Export message history as an Excel workbook (or CSV)',
+    description:
+      'Streams the same rows the history list shows — same filters, without the 100-row page cap. ' +
+      'The default xlsx is a real Excel workbook; every cell is written as text so a chat JID keeps ' +
+      'its digits instead of being turned into a number.',
+  })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiQuery({ name: 'chatId', required: false, description: 'Filter by chat ID' })
+  @ApiQuery({ name: 'from', required: false, description: 'Filter by sender' })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    description: 'Filter by delivery status. Repeat the parameter for multiple statuses.',
+    enum: ['pending', 'sent', 'delivered', 'read', 'failed'],
+    isArray: true,
+  })
+  @ApiQuery({ name: 'direction', required: false, description: 'Filter by direction.', enum: ['incoming', 'outgoing'] })
+  @ApiQuery({ name: 'startDate', required: false, description: 'Only messages stored at or after this ISO timestamp' })
+  @ApiQuery({ name: 'endDate', required: false, description: 'Only messages stored at or before this ISO timestamp' })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    description: 'Free-text match against chat ID, sender and message body',
+  })
+  @ApiQuery({ name: 'format', required: false, enum: ['xlsx', 'csv'], description: 'xlsx (default) or csv' })
+  @ApiQuery({ name: 'lang', required: false, description: 'Header language: id or en (default en)' })
+  @ApiQuery({
+    name: 'tz',
+    required: false,
+    description: 'IANA time zone for the human-readable time column (default UTC)',
+  })
+  @ApiResponse({ status: 200, description: 'Excel workbook (xlsx) or CSV attachment' })
+  async exportMessages(
+    @Param('sessionId') sessionId: string,
+    @Res() res: Response,
+    @Query('chatId') chatId?: string,
+    @Query('from') from?: string,
+    @Query('status') status?: string | string[],
+    @Query('direction') direction?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('search') search?: string,
+    @Query('format') format?: string,
+    @Query('lang') lang?: string,
+    @Query('tz') tz?: string,
+  ): Promise<void> {
+    // Everything that can fail with a 400 must fail BEFORE the first byte: once the response is a
+    // stream of spreadsheet bytes, an error can no longer be reported as JSON.
+    const exportFormat = parseExportFormat(format);
+    if (!exportFormat) {
+      throw new BadRequestException(`Invalid format "${format}" — expected xlsx or csv.`);
+    }
+    const timeZone = normalizeTimeZone(tz);
+    if (!timeZone) {
+      throw new BadRequestException(`Invalid tz "${tz}" — expected an IANA time zone.`);
+    }
+
+    const options: GetMessagesOptions = {
+      chatId,
+      from,
+      status: this.parseStatusFilter(status),
+      direction: this.parseDirection(direction),
+      startDate: this.parseDateOnly('startDate', startDate),
+      endDate: this.parseDateOnly('endDate', endDate),
+      search,
+    };
+    // Nothing below can report an error once the body is a spreadsheet stream, so every check runs
+    // BEFORE the first header: an unknown session is a 404, a database failure is a 500, a filter
+    // that matches nothing is a 404, and a second simultaneous export is a 429.
+    if (this.exportInFlight) {
+      throw new HttpException(
+        `Ekspor lain sedang berjalan (sesi ${this.exportInFlight}). Tunggu sampai selesai.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.exportInFlight = sessionId;
+    try {
+      await this.messageService.assertExportableSession(sessionId);
+      const matching = await this.messageService.countForExport(sessionId, options);
+      if (matching === 0) {
+        throw new NotFoundException(`No messages match these filters for session "${sessionId}".`);
+      }
+      if (matching > EXPORT_ROW_LIMIT) {
+        throw new BadRequestException(
+          `Terlalu banyak ${matching} baris (batas ${EXPORT_ROW_LIMIT} per ekspor). ` +
+            'Persempit rentang tanggal, misalnya 30 hari terakhir.',
+        );
+      }
+      // One extra query before any byte is written: WhatsApp only sends a chat name with some
+      // messages, so names are resolved per chat here instead of leaving the column mostly blank.
+      const chatNames = await this.messageService.latestChatNames(sessionId);
+      this.logger.log(`Ekspor riwayat ${sessionId}: ${matching} baris (${exportFormat})`);
+
+      const labels = resolveExportLabels(lang);
+      const filename = `riwayat-pesan-${new Date().toISOString().slice(0, 10)}.${exportFormat}`;
+
+      res.setHeader('Content-Type', exportFormat === 'xlsx' ? XLSX_MIME : CSV_MIME);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      // A large session takes a while; keep nginx from buffering the whole file (or timing out).
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      if (exportFormat === 'csv') {
+        await this.streamCsvExport(res, sessionId, options, labels, timeZone, chatNames);
+        return;
+      }
+      await this.streamXlsxExport(res, sessionId, options, labels, timeZone, chatNames);
+    } finally {
+      this.exportInFlight = null;
+    }
+  }
+
+  private async streamXlsxExport(
+    res: Response,
+    sessionId: string,
+    options: GetMessagesOptions,
+    labels: ExportLabels,
+    timeZone: string,
+    chatNames: Map<string, string>,
+  ): Promise<void> {
+    const workbook = createXlsxArchive(res, labels.sheet);
+    try {
+      await workbook.sheet.write(xlsxSheetHeaderXml());
+      await workbook.sheet.write(xlsxRowXml(labels.columns, 1, XLSX_HEADER_STYLE_ID));
+
+      let rowNumber = 1;
+      const result = await this.messageService.forEachMessageForExport(sessionId, options, async rows => {
+        let chunk = '';
+        for (const row of rows) {
+          rowNumber += 1;
+          chunk += xlsxRowXml(exportRowCells(row, timeZone, chatNames), rowNumber);
+        }
+        await workbook.sheet.write(chunk);
+      });
+
+      // Close <sheetData> and <worksheet>. Without this the part ends after the last </row>, which
+      // Excel reports as a corrupt workbook: it "repairs" the file and drops the entire sheet.
+      await workbook.sheet.write(XLSX_SHEET_FOOTER);
+      await workbook.sheet.end();
+      await workbook.finalize();
+      if (result.truncated) {
+        this.logger.warn(`Export riwayat ${sessionId} dipotong di ${result.rows} baris (batas ekspor).`);
+      }
+    } catch (error) {
+      // The headers are already on the wire, so the only honest signal left is a broken download —
+      // a half-written workbook would look like a valid file with rows missing.
+      res.destroy(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  private async streamCsvExport(
+    res: Response,
+    sessionId: string,
+    options: GetMessagesOptions,
+    labels: ExportLabels,
+    timeZone: string,
+    chatNames: Map<string, string>,
+  ): Promise<void> {
+    const writer = createBufferedTextWriter(res);
+    try {
+      await writer.write(CSV_BOM + csvRow(labels.columns));
+      const result = await this.messageService.forEachMessageForExport(sessionId, options, async rows => {
+        await writer.write(rows.map(row => csvRow(exportRowCells(row, timeZone, chatNames))).join(''));
+      });
+      await writer.flush();
+      res.end();
+      if (result.truncated) {
+        this.logger.warn(`Export riwayat ${sessionId} dipotong di ${result.rows} baris (batas ekspor).`);
+      }
+    } catch (error) {
+      res.destroy(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   // ========== Query-param validation helpers ==========

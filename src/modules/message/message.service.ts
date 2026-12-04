@@ -23,6 +23,7 @@ import { LidMappingStoreService } from '../../engine/identity/lid-mapping-store.
 import { isUniqueConstraintError } from '../../common/utils/unique-constraint.util';
 import { ChatMediaArchiveService } from '../chat-media/chat-media-archive.service';
 import { StorageService, isMissingObjectError } from '../../common/storage/storage.service';
+import { runExportPagination, type ExportMessageRow } from './message-export';
 
 export interface GetMessagesOptions {
   chatId?: string;
@@ -383,6 +384,113 @@ export class MessageService {
 
     const [messages, total] = await query.getManyAndCount();
     return { messages, total };
+  }
+
+  /**
+   * Walk the filtered history for an export, page by page, ascending by `(createdAt, id)`.
+   *
+   * Columns are selected explicitly instead of hydrating entities: a media message keeps its
+   * base64 payload in `metadata`, and pulling that into a spreadsheet export would load hundreds of
+   * megabytes of images the file never shows. Keyset paging (not `skip`) comes from
+   * `runExportPagination`, so rows arriving mid-export cannot duplicate or skip a page.
+   */
+  async forEachMessageForExport(
+    sessionId: string,
+    options: GetMessagesOptions,
+    onPage: (rows: ExportMessageRow[]) => Promise<void> | void,
+    paging: { pageSize?: number; maxRows?: number } = {},
+  ): Promise<{ rows: number; truncated: boolean }> {
+    return runExportPagination({
+      ...paging,
+      fetchPage: (limit, after) => {
+        const query = this.messageRepository
+          .createQueryBuilder('message')
+          .select('message.id', 'id')
+          .addSelect('message.createdAt', 'createdAt')
+          .addSelect('message.chatId', 'chatId')
+          .addSelect('message.chatName', 'chatName')
+          .addSelect('message.from', 'from')
+          .addSelect('message.to', 'to')
+          .addSelect('message.author', 'author')
+          .addSelect('message.type', 'type')
+          .addSelect('message.direction', 'direction')
+          .addSelect('message.status', 'status')
+          .addSelect('message.body', 'body')
+          .addSelect('message.waMessageId', 'waMessageId')
+          .where('message.sessionId = :sessionId', { sessionId })
+          .orderBy('message.createdAt', 'ASC')
+          .addOrderBy('message.id', 'ASC')
+          .limit(limit);
+
+        this.applyMessageHistoryFilters(query, options);
+
+        if (after) {
+          query.andWhere(
+            '(message.createdAt > :afterCreatedAt OR (message.createdAt = :afterCreatedAt AND message.id > :afterId))',
+            { afterCreatedAt: new Date(after.createdAt), afterId: after.id },
+          );
+        }
+
+        return query.getRawMany<ExportMessageRow>();
+      },
+      onPage,
+    });
+  }
+
+  /**
+   * Throws 404 when the session does not exist.
+   *
+   * The export route used to answer 200 with a header-only workbook for an unknown session id, and
+   * the browser saved that as an `.xlsx` that opens blank — indistinguishable from "no data left".
+   * Failing here keeps a stale dashboard tab from producing a silent empty file.
+   */
+  async assertExportableSession(sessionId: string): Promise<void> {
+    await this.sessionService.findOne(sessionId);
+  }
+
+  /**
+   * Newest non-empty name for every chat this session has messages with.
+   *
+   * WhatsApp only sends a chat name with some messages, so 87% of rows carry none and the export's
+   * "Chat name" column would be mostly blank. Grouping by (chatId, chatName) and keeping the latest
+   * is portable across Postgres and SQLite, and the pairs are few (thousands, not hundreds of
+   * thousands), so one extra query per export is cheap.
+   */
+  async latestChatNames(sessionId: string): Promise<Map<string, string>> {
+    const rows = await this.messageRepository
+      .createQueryBuilder('message')
+      .select('message.chatId', 'chatId')
+      .addSelect('message.chatName', 'chatName')
+      .addSelect('MAX(message.createdAt)', 'lastAt')
+      .where('message.sessionId = :sessionId', { sessionId })
+      .andWhere('message.chatName IS NOT NULL')
+      .andWhere("message.chatName <> ''")
+      .groupBy('message.chatId')
+      .addGroupBy('message.chatName')
+      .getRawMany<{ chatId: string; chatName: string; lastAt: string | Date }>();
+
+    const newest = new Map<string, { name: string; at: number }>();
+    for (const row of rows) {
+      const at = new Date(row.lastAt).getTime();
+      const previous = newest.get(row.chatId);
+      if (!previous || at >= previous.at) newest.set(row.chatId, { name: row.chatName, at });
+    }
+    return new Map([...newest].map(([chatId, value]) => [chatId, value.name]));
+  }
+
+  /**
+   * Counts exactly the rows the export stream would write, using the same filters.
+   *
+   * Called BEFORE the response headers are sent, so a database hiccup or a filter that matches
+   * nothing becomes a clear JSON error instead of headers followed by a stream that dies halfway
+   * (a file with a size that Excel opens as an empty sheet).
+   */
+  async countForExport(sessionId: string, options: GetMessagesOptions): Promise<number> {
+    const query = this.messageRepository
+      .createQueryBuilder('message')
+      .where('message.sessionId = :sessionId', { sessionId });
+    this.applyMessageHistoryFilters(query, options);
+    return query.getCount();
   }
 
   /**

@@ -695,16 +695,18 @@ async function requestText(endpoint: string): Promise<string> {
 }
 
 /** Like {@link request} but returns a Blob — e.g. for status media downloads. */
-async function requestBlob(endpoint: string): Promise<Blob> {
+async function requestBlob(endpoint: string, init: RequestInit = {}): Promise<Blob> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  const headers: HeadersInit = getAuthHeaders();
+  const headers: HeadersInit = { ...getAuthHeaders(), ...(init.headers as Record<string, string>) };
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { ...init, headers });
 
   if (response.status === 401) {
+    // Throw after the redirect: a promise that never settles leaves callers (the export button)
+    // spinning forever with no error to show.
     clearAuthAndRedirect();
-    return new Promise<Blob>(() => {});
+    throw new Error('Session tidak valid — silakan login ulang.');
   }
 
   if (!response.ok) {
@@ -1039,6 +1041,37 @@ export const messageApi = {
     return request<{ messages: ChatMessage[]; total: number }>(
       `/sessions/${sessionId}/messages${queryStr ? `?${queryStr}` : ''}`,
     );
+  },
+  // Server-streamed export of exactly the rows the history list shows: same filters, no page cap,
+  // one request. `format` defaults to a real .xlsx; `lang`/`timeZone` only shape the header labels
+  // and the human-readable time column.
+  exportHistory: (
+    sessionId: string,
+    params: {
+      status?: string | string[];
+      direction?: string;
+      startDate?: string;
+      endDate?: string;
+      search?: string;
+      chatId?: string;
+      from?: string;
+    } = {},
+    options: { format?: 'xlsx' | 'csv'; lang?: string; timeZone?: string; signal?: AbortSignal } = {},
+  ) => {
+    const query = new URLSearchParams();
+    for (const status of Array.isArray(params.status) ? params.status : [params.status]) {
+      if (status) query.append('status', status);
+    }
+    for (const key of ['direction', 'startDate', 'endDate', 'search', 'chatId', 'from'] as const) {
+      const value = params[key];
+      if (value !== undefined && value !== '' && value !== null) query.set(key, String(value));
+    }
+    if (options.format) query.set('format', options.format);
+    if (options.lang) query.set('lang', options.lang);
+    if (options.timeZone) query.set('tz', options.timeZone);
+    return requestBlob(`/sessions/${sessionId}/messages/export?${query.toString()}`, {
+      signal: options.signal,
+    });
   },
   // Hard-deletes stored local rows matching the given filters (does NOT revoke on WhatsApp).
   clearHistory: (

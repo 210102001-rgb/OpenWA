@@ -1081,7 +1081,9 @@
       "resending": "Resending...",
       "deleting": "Deleting...",
       "confirmResend": "Confirm resend ({{count}})?",
-      "confirmDeleteSelected": "Confirm delete ({{count}})?"
+      "confirmDeleteSelected": "Confirm delete ({{count}})?",
+      "export": "تصدير إلى Excel",
+      "exporting": "جارٍ التصدير…"
     },
     "toasts": {
       "resent": "أُعيد إرسال الرسالة",
@@ -1091,7 +1093,11 @@
       "resentBulk": "{{count}} message(s) resent",
       "resentBulkPartial": "{{sent}} resent, {{skipped}} skipped, {{failed}} failed",
       "copied": "Message text copied",
-      "copyError": "Failed to copy message text"
+      "copyError": "Failed to copy message text",
+      "exported": "تم تنزيل التصدير",
+      "exportError": "فشل التصدير",
+      "exportTimeout": "انتهت مهلة التصدير — لم يستجب الخادم؛ حاول مرة أخرى",
+      "exportInvalidFile": "لم يُرجع الخادم ملف Excel صالحًا"
     },
     "selected": "{{selected}} selected ({{total}} total)",
     "detail": {
@@ -1122,7 +1128,8 @@
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
       "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
-      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp.",
+      "export": "نزّل كل الصفوف المطابقة لعوامل التصفية كملف Excel ‎(.xlsx)"
     }
   },
   "invoices": {

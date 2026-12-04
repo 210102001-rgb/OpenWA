@@ -1066,7 +1066,9 @@
       "resending": "Resending...",
       "deleting": "Deleting...",
       "confirmResend": "Confirm resend ({{count}})?",
-      "confirmDeleteSelected": "Confirm delete ({{count}})?"
+      "confirmDeleteSelected": "Confirm delete ({{count}})?",
+      "export": "匯出 Excel",
+      "exporting": "正在匯出…"
     },
     "toasts": {
       "resent": "訊息已重新傳送",
@@ -1076,7 +1078,11 @@
       "resentBulk": "{{count}} message(s) resent",
       "resentBulkPartial": "{{sent}} resent, {{skipped}} skipped, {{failed}} failed",
       "copied": "Message text copied",
-      "copyError": "Failed to copy message text"
+      "copyError": "Failed to copy message text",
+      "exported": "匯出已下載",
+      "exportError": "匯出失敗",
+      "exportTimeout": "匯出逾時 — 伺服器沒有回應，請重試",
+      "exportInvalidFile": "伺服器沒有回傳有效的 Excel 檔案"
     },
     "selected": "{{selected}} selected ({{total}} total)",
     "detail": {
@@ -1107,7 +1113,8 @@
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
       "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
-      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp.",
+      "export": "將所有符合篩選條件的列下載為 Excel 檔案（.xlsx）"
     }
   },
   "invoices": {

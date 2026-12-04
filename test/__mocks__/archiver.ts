@@ -25,5 +25,7 @@ function makeTarArchiveStub(): TarArchiveStub {
 }
 
 export const TarArchive = jest.fn(makeTarArchiveStub);
+// Ekspor riwayat memakai ZipArchive (archiver v8: kelas, bukan fungsi).
+export const ZipArchive = jest.fn(makeTarArchiveStub);
 
 export default jest.fn();

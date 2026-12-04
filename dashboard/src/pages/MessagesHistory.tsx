@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search, Filter, Loader2, FileText, AlertCircle, RotateCcw, Trash2, Eye, X, Copy } from 'lucide-react';
-import type { ChatMessage } from '../services/api';
+import {
+  Search,
+  Filter,
+  Loader2,
+  FileText,
+  AlertCircle,
+  RotateCcw,
+  Trash2,
+  Eye,
+  X,
+  Copy,
+  Download,
+} from 'lucide-react';
+import { messageApi, type ChatMessage } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { nextReconnectState } from '../utils/reconnectState';
@@ -24,6 +36,8 @@ import './MessagesHistory.css';
 const STATUSES = ['pending', 'sent', 'delivered', 'read', 'failed'] as const;
 const DIRECTIONS = ['incoming', 'outgoing'] as const;
 const SEARCH_DEBOUNCE_MS = 350;
+/** The export stream can stall on a database hiccup; without a deadline the button spins forever. */
+const EXPORT_TIMEOUT_MS = 180_000;
 
 const dateToIso = (date: string, endOfDay = false) =>
   new Date(`${date}T${endOfDay ? '23:59:59.999' : '00:00:00'}`).toISOString();
@@ -39,7 +53,7 @@ interface ClearHistoryFilters {
 type BulkAction = 'resend' | 'delete';
 
 export function MessagesHistory() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   useDocumentTitle(t('messagesHistory.title'));
   const { canWrite } = useRole();
   const toast = useToast();
@@ -56,6 +70,7 @@ export function MessagesHistory() {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Multi-select across pages (row ids are stable UUIDs) + detail drawer + bulk confirm.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -243,6 +258,49 @@ export function MessagesHistory() {
     });
   };
 
+  // ── Export ──
+  // The server streams the file, so this stays a single request (and a flat-memory read) no matter
+  // how many rows the filters match: a browser-side page walk would be ~400 requests on a 38k-row
+  // session and hold every row in the tab.
+  const handleExport = async () => {
+    if (!sessionId || exporting || total === 0) return;
+    setExporting(true);
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
+    try {
+      const blob = await messageApi.exportHistory(sessionId, activeFilters, {
+        format: 'xlsx',
+        lang: i18n.language,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        signal: controller.signal,
+      });
+      // A workbook is a ZIP, so it must start with "PK". Anything else is an error page or a
+      // truncated stream — saving it would hand the user an .xlsx that opens blank.
+      const magic = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+      if (blob.size < 4 || magic[0] !== 0x50 || magic[1] !== 0x4b) {
+        throw new Error(t('messagesHistory.toasts.exportInvalidFile'));
+      }
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${exportFilename(sessionName ?? 'riwayat-pesan')}.xlsx`;
+      anchor.click();
+      // Revoke late: the browser reads the blob URL asynchronously after click(), so revoking
+      // synchronously truncates the download.
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast.success(t('messagesHistory.toasts.exported'));
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      toast.error(
+        t(aborted ? 'messagesHistory.toasts.exportTimeout' : 'messagesHistory.toasts.exportError'),
+        error instanceof Error && !aborted ? error.message : undefined,
+      );
+    } finally {
+      window.clearTimeout(deadline);
+      setExporting(false);
+    }
+  };
+
   // ── Multi-select ──
   const toggleSelect = (id: string) => {
     setConfirmBulk(null);
@@ -365,7 +423,8 @@ export function MessagesHistory() {
   const formatTimestamp = (date: string) => new Date(date).toLocaleString();
 
   const selectedCount = selectedIds.size;
-  const detailSessionName = allSessions.find(s => s.id === sessionId)?.name;
+  const sessionName = allSessions.find(s => s.id === sessionId)?.name;
+  const detailSessionName = sessionName;
 
   return (
     <div className="messages-history-page">
@@ -466,8 +525,18 @@ export function MessagesHistory() {
             ? t('messagesHistory.selected', { selected: selectedCount, total })
             : t('messagesHistory.total', { total })}
         </span>
-        {canWrite && (
-          <div className="bulk-actions">
+        <div className="bulk-actions">
+          <button
+            className="btn-secondary"
+            onClick={handleExport}
+            disabled={exporting || total === 0}
+            title={t('messagesHistory.hints.export')}
+          >
+            {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+            {exporting ? t('messagesHistory.actions.exporting') : t('messagesHistory.actions.export')}
+          </button>
+          {canWrite && (
+            <>
             {selectedCount > 0 && (
               <>
                 <button className="reset-filters" onClick={clearSelection}>
@@ -520,8 +589,9 @@ export function MessagesHistory() {
                   ? t('messagesHistory.actions.confirmClear')
                   : t('messagesHistory.actions.clearFiltered')}
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {isLoading ? (
@@ -806,4 +876,16 @@ function MessageDetailDrawer(props: {
 
 function hasFilters(filters: ClearHistoryFilters): boolean {
   return Object.values(filters).some(value => value !== undefined);
+}
+
+/** `nama sesi` -> `nama-sesi-2026-11-13`: no slashes/spaces, so any OS saves it without a dialog. */
+function exportFilename(label: string): string {
+  const slug = label
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .toLowerCase()
+    .slice(0, 60);
+  return `${slug || 'riwayat-pesan'}-${new Date().toISOString().slice(0, 10)}`;
 }

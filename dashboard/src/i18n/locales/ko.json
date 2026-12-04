@@ -1066,7 +1066,9 @@
       "resending": "Resending...",
       "deleting": "Deleting...",
       "confirmResend": "Confirm resend ({{count}})?",
-      "confirmDeleteSelected": "Confirm delete ({{count}})?"
+      "confirmDeleteSelected": "Confirm delete ({{count}})?",
+      "export": "Excel로 내보내기",
+      "exporting": "내보내는 중…"
     },
     "toasts": {
       "resent": "메시지를 다시 보냈습니다",
@@ -1076,7 +1078,11 @@
       "resentBulk": "{{count}} message(s) resent",
       "resentBulkPartial": "{{sent}} resent, {{skipped}} skipped, {{failed}} failed",
       "copied": "Message text copied",
-      "copyError": "Failed to copy message text"
+      "copyError": "Failed to copy message text",
+      "exported": "내보내기 다운로드됨",
+      "exportError": "내보내기 실패",
+      "exportTimeout": "내보내기 시간 초과 — 서버가 응답하지 않았습니다. 다시 시도하십시오",
+      "exportInvalidFile": "서버가 유효한 Excel 파일을 반환하지 않았습니다"
     },
     "selected": "{{selected}} selected ({{total}} total)",
     "detail": {
@@ -1107,7 +1113,8 @@
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
       "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
-      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp.",
+      "export": "필터와 일치하는 모든 행을 Excel 파일(.xlsx)로 다운로드합니다"
     }
   },
   "invoices": {

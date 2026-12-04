@@ -668,7 +668,9 @@
       "resending": "Resending...",
       "deleting": "Deleting...",
       "confirmResend": "Confirm resend ({{count}})?",
-      "confirmDeleteSelected": "Confirm delete ({{count}})?"
+      "confirmDeleteSelected": "Confirm delete ({{count}})?",
+      "export": "Export Excel",
+      "exporting": "Exporting…"
     },
     "detail": {
       "title": "Message details",
@@ -698,7 +700,8 @@
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
       "deleteBulk": "Delete the selected rows from the local history. This does not revoke anything on WhatsApp.",
-      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp."
+      "deleteLocalOnly": "Deleting removes the local log row only — it does not revoke the message on WhatsApp.",
+      "export": "Download every row that matches the filters as an Excel file (.xlsx)"
     },
     "toasts": {
       "resent": "Message resent",
@@ -708,7 +711,11 @@
       "deleteError": "Failed to clear message",
       "clearDone": "{{count}} row(s) cleared",
       "copied": "Message text copied",
-      "copyError": "Failed to copy message text"
+      "copyError": "Failed to copy message text",
+      "exported": "Export downloaded",
+      "exportError": "Export failed",
+      "exportTimeout": "Export timed out — the server did not answer; please try again",
+      "exportInvalidFile": "The server did not return a valid Excel file"
     }
   },
   "messageTester": {
