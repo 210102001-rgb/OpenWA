@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { existsSync } from 'fs';
 import path from 'path';
@@ -12,6 +12,7 @@ import { Session } from '../session/entities/session.entity';
 import { CreatePackageDto, UpdatePackageDto, CreateOrderDto, UpdateInvoiceStatusDto } from './dto/billing.dto';
 import { createLogger } from '../../common/services/logger.service';
 import { isUniqueConstraintError } from '../../common/utils/unique-constraint.util';
+import { resolveSessionScope, sessionScopeVisible } from '../../common/security/session-scope';
 
 const DEFAULT_PACKAGES: Array<Pick<BillingPackage, 'name' | 'monthlyPrice' | 'annualPrice' | 'currency'>> = [
   { name: 'Regular', monthlyPrice: 50000, annualPrice: 500000, currency: 'IDR' },
@@ -329,10 +330,16 @@ export class BillingService {
     sessionId?: string,
     status?: InvoiceStatus,
     scope?: 'device' | 'account',
+    allowedSessions?: string[] | null,
   ): Promise<BillingInvoice[]> {
+    // The calling key's allowlist is authoritative: the sessionId query param may only narrow
+    // within it, never broaden it (the ApiKeyGuard fence covers route params only). Account-scope
+    // invoices carry sessionId=null, so the IN filter keeps them invisible to scoped keys.
+    const sessionScope = resolveSessionScope(allowedSessions, sessionId);
+    if (sessionScope !== null && sessionScope.length === 0) return []; // requested session outside the key's scope
     return this.invoiceRepository.find({
       where: {
-        ...(sessionId ? { sessionId } : {}),
+        ...(sessionScope ? { sessionId: In(sessionScope) } : {}),
         ...(status ? { status } : {}),
         ...(scope ? { orderScope: scope } : {}),
       },
@@ -343,6 +350,19 @@ export class BillingService {
   async findInvoice(id: string): Promise<BillingInvoice> {
     const invoice = await this.invoiceRepository.findOne({ where: { id } });
     if (!invoice) {
+      throw new NotFoundException(`Invoice with id '${id}' not found`);
+    }
+    return invoice;
+  }
+
+  /**
+   * findInvoice confined to the calling key's session scope: an invoice outside the scope (or an
+   * account-scope invoice, whose sessionId is null) resolves to the same 404 as a missing one, so
+   * a session-restricted key gets no cross-session existence oracle.
+   */
+  async findInvoiceVisible(id: string, allowedSessions?: string[] | null): Promise<BillingInvoice> {
+    const invoice = await this.findInvoice(id);
+    if (!sessionScopeVisible(allowedSessions, invoice.sessionId)) {
       throw new NotFoundException(`Invoice with id '${id}' not found`);
     }
     return invoice;
@@ -677,10 +697,7 @@ export class BillingService {
         width: contentWidth,
       });
       doc.y += 4;
-      const bullets = [
-        `Paket : ${invoice.packageName ?? '-'}`,
-        `Periode : ${cap(invoice.billingPeriod)}`,
-      ];
+      const bullets = [`Paket : ${invoice.packageName ?? '-'}`, `Periode : ${cap(invoice.billingPeriod)}`];
       doc.fillColor(slate).fontSize(10).font('Helvetica');
       for (const bullet of bullets) {
         doc.text(`•  ${bullet}`, left + 16, doc.y, { width: contentWidth - 16 });

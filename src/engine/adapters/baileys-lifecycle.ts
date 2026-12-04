@@ -188,7 +188,9 @@ export class BaileysLifecycle {
         this.host.logger.log(`Using WA Web version: ${version.join('.')}`, { sessionId: this.host.config.sessionId });
       }
     } catch (err) {
-      this.host.logger.warn(`Failed to fetch WA Web version: ${err}`, { sessionId: this.host.config.sessionId });
+      this.host.logger.warn(`Failed to fetch WA Web version: ${err instanceof Error ? err.message : String(err)}`, {
+        sessionId: this.host.config.sessionId,
+      });
     }
     // Fallback to Baileys version if WA Web fetch failed or returned stale version
     if (!version) {

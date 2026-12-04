@@ -13,7 +13,6 @@ import {
   NotFoundException,
   HttpException,
   Delete,
-  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { Response } from 'express';

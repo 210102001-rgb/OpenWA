@@ -13,7 +13,7 @@ import {
   Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ToStrictBoolean } from '../../../common/utils/strict-boolean';
+import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 
 class BulkMediaDto {
   @ApiPropertyOptional({ description: 'Media URL (http/https)' })
@@ -157,6 +157,7 @@ class BulkMessageOptionsDto {
     example: 120000,
   })
   @IsOptional()
+  @ToStrictNumber()
   @IsNumber()
   @Min(0)
   @Max(600000)

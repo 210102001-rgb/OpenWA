@@ -38,6 +38,18 @@ const ALLOWLIST = new Map<string, string>([
   ['integration-instance.controller.ts :: patch', 'resolveVisible() + assertScopeWritable before any write'],
   ['integration-instance.controller.ts :: remove', 'resolveVisible() ⇒ 404 outside the key scope'],
   ['redrive.controller.ts :: redriveInstance', 'fails closed for scoped keys: missing/out-of-scope instance ⇒ 404'],
+  // Billing reads/orders are deliberately reachable by session-restricted keys (a scoped operator
+  // manages its own sessions' invoices), so each handler re-scopes itself against the calling key:
+  // the list scope-filters via resolveSessionScope, single-invoice reads resolve via
+  // findInvoiceVisible (out-of-scope ⇒ 404), and order creation enforces sessionScopeVisible on
+  // the body sessionId while rejecting account orders from scoped keys outright.
+  ['billing.controller.ts :: listInvoices', 'scope-filters invoices via resolveSessionScope'],
+  ['billing.controller.ts :: findInvoice', 'findInvoiceVisible ⇒ 404 outside the key scope'],
+  ['billing.controller.ts :: downloadInvoice', 'findInvoiceVisible ⇒ 404 outside the key scope'],
+  [
+    'billing.controller.ts :: createBillingOrder',
+    'sessionScopeVisible on the body sessionId; account orders reject scoped keys',
+  ],
   // Self-validation only: the route returns {valid, role} for the calling key and reads/writes no
   // resource, so a session-restricted key validating itself is harmless (it cannot broaden scope).
   ['auth-validate.controller.ts :: validate', 'self-validation of the calling key; no resource access'],

@@ -23,7 +23,7 @@ export class AddBillingUuidDefaults1786400000000 implements MigrationInterface {
     const pkgHasDefault = await this.columnHasDefault(queryRunner, 'billing_packages', 'id');
     if (!pkgHasDefault) {
       await queryRunner.query(
-        `ALTER TABLE "billing_packages" ALTER COLUMN "id" SET DEFAULT gen_random_uuid()::varchar`
+        `ALTER TABLE "billing_packages" ALTER COLUMN "id" SET DEFAULT gen_random_uuid()::varchar`,
       );
     }
 
@@ -31,7 +31,7 @@ export class AddBillingUuidDefaults1786400000000 implements MigrationInterface {
     const invHasDefault = await this.columnHasDefault(queryRunner, 'billing_invoices', 'id');
     if (!invHasDefault) {
       await queryRunner.query(
-        `ALTER TABLE "billing_invoices" ALTER COLUMN "id" SET DEFAULT gen_random_uuid()::varchar`
+        `ALTER TABLE "billing_invoices" ALTER COLUMN "id" SET DEFAULT gen_random_uuid()::varchar`,
       );
     }
   }
@@ -39,25 +39,17 @@ export class AddBillingUuidDefaults1786400000000 implements MigrationInterface {
   public async down(queryRunner: QueryRunner): Promise<void> {
     if (queryRunner.dataSource.options.type !== 'postgres') return;
 
-    await queryRunner.query(
-      `ALTER TABLE "billing_invoices" ALTER COLUMN "id" DROP DEFAULT`
-    );
-    await queryRunner.query(
-      `ALTER TABLE "billing_packages" ALTER COLUMN "id" DROP DEFAULT`
-    );
+    await queryRunner.query(`ALTER TABLE "billing_invoices" ALTER COLUMN "id" DROP DEFAULT`);
+    await queryRunner.query(`ALTER TABLE "billing_packages" ALTER COLUMN "id" DROP DEFAULT`);
   }
 
-  private async columnHasDefault(
-    queryRunner: QueryRunner,
-    tableName: string,
-    columnName: string
-  ): Promise<boolean> {
-    const result = await queryRunner.query(
+  private async columnHasDefault(queryRunner: QueryRunner, tableName: string, columnName: string): Promise<boolean> {
+    const result = (await queryRunner.query(
       `SELECT column_default IS NOT NULL as has_default
        FROM information_schema.columns
        WHERE table_name = $1 AND column_name = $2`,
-      [tableName, columnName]
-    );
+      [tableName, columnName],
+    )) as Array<{ has_default: boolean }>;
     return result[0]?.has_default ?? false;
   }
 }

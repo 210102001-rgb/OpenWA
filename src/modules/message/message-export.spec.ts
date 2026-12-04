@@ -113,11 +113,7 @@ describe('exportRowCells', () => {
   });
 
   it('falls back to the newest name known for the chat when the row carries none', () => {
-    const cells = exportRowCells(
-      row({ chatName: null }),
-      'UTC',
-      new Map([['6281234567890@c.us', 'Budi']]),
-    );
+    const cells = exportRowCells(row({ chatName: null }), 'UTC', new Map([['6281234567890@c.us', 'Budi']]));
     expect(cells[5]).toBe('Budi');
   });
 
@@ -215,9 +211,9 @@ describe('runExportPagination', () => {
     const result = await runExportPagination({
       pageSize: 2,
       maxRows: 100,
-      fetchPage: async (_limit, after) => {
+      fetchPage: (_limit, after) => {
         cursors.push(after?.id);
-        return pages.shift() ?? [];
+        return Promise.resolve(pages.shift() ?? []);
       },
       onPage: rows => {
         seen.push(...rows.map(r => r.id));
@@ -238,7 +234,7 @@ describe('runExportPagination', () => {
     const result = await runExportPagination({
       pageSize: 2,
       maxRows: 100,
-      fetchPage: async () => pages.shift() ?? [],
+      fetchPage: () => Promise.resolve(pages.shift() ?? []),
       onPage: rows => {
         written.push(...rows.map(r => r.id));
       },
@@ -253,9 +249,9 @@ describe('runExportPagination', () => {
     const result = await runExportPagination({
       pageSize: 2,
       maxRows: 100,
-      fetchPage: async () => {
+      fetchPage: () => {
         calls += 1;
-        return calls === 1 ? makeRows(2) : [];
+        return Promise.resolve(calls === 1 ? makeRows(2) : []);
       },
       onPage: () => undefined,
     });
@@ -268,7 +264,7 @@ describe('runExportPagination', () => {
     const result = await runExportPagination({
       pageSize: 2,
       maxRows: 3,
-      fetchPage: async limit => pool.splice(0, limit),
+      fetchPage: limit => Promise.resolve(pool.splice(0, limit)),
       onPage: () => undefined,
     });
     expect(result).toEqual({ rows: 3, truncated: true });
