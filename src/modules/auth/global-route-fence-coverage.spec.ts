@@ -59,6 +59,39 @@ const ALLOWLIST = new Map<string, string>([
   ['user.controller.ts :: getMe', 'profile of the calling JWT user only; raw keys rejected'],
   ['user.controller.ts :: changeOwnPassword', 'mutates the calling JWT user only, after current-password proof'],
   ['user.controller.ts :: logoutAll', 'revokes tokens of the calling JWT user only'],
+  // Fonnte-style Send account resources (phonebook, poll templates, recurring schedules, unified
+  // send) have no :sessionId route param, so each handler re-scopes itself against the calling
+  // key: phonebook/poll/recurring rows are owner-scoped (every query filters by the key's
+  // ownerId, admin unscoped, misses ⇒ 404) and touch no session-scoped resource; unified send
+  // enforces allowedSessions on every body sessionId before creating anything; recurring
+  // creation validates the payload against the creator's scope (the scheduler later runs it as
+  // the owner), and run-now executes with the caller's actor.
+  ['phonebook.controller.ts :: listGroups', 'owner-scoped rows only; no session resource touched'],
+  ['phonebook.controller.ts :: createGroup', 'writes a row owned by the calling key only'],
+  ['phonebook.controller.ts :: updateGroup', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['phonebook.controller.ts :: deleteGroup', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['phonebook.controller.ts :: listContacts', 'owner-scoped rows only; no session resource touched'],
+  ['phonebook.controller.ts :: createContacts', 'writes rows owned by the calling key only'],
+  ['phonebook.controller.ts :: updateContact', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['phonebook.controller.ts :: deleteContact', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['phonebook.controller.ts :: importContacts', 'writes rows owned by the calling key only'],
+  ['phonebook.controller.ts :: exportContacts', 'owner-scoped rows only; no session resource touched'],
+  ['phonebook.controller.ts :: importTemplate', 'static CSV template; no resource access'],
+  ['poll-template.controller.ts :: list', 'owner-scoped rows only; no session resource touched'],
+  ['poll-template.controller.ts :: create', 'writes a row owned by the calling key only'],
+  ['poll-template.controller.ts :: findOne', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['poll-template.controller.ts :: update', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['poll-template.controller.ts :: delete', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['recurring.controller.ts :: list', 'owner-scoped rows only; no session resource touched'],
+  ['recurring.controller.ts :: create', 'payload validated against the creator session scope before persisting'],
+  ['recurring.controller.ts :: findOne', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['recurring.controller.ts :: update', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['recurring.controller.ts :: delete', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['recurring.controller.ts :: runNow', 'executes with the caller actor; unified send enforces the key session scope'],
+  [
+    'send.controller.ts :: send',
+    'enforces allowedSessions on every body sessionId (403 outside scope) before creating batches',
+  ],
 ]);
 
 /**

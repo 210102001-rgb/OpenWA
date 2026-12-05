@@ -3587,6 +3587,126 @@
         ]
       }
     },
+    "/api/sessions/{sessionId}/messages/batch": {
+      "get": {
+        "operationId": "MessageController_listBatches[0]",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only batches in this status",
+            "schema": {
+              "enum": [
+                "pending",
+                "scheduled",
+                "processing",
+                "completed",
+                "cancelled",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Max batches to return (1–200, default 50)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Batches to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Batch summaries, newest first"
+          }
+        },
+        "summary": "List bulk batches for a session (filter by status, e.g. scheduled)",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/messages/bulk": {
+      "get": {
+        "operationId": "MessageController_listBatches[1]",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only batches in this status",
+            "schema": {
+              "enum": [
+                "pending",
+                "scheduled",
+                "processing",
+                "completed",
+                "cancelled",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Max batches to return (1–200, default 50)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Batches to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Batch summaries, newest first"
+          }
+        },
+        "summary": "List bulk batches for a session (filter by status, e.g. scheduled)",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
     "/api/sessions/{sessionId}/messages/batch/{batchId}": {
       "get": {
         "operationId": "MessageController_getBatchStatus",
@@ -3626,7 +3746,7 @@
     },
     "/api/sessions/{sessionId}/messages/batch/{batchId}/cancel": {
       "post": {
-        "operationId": "MessageController_cancelBatch",
+        "operationId": "MessageController_cancelBatch[0]",
         "parameters": [
           {
             "name": "sessionId",
@@ -3659,6 +3779,146 @@
           }
         },
         "summary": "Cancel a running batch",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/messages/bulk/{batchId}/cancel": {
+      "post": {
+        "operationId": "MessageController_cancelBatch[1]",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "description": "Batch ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Batch cancelled"
+          },
+          "400": {
+            "description": "Batch already completed, cancelled, or failed (terminal statuses are exclusive)"
+          },
+          "404": {
+            "description": "Batch not found"
+          }
+        },
+        "summary": "Cancel a running batch",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/messages/bulk/{batchId}/reschedule": {
+      "post": {
+        "operationId": "MessageController_rescheduleBatch[0]",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "description": "Batch ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleBulkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch rescheduled"
+          },
+          "404": {
+            "description": "Batch not found"
+          },
+          "409": {
+            "description": "Batch is not in scheduled status"
+          }
+        },
+        "summary": "Reschedule a scheduled bulk batch to a new due time",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/messages/batch/{batchId}/reschedule": {
+      "post": {
+        "operationId": "MessageController_rescheduleBatch[1]",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "description": "Batch ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleBulkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch rescheduled"
+          },
+          "404": {
+            "description": "Batch not found"
+          },
+          "409": {
+            "description": "Batch is not in scheduled status"
+          }
+        },
+        "summary": "Reschedule a scheduled bulk batch to a new due time",
         "tags": [
           "messages"
         ]
@@ -3867,6 +4127,178 @@
         "summary": "Delete a template",
         "tags": [
           "templates"
+        ]
+      }
+    },
+    "/api/poll-templates": {
+      "get": {
+        "operationId": "PollTemplateController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Match against the template name",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Poll templates visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PollTemplateResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List poll templates",
+        "tags": [
+          "poll-templates"
+        ]
+      },
+      "post": {
+        "operationId": "PollTemplateController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePollTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Poll template created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A poll template with this name already exists"
+          }
+        },
+        "summary": "Create a poll template (message + 2–12 choices, single/multiple select)",
+        "tags": [
+          "poll-templates"
+        ]
+      }
+    },
+    "/api/poll-templates/{id}": {
+      "get": {
+        "operationId": "PollTemplateController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Poll template ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Poll template details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Poll template not found"
+          }
+        },
+        "summary": "Get a poll template by ID",
+        "tags": [
+          "poll-templates"
+        ]
+      },
+      "patch": {
+        "operationId": "PollTemplateController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Poll template ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePollTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Poll template updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollTemplateResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Poll template not found"
+          }
+        },
+        "summary": "Update a poll template",
+        "tags": [
+          "poll-templates"
+        ]
+      },
+      "delete": {
+        "operationId": "PollTemplateController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Poll template ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Poll template deleted"
+          },
+          "404": {
+            "description": "Poll template not found"
+          }
+        },
+        "summary": "Delete a poll template",
+        "tags": [
+          "poll-templates"
         ]
       }
     },
@@ -8565,6 +8997,641 @@
           "billing"
         ]
       }
+    },
+    "/api/phonebook/groups": {
+      "get": {
+        "operationId": "PhonebookController_listGroups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Groups visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhonebookGroupResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List phonebook groups with contact counts",
+        "tags": [
+          "phonebook"
+        ]
+      },
+      "post": {
+        "operationId": "PhonebookController_createGroup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePhonebookGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Group created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookGroupResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A group with this name already exists"
+          }
+        },
+        "summary": "Create a phonebook group",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/groups/{id}": {
+      "patch": {
+        "operationId": "PhonebookController_updateGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Group ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhonebookGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Group updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookGroupResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group not found"
+          }
+        },
+        "summary": "Rename a phonebook group",
+        "tags": [
+          "phonebook"
+        ]
+      },
+      "delete": {
+        "operationId": "PhonebookController_deleteGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Group ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Group deleted"
+          },
+          "404": {
+            "description": "Group not found"
+          }
+        },
+        "summary": "Delete a phonebook group (its contacts become ungrouped)",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/contacts": {
+      "get": {
+        "operationId": "PhonebookController_listContacts",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "Only contacts in this group",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Match against name or phone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size (1–200, default 50)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Rows to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact page with total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookContactListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List phonebook contacts",
+        "tags": [
+          "phonebook"
+        ]
+      },
+      "post": {
+        "operationId": "PhonebookController_createContacts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePhonebookContactsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Creation counts and per-row errors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookCreateContactsResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create contacts in bulk (duplicates by phone are skipped)",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/contacts/{id}": {
+      "patch": {
+        "operationId": "PhonebookController_updateContact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Contact ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhonebookContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Contact updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookContactResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contact not found"
+          }
+        },
+        "summary": "Update a phonebook contact",
+        "tags": [
+          "phonebook"
+        ]
+      },
+      "delete": {
+        "operationId": "PhonebookController_deleteContact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Contact ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Contact deleted"
+          },
+          "404": {
+            "description": "Contact not found"
+          }
+        },
+        "summary": "Delete a phonebook contact",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/contacts/import": {
+      "post": {
+        "operationId": "PhonebookController_importContacts",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "countryCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPhonebookContactsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Import counts and per-row errors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookCreateContactsResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Import contacts from an XLSX spreadsheet or CSV file (header name,phone,var1.. or pipe number|name|var1.. lines)",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/contacts/export": {
+      "get": {
+        "operationId": "PhonebookController_exportContacts",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Download format (default csv)",
+            "schema": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "Only contacts in this group",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV or XLSX download"
+          }
+        },
+        "summary": "Export contacts as CSV or XLSX (name,phone,var1..varN)",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/phonebook/import-template": {
+      "get": {
+        "operationId": "PhonebookController_importTemplate",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Template format (default xlsx)",
+            "schema": {
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "XLSX or CSV template download"
+          }
+        },
+        "summary": "Download the import template (XLSX by default, like Fonnte)",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
+    "/api/messages/send": {
+      "post": {
+        "operationId": "SendController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnifiedSendDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Batches created (or recurring schedule created)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnifiedSendResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid target, session, message, or schedule"
+          }
+        },
+        "summary": "Fonnte-style unified send: resolve recipients (input/contacts/group/WA group/spreadsheet), distribute across sessions, create one bulk batch per session — or create a recurring schedule",
+        "tags": [
+          "send"
+        ]
+      }
+    },
+    "/api/recurring-schedules": {
+      "get": {
+        "operationId": "RecurringScheduleController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Schedules visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringScheduleResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List recurring schedules (period summary for the Send form picker)",
+        "tags": [
+          "recurring-schedules"
+        ]
+      },
+      "post": {
+        "operationId": "RecurringScheduleController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecurringScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Schedule created with its next run computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringScheduleResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A schedule with this name already exists"
+          }
+        },
+        "summary": "Create a recurring schedule from a period spec + unified-send payload",
+        "tags": [
+          "recurring-schedules"
+        ]
+      }
+    },
+    "/api/recurring-schedules/{id}": {
+      "get": {
+        "operationId": "RecurringScheduleController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Recurring schedule ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringScheduleResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Schedule not found"
+          }
+        },
+        "summary": "Get a recurring schedule (including its payload)",
+        "tags": [
+          "recurring-schedules"
+        ]
+      },
+      "patch": {
+        "operationId": "RecurringScheduleController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Recurring schedule ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecurringScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schedule updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringScheduleResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Schedule not found"
+          }
+        },
+        "summary": "Rename or enable/disable a recurring schedule",
+        "tags": [
+          "recurring-schedules"
+        ]
+      },
+      "delete": {
+        "operationId": "RecurringScheduleController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Recurring schedule ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Schedule deleted"
+          },
+          "404": {
+            "description": "Schedule not found"
+          }
+        },
+        "summary": "Delete a recurring schedule",
+        "tags": [
+          "recurring-schedules"
+        ]
+      }
+    },
+    "/api/recurring-schedules/{id}/run-now": {
+      "post": {
+        "operationId": "RecurringScheduleController_runNow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Recurring schedule ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Batch ids created by this run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRecurringScheduleResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Schedule not found"
+          }
+        },
+        "summary": "Run a recurring schedule immediately (cadence unchanged)",
+        "tags": [
+          "recurring-schedules"
+        ]
+      }
     }
   },
   "info": {
@@ -10535,6 +11602,52 @@
           }
         }
       },
+      "BulkPollDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Poll question (Fonnte \"Message\")",
+            "maxLength": 255
+          },
+          "choices": {
+            "description": "Poll choices (Fonnte \"Choice 1..12\")",
+            "minItems": 2,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "multipleSelect": {
+            "type": "boolean",
+            "description": "Fonnte \"Select: Multiple\" (default single choice)",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "choices"
+        ]
+      },
+      "BulkPdfDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text rendered into a generated PDF document (Fonnte ImakePDF). Supports {name}/{var1} variables.",
+            "maxLength": 20000
+          },
+          "filename": {
+            "type": "string",
+            "description": "PDF filename (default document.pdf)",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
       "BulkMessageContentDto": {
         "type": "object",
         "properties": {
@@ -10579,6 +11692,22 @@
             "type": "string",
             "description": "Caption for media messages",
             "maxLength": 1024
+          },
+          "poll": {
+            "description": "Poll content (type poll)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulkPollDto"
+              }
+            ]
+          },
+          "pdf": {
+            "description": "Generate a PDF from text and send it as the document (type document, Fonnte ImakePDF)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulkPdfDto"
+              }
+            ]
           }
         }
       },
@@ -10598,7 +11727,8 @@
               "image",
               "video",
               "audio",
-              "document"
+              "document",
+              "poll"
             ]
           },
           "content": {
@@ -10658,6 +11788,23 @@
             "minimum": 0,
             "maximum": 600000,
             "example": 120000
+          },
+          "scheduleAt": {
+            "type": "string",
+            "description": "ISO 8601 datetime when the batch should start (Fonnte schedule). A future value parks the batch as \"scheduled\" until due; a past/omitted value sends immediately.",
+            "example": "2026-12-06T01:00:00.000Z"
+          },
+          "scheduleWindowMinutes": {
+            "type": "number",
+            "description": "Fonnte \"Type Schedule: Split\" window in minutes (0–10080). Sends are spread across [scheduleAt, scheduleAt + window].",
+            "minimum": 0,
+            "maximum": 10080,
+            "example": 60
+          },
+          "simulateTyping": {
+            "type": "boolean",
+            "description": "Fonnte \"Typing\": show a typing indicator before each text/captioned-media send",
+            "default": false
           }
         }
       },
@@ -10703,6 +11850,11 @@
           "estimatedCompletionTime": {
             "type": "string"
           },
+          "scheduledAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When a scheduled batch becomes due"
+          },
           "statusUrl": {
             "type": "string"
           }
@@ -10712,6 +11864,19 @@
           "status",
           "totalMessages",
           "statusUrl"
+        ]
+      },
+      "RescheduleBulkDto": {
+        "type": "object",
+        "properties": {
+          "scheduleAt": {
+            "type": "string",
+            "description": "New ISO 8601 datetime for the scheduled batch",
+            "example": "2026-12-07T01:00:00.000Z"
+          }
+        },
+        "required": [
+          "scheduleAt"
         ]
       },
       "CreateTemplateDto": {
@@ -10810,6 +11975,115 @@
             "type": "string",
             "description": "Optional footer text",
             "maxLength": 1024
+          }
+        }
+      },
+      "PollTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "multipleSelect": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "message",
+          "choices",
+          "multipleSelect",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreatePollTemplateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique poll template name for the owner",
+            "example": "survei-kepuasan",
+            "maxLength": 100
+          },
+          "message": {
+            "type": "string",
+            "description": "Poll question (Fonnte \"Message\"); supports {name}/{var1} placeholders",
+            "example": "Seberapa puas anda dengan layanan kami?",
+            "maxLength": 1024
+          },
+          "choices": {
+            "description": "Poll choices (Fonnte \"Choice 1..12\")",
+            "minItems": 2,
+            "maxItems": 12,
+            "example": [
+              "Sangat puas",
+              "Puas",
+              "Kurang puas"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "multipleSelect": {
+            "type": "boolean",
+            "description": "Fonnte \"Select: Multiple\" (default single choice)",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "message",
+          "choices"
+        ]
+      },
+      "UpdatePollTemplateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Poll template name",
+            "maxLength": 100
+          },
+          "message": {
+            "type": "string",
+            "description": "Poll question",
+            "maxLength": 1024
+          },
+          "choices": {
+            "description": "Poll choices (2–12)",
+            "minItems": 2,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "multipleSelect": {
+            "type": "boolean",
+            "description": "Allow multiple answers"
           }
         }
       },
@@ -12214,6 +13488,801 @@
         },
         "required": [
           "packageId"
+        ]
+      },
+      "PhonebookGroupResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactCount": {
+            "type": "number",
+            "description": "Contacts currently in the group"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contactCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreatePhonebookGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Group name (unique per owner)",
+            "example": "TEM",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdatePhonebookGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Group name",
+            "maxLength": 100
+          }
+        }
+      },
+      "PhonebookContactResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Normalized international digits"
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "variables",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "PhonebookContactListResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhonebookContactResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total"
+        ]
+      },
+      "CreatePhonebookContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Contact name (the {name} variable)",
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number in any spelling; normalized server-side",
+            "example": "081234567890"
+          },
+          "variables": {
+            "type": "object",
+            "description": "Template variables, e.g. { var1: \"Jakarta\" }",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Group to file the contact under"
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "CreatePhonebookContactsDto": {
+        "type": "object",
+        "properties": {
+          "contacts": {
+            "description": "Contacts to create (duplicates by phone are skipped)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePhonebookContactDto"
+            }
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for numbers without one (default 62)",
+            "example": "62"
+          }
+        },
+        "required": [
+          "contacts"
+        ]
+      },
+      "PhonebookImportErrorDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The phone as supplied"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone",
+          "reason"
+        ]
+      },
+      "PhonebookCreateContactsResultDto": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number",
+            "description": "Duplicates (same normalized phone) skipped"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhonebookImportErrorDto"
+            }
+          }
+        },
+        "required": [
+          "created",
+          "skipped",
+          "errors"
+        ]
+      },
+      "UpdatePhonebookContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Contact name",
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number in any spelling; normalized server-side"
+          },
+          "variables": {
+            "type": "object",
+            "description": "Replacement template variables",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "object",
+            "description": "Group id, or null to ungroup",
+            "nullable": true
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for a changed phone number (default 62)",
+            "example": "62"
+          }
+        }
+      },
+      "ImportPhonebookContactsDto": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "description": "Group every imported contact is filed under"
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for numbers without one (default 62)",
+            "example": "62"
+          }
+        }
+      },
+      "SendTargetDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Recipient phone in any spelling; normalized server-side",
+            "example": "081234567890"
+          },
+          "name": {
+            "type": "string",
+            "description": "Recipient name (the {name} variable)",
+            "maxLength": 100
+          },
+          "variables": {
+            "type": "object",
+            "description": "Template variables, e.g. { var1: \"Jakarta\" } (Fonnte number|name|var1 parts)",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "WaGroupTargetDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session whose WhatsApp group supplies the participants"
+          },
+          "groupId": {
+            "type": "string",
+            "description": "WhatsApp group id (e.g. 120363000000000000@g.us)"
+          }
+        },
+        "required": [
+          "sessionId",
+          "groupId"
+        ]
+      },
+      "SendMessageDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Where the message comes from",
+            "enum": [
+              "input",
+              "template",
+              "poll"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Message text (source input; caption when a file is attached). Supports {name}/{var1}.",
+            "maxLength": 4096
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Text template id (source template)"
+          },
+          "pollTemplateId": {
+            "type": "string",
+            "description": "Poll template id (source poll)"
+          },
+          "poll": {
+            "description": "Inline poll (source poll, instead of pollTemplateId)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendPollDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "SendFileDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "File origin: a URL, or a PDF generated from text (Fonnte ImakePDF)",
+            "enum": [
+              "url",
+              "pdf"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Media/document URL (source url); type is picked by extension"
+          },
+          "pdfText": {
+            "type": "string",
+            "description": "Text rendered into the PDF (source pdf; defaults to the message text). Supports {name}/{var1}.",
+            "maxLength": 20000
+          },
+          "filename": {
+            "type": "string",
+            "description": "Filename for documents/PDFs",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "SendScheduleDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "ISO 8601 datetime the send starts",
+            "example": "2026-12-06T01:00:00.000Z"
+          },
+          "windowMinutes": {
+            "type": "number",
+            "description": "Fonnte \"Type Schedule: Split\" window in minutes (0–10080)",
+            "minimum": 0,
+            "maximum": 10080
+          }
+        },
+        "required": [
+          "at"
+        ]
+      },
+      "RecurringSpecDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Recurring schedule name (unique per owner)",
+            "maxLength": 100
+          },
+          "period": {
+            "type": "string",
+            "description": "Repeat period",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "annually"
+            ]
+          },
+          "daysOfWeek": {
+            "description": "Weekly: weekdays 0 (Sunday) – 6 (Saturday)",
+            "example": [
+              1,
+              3
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "description": "Monthly: day of month 1–31 (clamped to month length)",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "timeOfDay": {
+            "type": "string",
+            "description": "Local time of day HH:mm",
+            "example": "09:00"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone (default Asia/Jakarta)",
+            "example": "Asia/Jakarta"
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "First eligible date YYYY-MM-DD (annually anchor)",
+            "example": "2026-12-10"
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Last eligible date YYYY-MM-DD",
+            "example": "2027-12-10"
+          }
+        },
+        "required": [
+          "name",
+          "period",
+          "timeOfDay"
+        ]
+      },
+      "UnifiedSendDto": {
+        "type": "object",
+        "properties": {
+          "sessionIds": {
+            "description": "Sending sessions (devices), 1–20",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sessionWeights": {
+            "type": "object",
+            "description": "Per-session send weights for distribution (default 1 each)",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "targetSource": {
+            "type": "string",
+            "description": "Where recipients come from",
+            "enum": [
+              "input",
+              "contacts",
+              "group",
+              "waGroup",
+              "spreadsheet"
+            ]
+          },
+          "targets": {
+            "description": "Explicit recipients (targetSource input)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SendTargetDto"
+            }
+          },
+          "contactIds": {
+            "description": "Phonebook contact ids (targetSource contacts)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Phonebook group id (targetSource group)"
+          },
+          "waGroup": {
+            "description": "WhatsApp group participants (targetSource waGroup)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WaGroupTargetDto"
+              }
+            ]
+          },
+          "spreadsheetUrl": {
+            "type": "string",
+            "description": "Public Google Sheets URL or direct https CSV URL (targetSource spreadsheet)"
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for numbers without one (default 62)",
+            "example": "62"
+          },
+          "message": {
+            "description": "The message to send",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendMessageDto"
+              }
+            ]
+          },
+          "file": {
+            "description": "Optional attachment (URL media/document or generated PDF)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendFileDto"
+              }
+            ]
+          },
+          "limitation": {
+            "type": "number",
+            "description": "Max recipients after dedupe (Fonnte Limitation)",
+            "minimum": 1
+          },
+          "delayMs": {
+            "type": "number",
+            "description": "Delay between messages in ms (Fonnte Delay; default 3000)",
+            "minimum": 1000,
+            "maximum": 600000
+          },
+          "delayToMs": {
+            "type": "number",
+            "description": "Upper bound of the random delay (Fonnte \"Delay To\"); must be ≥ delayMs",
+            "minimum": 1000,
+            "maximum": 600000
+          },
+          "simulateTyping": {
+            "type": "boolean",
+            "description": "Fonnte \"Typing\": show a typing indicator before each send",
+            "default": false
+          },
+          "schedule": {
+            "description": "Schedule the send (Fonnte schedule + split)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendScheduleDto"
+              }
+            ]
+          },
+          "recurring": {
+            "description": "Make this a recurring send instead of sending now (creates a recurring schedule)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecurringSpecDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessionIds",
+          "targetSource",
+          "message"
+        ]
+      },
+      "UnifiedSendBatchDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "batchId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sessionId",
+          "batchId",
+          "status",
+          "targetCount"
+        ]
+      },
+      "UnifiedSendResponseDto": {
+        "type": "object",
+        "properties": {
+          "batches": {
+            "description": "One batch per sending session",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnifiedSendBatchDto"
+            }
+          },
+          "recurringScheduleId": {
+            "type": "string",
+            "description": "Set when a recurring schedule was created instead of sending now"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Next recurring run (ISO 8601)"
+          },
+          "totalTargets": {
+            "type": "number",
+            "description": "Recipients resolved (after dedupe and limitation)"
+          }
+        },
+        "required": [
+          "totalTargets"
+        ]
+      },
+      "RecurringScheduleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "daysOfWeek": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "nullable": true
+          },
+          "timeOfDay": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "fromDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "toDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "payload": {
+            "type": "object",
+            "description": "The replayed unified-send payload (detail view only)"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastRunAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastBatchIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "period",
+          "timeOfDay",
+          "timezone",
+          "enabled",
+          "lastBatchIds",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateRecurringScheduleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Recurring schedule name (unique per owner)",
+            "maxLength": 100
+          },
+          "period": {
+            "type": "string",
+            "description": "Repeat period",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "annually"
+            ]
+          },
+          "daysOfWeek": {
+            "description": "Weekly: weekdays 0 (Sunday) – 6 (Saturday)",
+            "example": [
+              1,
+              3
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "description": "Monthly: day of month 1–31 (clamped to month length)",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "timeOfDay": {
+            "type": "string",
+            "description": "Local time of day HH:mm",
+            "example": "09:00"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone (default Asia/Jakarta)",
+            "example": "Asia/Jakarta"
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "First eligible date YYYY-MM-DD (annually anchor)",
+            "example": "2026-12-10"
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Last eligible date YYYY-MM-DD",
+            "example": "2027-12-10"
+          },
+          "payload": {
+            "description": "The unified-send body replayed on every run (without recurring/schedule)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnifiedSendDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "period",
+          "timeOfDay",
+          "payload"
+        ]
+      },
+      "UpdateRecurringScheduleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Schedule name",
+            "maxLength": 100
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable or disable the schedule (re-enabling recomputes nextRunAt)"
+          }
+        }
+      },
+      "RunRecurringScheduleResponseDto": {
+        "type": "object",
+        "properties": {
+          "batchIds": {
+            "description": "Bulk batch ids created by this run",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "batchIds"
         ]
       }
     }

@@ -50,7 +50,8 @@ import {
   SEND_STICKER_BODY_EXAMPLES,
 } from './dto';
 import { SendTemplateMessageDto } from './dto/send-template.dto';
-import { SendBulkMessageDto, BulkMessageResponseDto } from './dto/bulk-message.dto';
+import { SendBulkMessageDto, BulkMessageResponseDto, RescheduleBulkDto } from './dto/bulk-message.dto';
+import { BatchStatus } from './entities/message-batch.entity';
 import {
   SendLocationDto,
   SendContactDto,
@@ -922,8 +923,43 @@ export class MessageController {
       status: batch.status,
       totalMessages: batch.messages.length,
       estimatedCompletionTime: estimatedTime.toISOString(),
+      scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
       statusUrl: `/api/sessions/${sessionId}/messages/batch/${batch.batchId}`,
     };
+  }
+
+  @Get(['batch', 'bulk'])
+  @ApiOperation({ summary: 'List bulk batches for a session (filter by status, e.g. scheduled)' })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiQuery({ name: 'status', required: false, enum: BatchStatus, description: 'Only batches in this status' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Max batches to return (1–200, default 50)' })
+  @ApiQuery({ name: 'offset', required: false, description: 'Batches to skip (default 0)' })
+  @ApiResponse({ status: 200, description: 'Batch summaries, newest first' })
+  async listBatches(
+    @Param('sessionId') sessionId: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    if (status !== undefined && !Object.values(BatchStatus).includes(status as BatchStatus)) {
+      throw new BadRequestException(`status must be one of: ${Object.values(BatchStatus).join(', ')}`);
+    }
+    const batches = await this.bulkMessageService.listBatches(sessionId, {
+      status: status as BatchStatus | undefined,
+      limit: limit === undefined ? undefined : Number(limit),
+      offset: offset === undefined ? undefined : Number(offset),
+    });
+    return batches.map(batch => ({
+      batchId: batch.batchId,
+      status: batch.status,
+      totalMessages: batch.messages.length,
+      progress: batch.progress,
+      scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
+      scheduleWindowMinutes: batch.scheduleWindowMinutes ?? 0,
+      createdAt: batch.createdAt,
+      startedAt: batch.startedAt,
+      completedAt: batch.completedAt,
+    }));
   }
 
   @Get('batch/:batchId')
@@ -945,12 +981,14 @@ export class MessageController {
       status: batch.status,
       progress: batch.progress,
       results: batch.results,
+      scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
+      scheduleWindowMinutes: batch.scheduleWindowMinutes ?? 0,
       startedAt: batch.startedAt,
       completedAt: batch.completedAt,
     };
   }
 
-  @Post('batch/:batchId/cancel')
+  @Post(['batch/:batchId/cancel', 'bulk/:batchId/cancel'])
   @RequireRole(ApiKeyRole.OPERATOR)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel a running batch' })
@@ -973,6 +1011,39 @@ export class MessageController {
     return {
       batchId: batch.batchId,
       status: batch.status,
+      progress: batch.progress,
+    };
+  }
+
+  @Post(['bulk/:batchId/reschedule', 'batch/:batchId/reschedule'])
+  @RequireRole(ApiKeyRole.OPERATOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reschedule a scheduled bulk batch to a new due time' })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiParam({ name: 'batchId', description: 'Batch ID' })
+  @ApiResponse({
+    status: 200,
+    description: 'Batch rescheduled',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Batch is not in scheduled status',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Batch not found',
+  })
+  async rescheduleBatch(
+    @Param('sessionId') sessionId: string,
+    @Param('batchId') batchId: string,
+    @Body() dto: RescheduleBulkDto,
+  ) {
+    const batch = await this.bulkMessageService.rescheduleBatch(sessionId, batchId, dto.scheduleAt);
+    return {
+      batchId: batch.batchId,
+      status: batch.status,
+      scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
+      scheduleWindowMinutes: batch.scheduleWindowMinutes ?? 0,
       progress: batch.progress,
     };
   }

@@ -1,5 +1,5 @@
 // Render smoke test for the Infrastructure page under the bare `node --test` runner. Mirrors
-// Chats.test.ts's harness: same providers, same fetch-stub-with-recorded-calls approach, same
+// Sessions.test.ts's harness: same providers, same fetch-stub-with-recorded-calls approach, same
 // loader hooks. This page could not be imported by the harness at all before this file existed —
 // it imports four SVG icons, and the loader only handled .css/.json/.tsx/.ts (see the `.svg`
 // branch added to vite-shim-hooks.mjs alongside this test).

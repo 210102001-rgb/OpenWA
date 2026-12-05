@@ -1,0 +1,114 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsBoolean,
+  IsArray,
+  MaxLength,
+  ArrayMinSize,
+  ArrayMaxSize,
+} from 'class-validator';
+import { ToStrictBoolean } from '../../../common/utils/strict-boolean';
+
+const NAME_MAX_LENGTH = 100;
+const MESSAGE_MAX_LENGTH = 1024;
+const CHOICE_MAX_LENGTH = 100;
+
+export class CreatePollTemplateDto {
+  @ApiProperty({
+    description: 'Unique poll template name for the owner',
+    example: 'survei-kepuasan',
+    maxLength: NAME_MAX_LENGTH,
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(NAME_MAX_LENGTH)
+  name!: string;
+
+  @ApiProperty({
+    description: 'Poll question (Fonnte "Message"); supports {name}/{var1} placeholders',
+    example: 'Seberapa puas anda dengan layanan kami?',
+    maxLength: MESSAGE_MAX_LENGTH,
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MESSAGE_MAX_LENGTH)
+  message!: string;
+
+  @ApiProperty({
+    description: 'Poll choices (Fonnte "Choice 1..12")',
+    type: [String],
+    minItems: 2,
+    maxItems: 12,
+    example: ['Sangat puas', 'Puas', 'Kurang puas'],
+  })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(CHOICE_MAX_LENGTH, { each: true })
+  choices!: string[];
+
+  @ApiPropertyOptional({ description: 'Fonnte "Select: Multiple" (default single choice)', default: false })
+  @ToStrictBoolean()
+  @IsOptional()
+  @IsBoolean()
+  multipleSelect?: boolean;
+}
+
+export class UpdatePollTemplateDto {
+  @ApiPropertyOptional({ description: 'Poll template name', maxLength: NAME_MAX_LENGTH })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(NAME_MAX_LENGTH)
+  name?: string;
+
+  @ApiPropertyOptional({ description: 'Poll question', maxLength: MESSAGE_MAX_LENGTH })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MESSAGE_MAX_LENGTH)
+  message?: string;
+
+  @ApiPropertyOptional({ description: 'Poll choices (2–12)', type: [String], minItems: 2, maxItems: 12 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(CHOICE_MAX_LENGTH, { each: true })
+  choices?: string[];
+
+  @ApiPropertyOptional({ description: 'Allow multiple answers' })
+  @ToStrictBoolean()
+  @IsOptional()
+  @IsBoolean()
+  multipleSelect?: boolean;
+}
+
+export class PollTemplateResponseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  message!: string;
+
+  @ApiProperty({ type: [String] })
+  choices!: string[];
+
+  @ApiProperty()
+  multipleSelect!: boolean;
+
+  @ApiProperty()
+  createdAt!: Date;
+
+  @ApiProperty()
+  updatedAt!: Date;
+}

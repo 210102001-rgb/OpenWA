@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Plus,
@@ -20,13 +20,14 @@ import { useRole } from '../hooks/useRole';
 import {
   useWebhooksQuery,
   useSessionsQuery,
-  useSessionChatsQuery,
+  useSessionContactsQuery,
+  useSessionGroupsQuery,
   useCreateWebhookMutation,
   useUpdateWebhookMutation,
   useDeleteWebhookMutation,
 } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
-import { FilterBuilder } from '../components/FilterBuilder';
+import { FilterBuilder, type FilterContactOption } from '../components/FilterBuilder';
 import { Modal } from '../components/Modal';
 import './Webhooks.css';
 
@@ -139,9 +140,30 @@ export function Webhooks() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Single source for the contact/group autocomplete in whichever modal is open.
+  // Single source for the contact/group autocomplete in whichever modal is open: the session's
+  // address-book contacts plus its groups (the dashboard no longer lists conversations).
   const activeSessionId = showEditModal ? (editWebhook?.sessionId ?? '') : newWebhook.sessionId;
-  const { data: chats = [] } = useSessionChatsQuery(activeSessionId, showCreateModal || showEditModal);
+  const filterPickerEnabled = showCreateModal || showEditModal;
+  const { data: sessionContacts = [] } = useSessionContactsQuery(activeSessionId, filterPickerEnabled);
+  const { data: sessionGroups = [] } = useSessionGroupsQuery(activeSessionId, filterPickerEnabled);
+  const filterContacts = useMemo<FilterContactOption[]>(() => {
+    const options: FilterContactOption[] = [];
+    const seen = new Set<string>();
+    for (const contact of sessionContacts) {
+      if (seen.has(contact.id)) continue;
+      seen.add(contact.id);
+      options.push({
+        id: contact.id,
+        name: contact.name || contact.pushName || contact.number || contact.id.split('@')[0],
+      });
+    }
+    for (const group of sessionGroups) {
+      if (seen.has(group.id)) continue;
+      seen.add(group.id);
+      options.push({ id: group.id, name: group.name || group.id });
+    }
+    return options;
+  }, [sessionContacts, sessionGroups]);
 
   const eventDescription = (name: string) => {
     if (name === '*') return t('webhooks.eventDescriptions.all');
@@ -373,7 +395,7 @@ export function Webhooks() {
             <FilterBuilder
               filters={newWebhook.filters}
               onChange={filters => setNewWebhook(prev => ({ ...prev, filters }))}
-              chats={chats}
+              contacts={filterContacts}
             />
           )}
         </Modal>
@@ -423,7 +445,7 @@ export function Webhooks() {
             <FilterBuilder
               filters={editWebhook.filters}
               onChange={filters => setEditWebhook(prev => (prev ? { ...prev, filters } : prev))}
-              chats={chats}
+              contacts={filterContacts}
             />
           )}
           <div className="toggle-group">

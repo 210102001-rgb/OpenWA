@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   Optional,
   OnApplicationBootstrap,
@@ -10,7 +11,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, QueryDeepPartialEntity, Repository } from 'typeorm';
+import { In, LessThanOrEqual, Not, QueryDeepPartialEntity, Repository } from 'typeorm';
 import { createHash, randomUUID } from 'crypto';
 import {
   MessageBatch,
@@ -37,7 +38,16 @@ import { SsrfBlockedError, SSRF_BLOCKED_CLIENT_MESSAGE } from '../../common/secu
 import { renderTemplate } from '../../common/utils/template-render';
 import { IWhatsAppEngine, MessageResult } from '../../engine/interfaces/whatsapp-engine.interface';
 import { resolveNonNegativeIntEnv } from '../../config/configuration';
-import { BatchDelayOptions, computeMessageDelay, DEFAULT_JITTER_MAX_MS, resolveJitterMaxMs } from './batch-delay';
+import {
+  BatchDelayOptions,
+  computeMessageDelay,
+  DEFAULT_JITTER_MAX_MS,
+  resolveJitterMaxMs,
+  splitWindowExtraDelayMs,
+  typingDurationMs,
+} from './batch-delay';
+import { renderTextPdf } from './pdf-render.util';
+import { Session } from '../session/entities/session.entity';
 import {
   SessionBatchQueue,
   pickGapMs,
@@ -66,6 +76,8 @@ interface BulkMessageContent {
   video?: { url?: string; base64?: string; mimetype?: string; filename?: string };
   audio?: { url?: string; base64?: string; mimetype?: string; filename?: string; ptt?: boolean };
   document?: { url?: string; base64?: string; mimetype?: string; filename?: string };
+  poll?: { name: string; choices: string[]; multipleSelect?: boolean };
+  pdf?: { text: string; filename?: string };
 }
 
 /**
@@ -143,6 +155,11 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     // node's — which is exactly a single-process deployment.
     @Optional()
     private readonly ownership?: SessionOwnershipService,
+    // Same trailing-@Optional shape: only the scheduled-create path needs to prove the session
+    // row exists without requiring a live engine; unit tests omit it and skip that proof.
+    @Optional()
+    @InjectRepository(Session, 'data')
+    private readonly sessionRepository?: Repository<Session>,
   ) {}
 
   /**
@@ -234,8 +251,25 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async createBatch(sessionId: string, dto: SendBulkMessageDto): Promise<MessageBatch> {
-    // Validate the session is started (guard only — the batch is sent later, by drainBatch).
-    this.engines.require(sessionId, () => new BadRequestException(`Session '${sessionId}' is not active`));
+    // Fonnte-style schedule: a future scheduleAt parks the batch as SCHEDULED until the batch
+    // scheduler starts it; a past or omitted scheduleAt keeps the immediate behaviour below.
+    const scheduleAt = this.parseScheduleAt(dto.options?.scheduleAt);
+    const scheduled = scheduleAt !== null && scheduleAt.getTime() > Date.now();
+
+    if (scheduled) {
+      // A scheduled batch must be accepted while the session is disconnected (it may reconnect
+      // before the due time), so prove the session ROW exists instead of requiring a live
+      // engine. Sending still fails per item at run time if the engine is down then.
+      if (this.sessionRepository) {
+        const session = await this.sessionRepository.findOne({ where: { id: sessionId } });
+        if (!session) {
+          throw new BadRequestException(`Session '${sessionId}' not found`);
+        }
+      }
+    } else {
+      // Validate the session is started (guard only — the batch is sent later, by drainBatch).
+      this.engines.require(sessionId, () => new BadRequestException(`Session '${sessionId}' is not active`));
+    }
 
     // Collapse exact duplicate entries — same chatId, type, content, and variables; first
     // occurrence wins, order preserved. A true repeat would only re-run the engine (and the
@@ -274,8 +308,10 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
 
     // Reject before persisting a row when too many batches are already processing, so a burst can't
     // hold an unbounded number of full message sets (base64 media included) in memory at once.
+    // Scheduled batches hold nothing in memory while parked, so they skip the cap (the scheduler
+    // re-checks it when the batch becomes due).
     const maxConcurrentBatches = resolveMaxConcurrentBatches();
-    if (maxConcurrentBatches > 0 && this.inFlightBatches >= maxConcurrentBatches) {
+    if (!scheduled && maxConcurrentBatches > 0 && this.inFlightBatches >= maxConcurrentBatches) {
       throw new BadRequestException(`Too many bulk batches in progress (max ${maxConcurrentBatches}); retry shortly`);
     }
     const { minDelay, maxDelay } = dto.options ?? {};
@@ -290,6 +326,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     // BULK_DEFAULT_DELAY_MS + BULK_JITTER_MAX_MS (30 detik + acak 0-15 detik). Disimpan
     // per batch supaya batch yang sudah masuk tidak berubah perilaku saat operator mengubah env.
     const pakaiBawaan = dto.options?.delayBetweenMessages == null;
+    const scheduleWindowMinutes = dto.options?.scheduleWindowMinutes ?? 0;
     const options = {
       delayBetweenMessages: pakaiBawaan ? resolveDefaultDelayMs() : dto.options!.delayBetweenMessages!,
       randomizeDelay: dto.options?.randomizeDelay ?? true,
@@ -298,6 +335,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       maxDelay: dto.options?.maxDelay,
       batchGapMs: dto.options?.batchGapMs,
       jitterMaxMs: pakaiBawaan ? resolveJitterMaxMs() : DEFAULT_JITTER_MAX_MS,
+      simulateTyping: dto.options?.simulateTyping ?? false,
+      scheduleWindowMinutes,
     };
 
     const progress: BatchProgress = {
@@ -311,13 +350,27 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     const batch = this.batchRepository.create({
       batchId,
       sessionId,
-      status: BatchStatus.PENDING,
+      status: scheduled ? BatchStatus.SCHEDULED : BatchStatus.PENDING,
       messages: messages as MessageBatch['messages'],
       options,
       progress,
       results: [],
       currentIndex: 0,
+      scheduleAt: scheduled ? scheduleAt : null,
+      scheduleWindowMinutes,
     });
+
+    if (scheduled) {
+      // Parked: no queue slot or in-flight count is held while waiting — the batch scheduler
+      // reserves both when the batch becomes due, so a far-future batch never blocks the
+      // session queue behind it.
+      await this.batchRepository.save(batch);
+      this.logger.log(
+        `Scheduled batch ${batchId} with ${messages.length} messages for ${scheduleAt.toISOString()}` +
+          (scheduleWindowMinutes > 0 ? ` (split across ${scheduleWindowMinutes} minutes)` : ''),
+      );
+      return batch;
+    }
 
     // Reserve synchronously in the same turn as the cap check. There is deliberately no await between
     // them, so a burst cannot all observe the same stale count and overshoot the ceiling.
@@ -345,17 +398,123 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
 
     // Queue behind earlier batches of the same session (other sessions run in parallel). A batch
     // that actually waited gets the inter-batch gap before starting; a lone batch starts at once.
-    // enqueue() releases the session reservation when the job settles — never release it here too.
+    this.enqueueReservedBatch(batch);
+
+    return batch;
+  }
+
+  /**
+   * Hand a batch whose session-queue slot and in-flight count are already reserved to the
+   * per-session queue. enqueue() releases the session reservation when the job settles — never
+   * release it here too. Shared by createBatch (immediate) and the scheduler (due batches).
+   */
+  private enqueueReservedBatch(batch: MessageBatch): void {
     this.sessionQueue
-      .enqueue(sessionId, () => this.processBatch(batch.id, true), {
-        gapMs: dto.options?.batchGapMs,
+      .enqueue(batch.sessionId, () => this.processBatch(batch.id, true), {
+        gapMs: batch.options?.batchGapMs,
         skipGap: () => this.processingBatches.get(batch.id) === false,
       })
       .catch(err => {
-        this.logger.error(`Batch ${batchId} processing error: ${String(err)}`);
+        this.logger.error(`Batch ${batch.batchId} processing error: ${String(err)}`);
       });
+  }
 
+  /** Parse an optional scheduleAt option; an unparseable value is a client error, never "now". */
+  private parseScheduleAt(raw: string | undefined): Date | null {
+    if (raw == null || raw === '') return null;
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`scheduleAt '${raw}' is not a valid ISO 8601 datetime`);
+    }
+    return parsed;
+  }
+
+  /**
+   * Move a SCHEDULED batch to a new due time (Fonnte's Reschedule action). Any other status is
+   * a 409: a batch already running or finished has no schedule left to move. The guard lives IN
+   * the UPDATE so a batch the scheduler just claimed cannot be rescheduled under it.
+   */
+  async rescheduleBatch(sessionId: string, batchId: string, scheduleAtRaw: string): Promise<MessageBatch> {
+    const scheduleAt = this.parseScheduleAt(scheduleAtRaw);
+    if (!scheduleAt) {
+      throw new BadRequestException('scheduleAt is required');
+    }
+    const batch = await this.getBatchStatus(sessionId, batchId);
+    if (batch.status !== BatchStatus.SCHEDULED) {
+      throw new ConflictException(`Batch '${batchId}' is ${batch.status}; only a scheduled batch can be rescheduled`);
+    }
+    const updated = await this.batchRepository.update({ id: batch.id, status: BatchStatus.SCHEDULED }, { scheduleAt });
+    if (!updated.affected) {
+      const fresh = await this.batchRepository.findOne({ where: { id: batch.id }, select: { status: true } });
+      throw new ConflictException(
+        `Batch '${batchId}' is ${fresh?.status ?? 'gone'}; only a scheduled batch can be rescheduled`,
+      );
+    }
+    batch.scheduleAt = scheduleAt;
+    this.logger.log(`Rescheduled batch ${batchId} to ${scheduleAt.toISOString()}`);
     return batch;
+  }
+
+  /** List a session's batches, newest first, optionally filtered by status. */
+  async listBatches(
+    sessionId: string,
+    filter: { status?: BatchStatus; limit?: number; offset?: number } = {},
+  ): Promise<MessageBatch[]> {
+    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+    const offset = Math.max(filter.offset ?? 0, 0);
+    return this.batchRepository.find({
+      where: filter.status ? { sessionId, status: filter.status } : { sessionId },
+      order: { createdAt: 'DESC' },
+      take: limit,
+      skip: offset,
+    });
+  }
+
+  /**
+   * Start every SCHEDULED batch whose due time has passed. Called on the batch scheduler's
+   * tick. The SCHEDULED → PENDING transition is guarded IN the UPDATE (status still SCHEDULED
+   * and still due), so a cancel or reschedule that committed first always wins and the batch
+   * is never double-started. A batch that cannot reserve a queue slot right now is flipped
+   * back to SCHEDULED and retried on the next tick.
+   */
+  async startDueScheduledBatches(now: Date = new Date()): Promise<number> {
+    const due = await this.batchRepository.find({
+      where: { status: BatchStatus.SCHEDULED, scheduleAt: LessThanOrEqual(now) },
+      order: { scheduleAt: 'ASC' },
+      take: 50,
+    });
+    const mine = await this.ownedByThisNode(due);
+    let started = 0;
+    for (const batch of mine) {
+      if (await this.startScheduledBatch(batch, now)) started++;
+    }
+    return started;
+  }
+
+  private async startScheduledBatch(batch: MessageBatch, now: Date): Promise<boolean> {
+    const claimed = await this.batchRepository.update(
+      { id: batch.id, status: BatchStatus.SCHEDULED, scheduleAt: LessThanOrEqual(now) },
+      { status: BatchStatus.PENDING },
+    );
+    if (!claimed.affected) return false; // cancelled or rescheduled first — not ours to start
+
+    const maxConcurrentBatches = resolveMaxConcurrentBatches();
+    const overCap = maxConcurrentBatches > 0 && this.inFlightBatches >= maxConcurrentBatches;
+    if (overCap || !this.sessionQueue.tryReserve(batch.sessionId, resolveMaxQueuedPerSession())) {
+      // No room right now: park it again (guarded, so a cancel that landed meanwhile wins) and
+      // let the next tick retry.
+      await this.batchRepository.update(
+        { id: batch.id, status: BatchStatus.PENDING },
+        { status: BatchStatus.SCHEDULED },
+      );
+      this.logger.warn(`Scheduled batch ${batch.batchId} is due but the session queue is full; will retry`);
+      return false;
+    }
+    this.inFlightBatches++;
+    batch.status = BatchStatus.PENDING;
+    this.logger.log(`Starting scheduled batch ${batch.batchId} (due ${batch.scheduleAt?.toISOString()})`);
+    this.enqueueReservedBatch(batch);
+    return true;
   }
 
   async getBatchStatus(sessionId: string, batchId: string): Promise<MessageBatch> {
@@ -403,7 +562,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     this.stripBatchMediaPayloads(batch.messages);
 
     const cancelledRows = await this.batchRepository.update(
-      { id: batch.id, status: In([BatchStatus.PENDING, BatchStatus.PROCESSING]) },
+      { id: batch.id, status: In([BatchStatus.PENDING, BatchStatus.PROCESSING, BatchStatus.SCHEDULED]) },
       {
         status: batch.status,
         progress: batch.progress,
@@ -627,6 +786,16 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       // A violation fails just this item (honouring stopOnError) instead of sending it.
       this.assertContentMediaWithinCap(content);
 
+      // Fonnte-style "Typing": show the indicator before text and captioned-media sends
+      // (never for polls — a poll has no typing affordance). Best-effort via MessageService,
+      // the same presence path single sends use.
+      if (batch.options?.simulateTyping && msg.type !== 'poll') {
+        const typingText = msg.type === 'text' ? content.text : content.caption;
+        if (typingText) {
+          await this.messageService.emitTypingPresence(engine, msg.chatId, typingDurationMs(typingText.length));
+        }
+      }
+
       // Send message based on type. The engine call is bracketed on its own so the pacing breaker
       // hears exactly what the single-send path feeds it (message.service failSend/persistSentState):
       // recordSendFailure only when the ENGINE was asked and refused — never for the pre-engine
@@ -719,9 +888,12 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       }
     }
 
-    // Delay before next message (except for last)
+    // Delay before next message (except for last). The split-window extra spreads the batch
+    // across its schedule window on top of the normal pacing delay.
     if (i < batch.messages.length - 1 && this.processingBatches.get(batch.id)) {
-      const delay = this.calculateDelay(batch.options);
+      const windowMs = (batch.scheduleWindowMinutes ?? batch.options?.scheduleWindowMinutes ?? 0) * 60_000;
+      const delay =
+        this.calculateDelay(batch.options) + splitWindowExtraDelayMs(i + 1, batch.messages.length, windowMs);
       await this.sleep(delay);
     }
     return true;
@@ -852,7 +1024,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     try {
       return await this.messageService.saveOutgoingMessage(sessionId, {
         chatId,
-        body: content.text ?? content.caption ?? '',
+        body: this.pendingBodyOf(type, content),
         type: this.persistTypeOf(type, content),
         metadata: this.bulkMessageMetadata(content),
       });
@@ -862,12 +1034,27 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     }
   }
 
+  /** Stored history body: a poll keeps its question (like the single-send poll path). */
+  private pendingBodyOf(type: string, content: BulkMessageContent): string {
+    if (type === 'poll' && content.poll) return `📊 ${content.poll.name}`;
+    return content.text ?? content.caption ?? '';
+  }
+
   /** A bulk audio item flagged ptt is a voice note; store it in the 'voice' bucket like inbound PTT. */
   private persistTypeOf(type: string, content: BulkMessageContent): string {
     return type === 'audio' && content.audio?.ptt ? 'voice' : type;
   }
 
   private bulkMessageMetadata(content: BulkMessageContent): Record<string, unknown> | undefined {
+    // A generated PDF has no payload until send time; record its identity without the bytes.
+    if (content.pdf) {
+      return {
+        media: {
+          mimetype: 'application/pdf',
+          filename: content.pdf.filename || content.document?.filename || 'document.pdf',
+        },
+      };
+    }
     const media = content.image ?? content.video ?? content.audio ?? content.document;
     if (!media) return undefined;
     return {
@@ -879,7 +1066,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     };
   }
 
-  private sendMessage(
+  private async sendMessage(
     engine: IWhatsAppEngine,
     chatId: string,
     type: string,
@@ -888,6 +1075,16 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     switch (type) {
       case 'text':
         return engine.sendTextMessage(chatId, content.text || '');
+      case 'poll': {
+        if (!content.poll) {
+          throw new Error('Poll content (content.poll) is required for poll messages');
+        }
+        return engine.sendPollMessage(chatId, {
+          name: content.poll.name,
+          options: content.poll.choices,
+          allowMultipleAnswers: content.poll.multipleSelect === true,
+        });
+      }
       case 'image':
         return engine.sendImageMessage(chatId, {
           mimetype: content.image?.mimetype || 'image/jpeg',
@@ -906,13 +1103,25 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
           data: stripBase64DataUri(content.audio?.base64) || content.audio?.url || '',
           ptt: content.audio?.ptt,
         });
-      case 'document':
+      case 'document': {
+        // Fonnte ImakePDF: render the (already variable-substituted) text into a PDF in
+        // memory and send it as the document payload.
+        if (content.pdf) {
+          const pdf = await renderTextPdf(content.pdf.text ?? '');
+          return engine.sendDocumentMessage(chatId, {
+            mimetype: 'application/pdf',
+            data: pdf.toString('base64'),
+            filename: content.pdf.filename || content.document?.filename || 'document.pdf',
+            caption: content.caption,
+          });
+        }
         return engine.sendDocumentMessage(chatId, {
           mimetype: content.document?.mimetype || 'application/octet-stream',
           data: stripBase64DataUri(content.document?.base64) || content.document?.url || '',
           filename: content.document?.filename,
           caption: content.caption,
         });
+      }
       default:
         return Promise.reject(new Error(`Unsupported message type: ${type}`));
     }

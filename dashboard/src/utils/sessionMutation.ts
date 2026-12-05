@@ -8,7 +8,7 @@ import { replaceSession } from './sessionActions.ts';
 
 /**
  * Write the authoritative `updated` Session into the seeded `queryKey` cache and mark the whole
- * `['sessions']` prefix stale so sibling views (Dashboard stats, groups, chats, templates) refetch.
+ * `['sessions']` prefix stale so sibling views (Dashboard stats, groups, contacts, templates) refetch.
  *
  * Does NOT seed an absent cache: if nothing has populated `queryKey` yet, the page holds no observer
  * on it and seeding a one-row stub would shadow the real list query. The update is a verbatim
@@ -25,7 +25,7 @@ export async function reconcileSessionCache(
 
 /**
  * Mark the `['sessions']` prefix stale so create/delete/status transitions don't leave the shared
- * session queries (list, stats, per-session groups/chats/templates) showing pre-mutation data.
+ * session queries (list, stats, per-session groups/contacts/templates) showing pre-mutation data.
  */
 export async function invalidateSessionQueries(queryClient: QueryClient, queryKey: QueryKey): Promise<void> {
   await queryClient.invalidateQueries({ queryKey });

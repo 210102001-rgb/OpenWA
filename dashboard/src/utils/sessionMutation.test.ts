@@ -42,7 +42,7 @@ test('reconcileSessionCache: replaces the matching row in the seeded sessions ca
 });
 
 // The whole point of the helper: a Session response also marks the shared session queries stale so
-// the Dashboard (stats/groups/chats/templates) does not keep showing the pre-mutation counts.
+// the Dashboard (stats/groups/contacts/templates) does not keep showing the pre-mutation counts.
 test('reconcileSessionCache: invalidates the sessions prefix (list + stats) but not unrelated keys', async () => {
   const queryClient = freshClient();
   const invalidated: string[] = [];
@@ -56,7 +56,7 @@ test('reconcileSessionCache: invalidates the sessions prefix (list + stats) but 
   const updated = makeSession({ id: 'a', status: 'disconnected', phone: null });
   await reconcileSessionCache(queryClient, ['sessions'], updated);
 
-  // The invalidate call targets the sessions prefix (matches list AND stats/groups/chats/templates).
+  // The invalidate call targets the sessions prefix (matches list AND stats/groups/contacts/templates).
   assert.ok(
     invalidated.some(k => k === '["sessions"]'),
     `sessions prefix not invalidated; got ${JSON.stringify(invalidated)}`,

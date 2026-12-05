@@ -109,6 +109,22 @@ describe('TemplateService', () => {
 
   // ── resolve ───────────────────────────────────────────────────────
 
+  describe('findById', () => {
+    it('resolves a template by id alone, across sessions', async () => {
+      const template = { id: 'tpl-uuid-1', sessionId: 'session-9', body: 'Hi' } as Template;
+      (repository.findOne as jest.Mock).mockResolvedValue(template);
+
+      await expect(service.findById('tpl-uuid-1')).resolves.toBe(template);
+      expect(repository.findOne).toHaveBeenCalledWith({ where: { id: 'tpl-uuid-1' } });
+    });
+
+    it('throws NotFoundException when the id matches nothing', async () => {
+      (repository.findOne as jest.Mock).mockResolvedValue(null);
+
+      await expect(service.findById('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('resolve', () => {
     it('should resolve by templateId', async () => {
       const template = createMockTemplate();

@@ -52,6 +52,19 @@ export class TemplateService {
   }
 
   /**
+   * Resolve a template by id alone, across sessions. Used by the unified (Fonnte-style) send,
+   * whose templates are account-level picks replayed through whichever sessions send — the
+   * caller is already authorized for those sessions, and a template is inert text.
+   */
+  async findById(id: string): Promise<Template> {
+    const template = await this.templateRepository.findOne({ where: { id } });
+    if (!template) {
+      throw new NotFoundException(`Template with id '${id}' not found`);
+    }
+    return template;
+  }
+
+  /**
    * Resolve a template for a session by id or by name. Throws NotFoundException
    * when neither identifier matches. Used by the send-template message flow.
    */

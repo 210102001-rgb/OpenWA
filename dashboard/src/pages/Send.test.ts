@@ -1,0 +1,406 @@
+// Render smoke tests for the Fonnte-style Send page (same jsdom + recorded-fetch harness as
+// Sessions.test.ts). The cases pin the three behaviours most likely to regress silently: the
+// Fonnte field order, the exact unified-send payload built from pipe input, and the scheduled
+// batch reschedule wire call.
+import '../test-helpers/register-hooks.ts';
+import { test, before, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Session } from '../services/api';
+import type { installJsdomGlobals as installJsdomGlobalsFn } from '../test-helpers/jsdom.ts';
+
+const SESSIONS: Session[] = [
+  {
+    id: 'sess-1',
+    name: 'Main Device',
+    status: 'ready',
+    engineLoaded: true,
+    phone: '628111111111',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'sess-2',
+    name: 'Backup Device',
+    status: 'disconnected',
+    engineLoaded: false,
+    phone: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+const CONTACTS = [
+  {
+    id: 'contact-1',
+    name: 'Budi',
+    phone: '6281234567890',
+    variables: { var1: 'Jakarta' },
+    groupId: 'group-1',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'contact-2',
+    name: 'Sari',
+    phone: '6281234567891',
+    variables: {},
+    groupId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+interface FetchCall {
+  method: string;
+  path: string;
+  body?: unknown;
+}
+
+const fetchCalls: FetchCall[] = [];
+
+function resetFetchCalls(): void {
+  fetchCalls.length = 0;
+}
+
+function findFetchCall(method: string, path: string): FetchCall | undefined {
+  return fetchCalls.find(call => call.method === method && call.path === path);
+}
+
+function installFetchStub(): void {
+  globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const method = init?.method ?? 'GET';
+    const path = url.replace(/^https?:\/\/[^/]+/, '');
+    const [pathname, queryString = ''] = path.split('?');
+    const query = new URLSearchParams(queryString);
+
+    let body: unknown;
+    if (typeof init?.body === 'string') {
+      try {
+        body = JSON.parse(init.body);
+      } catch {
+        body = init.body;
+      }
+    }
+    fetchCalls.push({ method, path, body });
+
+    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+
+    if (method === 'GET' && pathname === '/api/phonebook/groups') {
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: 'group-1',
+            name: 'VIP',
+            contactCount: 1,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/phonebook/contacts') {
+      const search = (query.get('search') ?? '').toLowerCase();
+      const filtered = CONTACTS.filter(
+        contact => !search || contact.name.toLowerCase().includes(search) || contact.phone.includes(search),
+      );
+      const limit = Number(query.get('limit') ?? filtered.length);
+      const offset = Number(query.get('offset') ?? 0);
+      return Promise.resolve(jsonResponse({ data: filtered.slice(offset, offset + limit), total: filtered.length }));
+    }
+
+    if (method === 'GET' && pathname === '/api/poll-templates') {
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: 'poll-1',
+            name: 'Promo Poll',
+            message: 'Pilih promo favorit',
+            choices: ['Diskon', 'Gratis ongkir'],
+            multipleSelect: false,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/recurring-schedules') {
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: 'recurring-1',
+            name: 'Weekly Promo',
+            period: 'weekly',
+            daysOfWeek: [1, 3],
+            dayOfMonth: null,
+            timeOfDay: '09:00',
+            timezone: 'Asia/Jakarta',
+            fromDate: null,
+            toDate: null,
+            enabled: true,
+            nextRunAt: '2026-12-07T02:00:00.000Z',
+            lastRunAt: null,
+            lastBatchIds: [],
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      );
+    }
+
+    const templatesMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/templates$/);
+    if (method === 'GET' && templatesMatch) {
+      if (templatesMatch[1] !== 'sess-1') return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: 'template-1',
+            sessionId: 'sess-1',
+            name: 'Promo Template',
+            body: 'Halo {name}',
+            header: null,
+            footer: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      );
+    }
+
+    const groupsMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/groups$/);
+    if (method === 'GET' && groupsMatch) {
+      return Promise.resolve(jsonResponse([{ id: '120363000000000000@g.us', name: 'Grup WA' }]));
+    }
+
+    const batchListMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/messages\/batch$/);
+    if (method === 'GET' && batchListMatch) {
+      if (batchListMatch[1] !== 'sess-1') return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(
+        jsonResponse([
+          {
+            batchId: 'batch-scheduled-1',
+            status: 'scheduled',
+            totalMessages: 2,
+            progress: { total: 2, sent: 0, failed: 0, pending: 2, cancelled: 0 },
+            scheduledAt: '2026-12-07T02:00:00.000Z',
+            scheduleWindowMinutes: 60,
+            createdAt: '2026-12-05T00:00:00.000Z',
+            startedAt: null,
+            completedAt: null,
+          },
+        ]),
+      );
+    }
+
+    if (method === 'POST' && pathname === '/api/messages/send') {
+      return Promise.resolve(
+        jsonResponse(
+          {
+            batches: [
+              {
+                sessionId: 'sess-1',
+                batchId: 'batch-1',
+                status: 'processing',
+                scheduledAt: null,
+                targetCount: 1,
+              },
+            ],
+            totalTargets: 1,
+          },
+          202,
+        ),
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/sessions/sess-1/messages/batch/batch-1') {
+      return Promise.resolve(
+        jsonResponse({
+          batchId: 'batch-1',
+          status: 'completed',
+          progress: { total: 1, sent: 1, failed: 0, pending: 0, cancelled: 0 },
+          scheduledAt: null,
+          scheduleWindowMinutes: 0,
+        }),
+      );
+    }
+
+    const rescheduleMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/messages\/bulk\/([^/]+)\/reschedule$/);
+    if (method === 'POST' && rescheduleMatch) {
+      return Promise.resolve(
+        jsonResponse({
+          batchId: rescheduleMatch[2],
+          status: 'scheduled',
+          progress: { total: 2, sent: 0, failed: 0, pending: 2, cancelled: 0 },
+          scheduledAt: (body as { scheduleAt?: string } | undefined)?.scheduleAt ?? null,
+          scheduleWindowMinutes: 60,
+        }),
+      );
+    }
+
+    return Promise.resolve(jsonResponse({ message: `unstubbed ${method} ${path}` }, 404));
+  };
+}
+
+type RTL = typeof import('@testing-library/react');
+type RouterModule = typeof import('react-router-dom');
+type SendModule = typeof import('./Send.tsx');
+type RoleModule = typeof import('../components/RoleProvider.tsx');
+type ToastModule = typeof import('../components/Toast.tsx');
+
+let rtl: RTL;
+let MemoryRouter: RouterModule['MemoryRouter'];
+let Send: SendModule['Send'];
+let RoleProvider: RoleModule['RoleProvider'];
+let ToastProvider: ToastModule['ToastProvider'];
+let installJsdomGlobals: typeof installJsdomGlobalsFn;
+let queryClient: QueryClient | undefined;
+
+before(async () => {
+  ({ installJsdomGlobals } = await import('../test-helpers/jsdom.ts'));
+  await installJsdomGlobals();
+  installFetchStub();
+  window.localStorage.setItem('openwa_user_role', 'admin');
+  await import('../i18n/index.ts');
+  rtl = await import('@testing-library/react');
+  // Parallel test files share few CPUs in CI-like sandboxes; the default 1s async timeout flakes
+  // on first data renders, so give findBy/waitFor more room.
+  rtl.configure({ asyncUtilTimeout: 5000 });
+  ({ MemoryRouter } = await import('react-router-dom'));
+  ({ RoleProvider } = await import('../components/RoleProvider.tsx'));
+  ({ ToastProvider } = await import('../components/Toast.tsx'));
+  ({ Send } = await import('./Send.tsx'));
+});
+
+afterEach(() => {
+  rtl.cleanup();
+  queryClient?.clear();
+  queryClient = undefined;
+});
+
+function renderSend(route = '/send'): { container: HTMLElement } {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 1_000 } } });
+  return rtl.render(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(
+        RoleProvider,
+        null,
+        createElement(
+          ToastProvider,
+          null,
+          createElement(MemoryRouter, { initialEntries: [route] }, createElement(Send)),
+        ),
+      ),
+    ),
+  );
+}
+
+test('renders the Fonnte field order plus scheduled and recurring tables', async () => {
+  const { screen } = rtl;
+  resetFetchCalls();
+  const { container } = renderSend();
+
+  await screen.findByText('Select Target');
+  const labels = [...container.querySelectorAll('.send-label')].map(element => element.textContent?.trim());
+  assert.deepEqual(labels.slice(0, 10), [
+    'Device',
+    'Select Target',
+    'Delay',
+    'Delay To',
+    'File Source',
+    'Limitation',
+    'Type Schedule',
+    'Message Source',
+    'Recurring',
+    'Typing',
+  ]);
+
+  await screen.findByText('batch-sc');
+  await screen.findByText('Weekly Promo');
+  await screen.findByText(/Weekly on Monday, Wednesday at 09:00/);
+});
+
+test('sending pipe input posts the unified-send payload and polls the batch to completion', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('button', { name: /Select device/ }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Main Device/ }));
+
+  fireEvent.change(screen.getByPlaceholderText(/1 number per line/), {
+    target: { value: '081234567890|Budi|Jakarta' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('Type your message...'), {
+    target: { value: 'Halo {name}' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/messages/send');
+    assert.ok(call, 'expected POST /api/messages/send');
+    const body = call!.body as Record<string, unknown>;
+    assert.deepEqual(body.sessionIds, ['sess-1']);
+    assert.equal(body.targetSource, 'input');
+    assert.deepEqual(body.targets, [{ phone: '081234567890', name: 'Budi', variables: { var1: 'Jakarta' } }]);
+    assert.equal(body.countryCode, '62');
+    assert.equal(body.delayMs, 3000);
+    assert.deepEqual(body.message, { source: 'input', text: 'Halo {name}' });
+    assert.equal(body.simulateTyping, false);
+  });
+
+  await screen.findByText('Completed');
+});
+
+test('rescheduling a scheduled batch posts the new ISO start time', async () => {
+  const { screen, fireEvent, waitFor, within } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  const batchCell = await screen.findByText('batch-sc');
+  const row = batchCell.closest('tr') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { name: 'Reschedule' }));
+  fireEvent.change(within(row).getByLabelText(/Reschedule batch-scheduled-1/), {
+    target: { value: '2027-01-08T09:00' },
+  });
+  fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/sessions/sess-1/messages/bulk/batch-scheduled-1/reschedule');
+    assert.ok(call, 'expected a reschedule POST');
+    assert.deepEqual(call!.body, { scheduleAt: new Date('2027-01-08T09:00').toISOString() });
+  });
+});
+
+test('routes replace Message Tester with Send and the import accepts XLSX', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const appSource = readFileSync(join(here, '..', 'App.tsx'), 'utf8');
+  const layoutSource = readFileSync(join(here, '..', 'components', 'Layout.tsx'), 'utf8');
+  const sendSource = readFileSync(join(here, 'Send.tsx'), 'utf8');
+  const apiSource = readFileSync(join(here, '..', 'services', 'api.ts'), 'utf8');
+
+  assert.ok(appSource.includes('path="send"'));
+  assert.ok(appSource.includes('path="message-tester" element={<Navigate to="/send" replace />}'));
+  assert.ok(!appSource.includes('MessageTester'));
+  assert.ok(layoutSource.includes("to: '/send'"));
+  assert.ok(!layoutSource.includes('/message-tester'));
+  assert.ok(!appSource.includes('/chats') && !layoutSource.includes('/chats'));
+  assert.ok(sendSource.includes('accept=".xlsx,.csv,.txt"'));
+  assert.ok(apiSource.includes("'/messages/send'"));
+});

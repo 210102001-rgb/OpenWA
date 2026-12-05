@@ -158,7 +158,7 @@ export function MessagesHistory() {
 
   // A transient WebSocket gap means message events were missed while disconnected. On a reconnect
   // (isConnected false→true after a prior connect), invalidate so the table catches up on rows the
-  // gap hid. Same state machine as the Chats page (utils/reconnectState).
+  // gap hid (utils/reconnectState).
   const reconnectHadConnected = useRef(false);
   const reconnectWasDisconnected = useRef(false);
   useEffect(() => {
@@ -445,7 +445,7 @@ export function MessagesHistory() {
             onChange={switchSession}
             options={allSessions.map(s => ({
               value: s.id,
-              label: `${s.name} (${s.phone || t('messageTester.sessionOptionPhoneNone')})`,
+              label: `${s.name} (${s.phone || t('messagesHistory.sessionPhoneNone')})`,
             }))}
           />
         </div>
@@ -537,58 +537,58 @@ export function MessagesHistory() {
           </button>
           {canWrite && (
             <>
-            {selectedCount > 0 && (
-              <>
-                <button className="reset-filters" onClick={clearSelection}>
-                  {t('messagesHistory.actions.clearSelection')}
-                </button>
-                <button
-                  className={`btn-secondary ${confirmBulk === 'resend' ? 'confirming warn' : ''}`}
-                  onClick={handleBulkResend}
-                  disabled={bulkBusy || resendMutation.isPending}
-                  title={t('messagesHistory.hints.resendBulk')}
-                >
-                  {resendBulkMutation.isPending ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <RotateCcw size={16} />
-                  )}
-                  {resendBulkMutation.isPending
-                    ? t('messagesHistory.actions.resending')
-                    : confirmBulk === 'resend'
-                      ? t('messagesHistory.actions.confirmResend', { count: selectedCount })
-                      : t('messagesHistory.actions.resendSelected', { count: selectedCount })}
-                </button>
-                <button
-                  className={`btn-secondary ${confirmBulk === 'delete' ? 'confirming' : ''}`}
-                  onClick={handleBulkDelete}
-                  disabled={bulkBusy}
-                  title={t('messagesHistory.hints.deleteBulk')}
-                >
-                  {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                  {clearMutation.isPending
-                    ? t('messagesHistory.actions.deleting')
-                    : confirmBulk === 'delete'
-                      ? t('messagesHistory.actions.confirmDeleteSelected', { count: selectedCount })
-                      : t('messagesHistory.actions.deleteSelected', { count: selectedCount })}
-                </button>
-              </>
-            )}
-            <button className="reset-filters" onClick={resetFilters} disabled={!hasFilters(activeFilters)}>
-              {t('messagesHistory.actions.reset')}
-            </button>
-            <button
-              className={`btn-secondary ${confirmClear ? 'confirming' : ''}`}
-              onClick={handleClearFiltered}
-              disabled={total === 0 || bulkBusy || resendMutation.isPending}
-            >
-              {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-              {clearMutation.isPending
-                ? t('messagesHistory.actions.clearing')
-                : confirmClear
-                  ? t('messagesHistory.actions.confirmClear')
-                  : t('messagesHistory.actions.clearFiltered')}
-            </button>
+              {selectedCount > 0 && (
+                <>
+                  <button className="reset-filters" onClick={clearSelection}>
+                    {t('messagesHistory.actions.clearSelection')}
+                  </button>
+                  <button
+                    className={`btn-secondary ${confirmBulk === 'resend' ? 'confirming warn' : ''}`}
+                    onClick={handleBulkResend}
+                    disabled={bulkBusy || resendMutation.isPending}
+                    title={t('messagesHistory.hints.resendBulk')}
+                  >
+                    {resendBulkMutation.isPending ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <RotateCcw size={16} />
+                    )}
+                    {resendBulkMutation.isPending
+                      ? t('messagesHistory.actions.resending')
+                      : confirmBulk === 'resend'
+                        ? t('messagesHistory.actions.confirmResend', { count: selectedCount })
+                        : t('messagesHistory.actions.resendSelected', { count: selectedCount })}
+                  </button>
+                  <button
+                    className={`btn-secondary ${confirmBulk === 'delete' ? 'confirming' : ''}`}
+                    onClick={handleBulkDelete}
+                    disabled={bulkBusy}
+                    title={t('messagesHistory.hints.deleteBulk')}
+                  >
+                    {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                    {clearMutation.isPending
+                      ? t('messagesHistory.actions.deleting')
+                      : confirmBulk === 'delete'
+                        ? t('messagesHistory.actions.confirmDeleteSelected', { count: selectedCount })
+                        : t('messagesHistory.actions.deleteSelected', { count: selectedCount })}
+                  </button>
+                </>
+              )}
+              <button className="reset-filters" onClick={resetFilters} disabled={!hasFilters(activeFilters)}>
+                {t('messagesHistory.actions.reset')}
+              </button>
+              <button
+                className={`btn-secondary ${confirmClear ? 'confirming' : ''}`}
+                onClick={handleClearFiltered}
+                disabled={total === 0 || bulkBusy || resendMutation.isPending}
+              >
+                {clearMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {clearMutation.isPending
+                  ? t('messagesHistory.actions.clearing')
+                  : confirmClear
+                    ? t('messagesHistory.actions.confirmClear')
+                    : t('messagesHistory.actions.clearFiltered')}
+              </button>
             </>
           )}
         </div>

@@ -1157,12 +1157,22 @@ export class MessageService {
   private async simulateTypingIfEnabled(engine: IWhatsAppEngine, chatId: string, text: string): Promise<void> {
     const { simulateTyping, simulateTypingMaxMs } = resolveFeatureFlags(this.configService);
     if (!simulateTyping) return;
+    const maxMs = simulateTypingMaxMs;
+    const planned = Math.min(maxMs, 500 + text.length * 45);
+    const jittered = Math.round(planned * (0.85 + Math.random() * 0.3)); // ±15% so it isn't metronomic
+    await this.emitTypingPresence(engine, chatId, jittered);
+  }
+
+  /**
+   * Show the typing indicator for `durationMs`, then return so the caller can send. The one
+   * presence path both single sends (flag-driven, above) and bulk sends (per-batch
+   * `simulateTyping` option) route through. Strictly best-effort: a presence failure is logged
+   * and swallowed, never blocking the send that follows.
+   */
+  async emitTypingPresence(engine: IWhatsAppEngine, chatId: string, durationMs: number): Promise<void> {
     try {
       await engine.sendChatState(chatId, 'typing');
-      const maxMs = simulateTypingMaxMs;
-      const planned = Math.min(maxMs, 500 + text.length * 45);
-      const jittered = Math.round(planned * (0.85 + Math.random() * 0.3)); // ±15% so it isn't metronomic
-      await new Promise(resolve => setTimeout(resolve, jittered));
+      await new Promise(resolve => setTimeout(resolve, durationMs));
     } catch (error) {
       this.logger.warn(`simulateTyping skipped: ${error instanceof Error ? error.message : String(error)}`);
     }

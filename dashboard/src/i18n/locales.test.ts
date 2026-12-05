@@ -54,19 +54,9 @@ test('webhooks.filters.badge: count=1 renders singular, count>1 renders plural (
   assert.equal(i18n.t('webhooks.filters.badge', { count: 5 }), '5 filters');
 });
 
-test('chats.unreadBadge: count=1 renders singular, count>1 renders plural (en)', () => {
-  assert.equal(i18n.t('chats.unreadBadge', { count: 1 }), '1 unread message');
-  assert.equal(i18n.t('chats.unreadBadge', { count: 3 }), '3 unread messages');
-});
-
-test('chats.channels.subscribers: count=1 renders singular, count>1 renders plural (en)', () => {
-  assert.equal(i18n.t('chats.channels.subscribers', { count: 1 }), '1 subscriber');
-  assert.equal(i18n.t('chats.channels.subscribers', { count: 4 }), '4 subscribers');
-});
-
 test('count badges resolve to a non-key, interpolated string in every locale', () => {
   for (const lng of LOCALE_IDS) {
-    for (const key of ['webhooks.filters.badge', 'chats.unreadBadge', 'chats.channels.subscribers']) {
+    for (const key of ['webhooks.filters.badge']) {
       for (const count of [1, 2]) {
         const value = i18n.t(key, { lng, count });
         assert.ok(value && !value.startsWith(key), `${lng} ${key} count=${count} did not resolve (got "${value}")`);

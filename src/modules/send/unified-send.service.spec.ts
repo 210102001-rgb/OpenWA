@@ -1,0 +1,319 @@
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { UnifiedSendService } from './unified-send.service';
+import { UnifiedSendDto } from './dto/send.dto';
+import { ActorContext } from '../auth/actor-context';
+
+const actor: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: null };
+
+function dto(overrides: Record<string, unknown> = {}): UnifiedSendDto {
+  return {
+    sessionIds: ['s1'],
+    targetSource: 'input',
+    targets: [{ phone: '081234567890', name: 'Budi', variables: { var1: 'Jakarta' } }],
+    message: { source: 'input', text: 'Halo {name} dari {var1}' },
+    ...overrides,
+  } as unknown as UnifiedSendDto;
+}
+
+describe('UnifiedSendService', () => {
+  let service: UnifiedSendService;
+  let bulk: { createBatch: jest.Mock };
+  let phonebook: { resolveContactsByIds: jest.Mock; resolveGroupContacts: jest.Mock };
+  let templates: { findById: jest.Mock };
+  let polls: { findOne: jest.Mock };
+  let sessions: { findOne: jest.Mock };
+  let groups: { getGroupInfo: jest.Mock };
+  let engines: { has: jest.Mock };
+  let recurring: { create: jest.Mock };
+  let batchCounter: number;
+
+  beforeEach(() => {
+    batchCounter = 0;
+    bulk = {
+      createBatch: jest
+        .fn()
+        .mockImplementation((sessionId: string, batchDto: { messages: unknown[]; options?: { scheduleAt?: string } }) =>
+          Promise.resolve({
+            batchId: `batch_${++batchCounter}`,
+            sessionId,
+            status: batchDto.options?.scheduleAt ? 'scheduled' : 'pending',
+            scheduleAt: batchDto.options?.scheduleAt ? new Date(batchDto.options.scheduleAt) : null,
+            messages: batchDto.messages,
+          }),
+        ),
+    };
+    phonebook = {
+      resolveContactsByIds: jest.fn(),
+      resolveGroupContacts: jest.fn(),
+    };
+    templates = { findById: jest.fn() };
+    polls = { findOne: jest.fn() };
+    sessions = {
+      findOne: jest
+        .fn()
+        .mockImplementation((id: string) =>
+          id === 'ghost'
+            ? Promise.reject(new NotFoundException(`Session with id '${id}' not found`))
+            : Promise.resolve({ id, phone: '6289999999999' }),
+        ),
+    };
+    groups = { getGroupInfo: jest.fn() };
+    engines = { has: jest.fn().mockReturnValue(true) };
+    recurring = {
+      create: jest.fn().mockResolvedValue({ id: 'rec-1', nextRunAt: new Date('2026-12-06T02:00:00.000Z') }),
+    };
+    service = new UnifiedSendService(
+      bulk as never,
+      phonebook as never,
+      templates as never,
+      polls as never,
+      sessions as never,
+      groups as never,
+      engines as never,
+      recurring as never,
+    );
+  });
+
+  it('creates one batch per session with normalized chatIds and per-target variables', async () => {
+    const result = await service.send(dto({ sessionIds: ['s1', 's2'] }), actor);
+    expect(result.totalTargets).toBe(1);
+    expect(result.batches).toHaveLength(1); // one target → one session gets it
+    expect(bulk.createBatch).toHaveBeenCalledTimes(1);
+    const [sessionId, batchDto] = bulk.createBatch.mock.calls[0] as [
+      string,
+      { messages: Array<Record<string, unknown>> },
+    ];
+    expect(sessionId).toBe('s1');
+    expect(batchDto.messages[0]).toEqual({
+      chatId: '6281234567890@c.us',
+      type: 'text',
+      content: { text: 'Halo {name} dari {var1}' },
+      variables: { var1: 'Jakarta', name: 'Budi' },
+    });
+  });
+
+  it('distributes targets across sessions and maps delay/delayTo to a random range', async () => {
+    const targets = Array.from({ length: 4 }, (_, i) => ({ phone: `08123456789${i}` }));
+    const result = await service.send(
+      dto({ sessionIds: ['s1', 's2'], targets, delayMs: 2000, delayToMs: 5000, simulateTyping: true }),
+      actor,
+    );
+    expect(result.batches?.map(b => b.targetCount)).toEqual([2, 2]);
+    const options = (bulk.createBatch.mock.calls[0] as [string, { options: Record<string, unknown> }])[1].options;
+    expect(options).toMatchObject({ delayBetweenMessages: 2000, minDelay: 2000, maxDelay: 5000, simulateTyping: true });
+  });
+
+  it('dedupes by phone (first wins) and applies limitation', async () => {
+    const result = await service.send(
+      dto({
+        targets: [
+          { phone: '081234567890', name: 'First' },
+          { phone: '+6281234567890', name: 'Dupe' },
+          { phone: '082198765432', name: 'Second' },
+          { phone: '083311122233', name: 'Third' },
+        ],
+        limitation: 2,
+      }),
+      actor,
+    );
+    expect(result.totalTargets).toBe(2);
+    const messages = (
+      bulk.createBatch.mock.calls[0] as [string, { messages: Array<{ variables: { name: string } }> }]
+    )[1].messages;
+    expect(messages.map(m => m.variables.name)).toEqual(['First', 'Second']);
+  });
+
+  it('rejects invalid input phones precisely, before creating anything', async () => {
+    await expect(service.send(dto({ targets: [{ phone: 'abc' }, { phone: '081234567890' }] }), actor)).rejects.toThrow(
+      /Invalid target phone\(s\): abc/,
+    );
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown sessions and sessions outside the key scope', async () => {
+    await expect(service.send(dto({ sessionIds: ['ghost'] }), actor)).rejects.toThrow(/Session 'ghost' not found/);
+    const scoped: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: ['other'] };
+    await expect(service.send(dto(), scoped)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('immediate sends refuse inactive sessions up front; scheduled sends accept them', async () => {
+    engines.has.mockReturnValue(false);
+    await expect(service.send(dto(), actor)).rejects.toThrow(/Session\(s\) not active: s1/);
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    const result = await service.send(dto({ schedule: { at: future, windowMinutes: 30 } }), actor);
+    expect(result.batches?.[0].status).toBe('scheduled');
+    expect(result.batches?.[0].scheduledAt).toBe(future);
+    const options = (bulk.createBatch.mock.calls[0] as [string, { options: Record<string, unknown> }])[1].options;
+    expect(options).toMatchObject({ scheduleAt: future, scheduleWindowMinutes: 30 });
+  });
+
+  it('resolves contacts and group sources through the phonebook', async () => {
+    phonebook.resolveContactsByIds.mockResolvedValue([
+      { id: 'c1', name: 'Budi', phone: '6281234567890', variables: { var1: 'Jakarta' } },
+    ]);
+    const byContacts = await service.send(
+      dto({ targetSource: 'contacts', targets: undefined, contactIds: ['c1'] }),
+      actor,
+    );
+    expect(byContacts.totalTargets).toBe(1);
+
+    phonebook.resolveGroupContacts.mockResolvedValue([]);
+    await expect(
+      service.send(dto({ targetSource: 'group', targets: undefined, groupId: 'g1' }), actor),
+    ).rejects.toThrow(/No valid targets/);
+  });
+
+  it('resolves WA group participants, skipping self and undialable numbers', async () => {
+    groups.getGroupInfo.mockResolvedValue({
+      participants: [
+        { id: '6289999999999@c.us', number: '6289999999999', name: 'Me', isAdmin: true, isSuperAdmin: false },
+        { id: '6281234567890@c.us', number: '6281234567890', name: 'Budi', isAdmin: false, isSuperAdmin: false },
+        {
+          id: '123456789012345@lid',
+          number: '123456789012345678',
+          name: 'LidOnly',
+          isAdmin: false,
+          isSuperAdmin: false,
+        },
+      ],
+    });
+    const result = await service.send(
+      dto({ targetSource: 'waGroup', targets: undefined, waGroup: { sessionId: 's1', groupId: 'g@g.us' } }),
+      actor,
+    );
+    expect(result.totalTargets).toBe(1);
+    const messages = (bulk.createBatch.mock.calls[0] as [string, { messages: Array<{ chatId: string }> }])[1].messages;
+    expect(messages[0].chatId).toBe('6281234567890@c.us');
+  });
+
+  it('builds poll batches from a poll template and from an inline poll', async () => {
+    polls.findOne.mockResolvedValue({ message: 'Puas {name}?', choices: ['Ya', 'Tidak'], multipleSelect: false });
+    await service.send(dto({ message: { source: 'poll', pollTemplateId: 'p1' } }), actor);
+    let messages = (bulk.createBatch.mock.calls[0] as [string, { messages: Array<Record<string, unknown>> }])[1]
+      .messages;
+    expect(messages[0]).toMatchObject({
+      type: 'poll',
+      content: { poll: { name: 'Puas {name}?', choices: ['Ya', 'Tidak'], multipleSelect: false } },
+    });
+
+    await service.send(
+      dto({ message: { source: 'poll', poll: { name: 'Q?', choices: ['a', 'b'], multipleSelect: true } } }),
+      actor,
+    );
+    messages = (bulk.createBatch.mock.calls[1] as [string, { messages: Array<Record<string, unknown>> }])[1].messages;
+    expect(messages[0]).toMatchObject({ type: 'poll', content: { poll: { multipleSelect: true } } });
+  });
+
+  it('rejects poll+file and poll with both template and inline definitions', async () => {
+    await expect(
+      service.send(
+        dto({
+          message: { source: 'poll', poll: { name: 'Q?', choices: ['a', 'b'] } },
+          file: { source: 'url', url: 'https://x.co/a.pdf' },
+        }),
+        actor,
+      ),
+    ).rejects.toThrow(/cannot be attached to a poll/);
+    await expect(
+      service.send(
+        dto({ message: { source: 'poll', pollTemplateId: 'p1', poll: { name: 'Q?', choices: ['a', 'b'] } } }),
+        actor,
+      ),
+    ).rejects.toThrow(/either pollTemplateId or poll/);
+  });
+
+  it('composes text templates header/body/footer without rendering per-target variables', async () => {
+    templates.findById.mockResolvedValue({ header: 'Promo', body: 'Halo {name}', footer: '— Tim' });
+    await service.send(dto({ message: { source: 'template', templateId: 't1' } }), actor);
+    const messages = (bulk.createBatch.mock.calls[0] as [string, { messages: Array<{ content: { text: string } }> }])[1]
+      .messages;
+    expect(messages[0].content.text).toBe('Promo\n\nHalo {name}\n\n— Tim');
+  });
+
+  it('maps file URLs to media types by extension and PDFs to generated documents', async () => {
+    await service.send(dto({ file: { source: 'url', url: 'https://cdn.example.com/foto.jpg' } }), actor);
+    let messages = (bulk.createBatch.mock.calls[0] as [string, { messages: Array<Record<string, unknown>> }])[1]
+      .messages;
+    expect(messages[0]).toMatchObject({
+      type: 'image',
+      content: {
+        image: { url: 'https://cdn.example.com/foto.jpg', mimetype: 'image/jpeg' },
+        caption: 'Halo {name} dari {var1}',
+      },
+    });
+
+    await service.send(dto({ file: { source: 'pdf', pdfText: 'Invoice {name}' } }), actor);
+    messages = (bulk.createBatch.mock.calls[1] as [string, { messages: Array<Record<string, unknown>> }])[1].messages;
+    expect(messages[0]).toMatchObject({
+      type: 'document',
+      content: { pdf: { text: 'Invoice {name}' }, caption: 'Halo {name} dari {var1}' },
+    });
+
+    await expect(
+      service.send(dto({ file: { source: 'url', url: 'https://cdn.example.com/suara.mp3' } }), actor),
+    ).rejects.toThrow(/cannot be attached to an audio file/);
+  });
+
+  it('creates a recurring schedule instead of batches when recurring is present', async () => {
+    const result = await service.send(
+      dto({ recurring: { name: 'promo', period: 'weekly', daysOfWeek: [1], timeOfDay: '09:00' } }),
+      actor,
+    );
+    expect(result.recurringScheduleId).toBe('rec-1');
+    expect(result.nextRunAt).toBe('2026-12-06T02:00:00.000Z');
+    expect(result.totalTargets).toBe(1);
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+    expect(recurring.create).toHaveBeenCalledWith(
+      actor,
+      expect.objectContaining({ name: 'promo', period: 'weekly' }),
+      expect.objectContaining({ targetSource: 'input' }),
+    );
+  });
+
+  it('validates delayToMs >= delayMs and positive session weights', async () => {
+    await expect(service.send(dto({ delayMs: 5000, delayToMs: 2000 }), actor)).rejects.toThrow(/delayToMs/);
+    await expect(service.send(dto({ sessionWeights: { s1: 0 } }), actor)).rejects.toThrow(/sessionWeights/);
+  });
+
+  it('executePayload replays a stored payload and returns batch ids', async () => {
+    const batchIds = await service.executePayload(
+      {
+        sessionIds: ['s1'],
+        targetSource: 'input',
+        targets: [{ phone: '081234567890' }],
+        message: { source: 'input', text: 'hi' },
+      },
+      actor,
+    );
+    expect(batchIds).toEqual(['batch_1']);
+  });
+
+  it('validatePayload enforces the creator scope without creating batches', async () => {
+    const payload = {
+      sessionIds: ['s1'],
+      targetSource: 'input',
+      targets: [{ phone: '081234567890' }],
+      message: { source: 'input', text: 'hi' },
+    };
+    await expect(service.validatePayload(payload, actor)).resolves.toBe(1);
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+
+    const scoped: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: ['other'] };
+    await expect(service.validatePayload(payload, scoped)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.validatePayload({ targetSource: 'input' }, actor)).rejects.toThrow(
+      /must be a unified-send body/,
+    );
+  });
+
+  it('a mid-dispatch batch failure names the session and the batches already created', async () => {
+    bulk.createBatch
+      .mockResolvedValueOnce({ batchId: 'batch_1', status: 'pending', scheduleAt: null })
+      .mockRejectedValueOnce(new BadRequestException('queue full'));
+    const targets = Array.from({ length: 4 }, (_, i) => ({ phone: `08123456789${i}` }));
+    await expect(service.send(dto({ sessionIds: ['s1', 's2'], targets }), actor)).rejects.toThrow(
+      /Failed to create batch for session 's2'.*batches already created: batch_1/,
+    );
+  });
+});

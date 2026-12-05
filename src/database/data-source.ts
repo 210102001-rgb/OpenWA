@@ -28,7 +28,8 @@ const dataEntities = [
   sourceGlob('..', 'modules', 'session', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'webhook', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'message', '**', '*.entity{.ts,.js}'),
-  sourceGlob('..', 'modules', 'template', '**', '*.entity{.ts,.js}'),
+  // Explicit file: poll-template.entity in the same folder is main-owned (see data-source-main.ts).
+  sourceGlob('..', 'modules', 'template', 'entities', 'template.entity{.ts,.js}'),
   sourceGlob('..', 'engine', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'integration', '**', '*.entity{.ts,.js}'),
   sourceGlob('..', 'modules', 'status-store', '**', '*.entity{.ts,.js}'),
