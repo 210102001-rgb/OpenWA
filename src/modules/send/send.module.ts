@@ -11,6 +11,7 @@ import { PhonebookModule } from '../phonebook/phonebook.module';
 import { TemplateModule } from '../template/template.module';
 import { SessionModule } from '../session/session.module';
 import { GroupModule } from '../group/group.module';
+import { FollowUpModule } from '../followup/follow-up.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { GroupModule } from '../group/group.module';
     TemplateModule,
     SessionModule,
     GroupModule,
+    FollowUpModule,
   ],
   controllers: [SendController, RecurringScheduleController],
   providers: [UnifiedSendService, RecurringScheduleService, RecurringSchedulerService],

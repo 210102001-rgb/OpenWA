@@ -204,6 +204,29 @@ export class RecurringSpecDto {
   toDate?: string;
 }
 
+export class SendFollowUpDto {
+  @ApiProperty({
+    description: 'Hours after the send (its scheduledAt when scheduled) when the follow-up goes out',
+    minimum: 0.01,
+    maximum: 8760,
+    example: 24,
+  })
+  @ToStrictNumber()
+  @IsNumber()
+  @Min(0.01)
+  @Max(8760)
+  delayHours!: number;
+
+  @ApiProperty({
+    description: 'Follow-up message text. Supports {name}/{var1} per recipient.',
+    maxLength: 4096,
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(4096)
+  message!: string;
+}
+
 export class WaGroupTargetDto {
   @ApiProperty({ description: 'Session whose WhatsApp group supplies the participants' })
   @IsString()
@@ -339,6 +362,17 @@ export class UnifiedSendDto {
   @ValidateNested()
   @Type(() => RecurringSpecDto)
   recurring?: RecurringSpecDto;
+
+  @ApiPropertyOptional({
+    description:
+      'Fonnte Follow Up: after this send, send one more message to the same recipients after a delay ' +
+      '(anchored to schedule.at when scheduled). One follow-up per session batch.',
+    type: SendFollowUpDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SendFollowUpDto)
+  followUp?: SendFollowUpDto;
 }
 
 export class CreateRecurringScheduleDto extends RecurringSpecDto {
@@ -392,6 +426,12 @@ export class UnifiedSendResponseDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Next recurring run (ISO 8601)' })
   nextRunAt?: string | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Follow-up ids created from the followUp attachment (one per session batch)',
+  })
+  followUpIds?: string[];
 
   @ApiProperty({ description: 'Recipients resolved (after dedupe and limitation)' })
   totalTargets!: number;

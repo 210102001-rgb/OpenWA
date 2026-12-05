@@ -207,6 +207,7 @@ function installFetchStub(): void {
     }
 
     if (method === 'POST' && pathname === '/api/messages/send') {
+      const withFollowUp = (body as { followUp?: unknown } | undefined)?.followUp !== undefined;
       return Promise.resolve(
         jsonResponse(
           {
@@ -219,6 +220,7 @@ function installFetchStub(): void {
                 targetCount: 1,
               },
             ],
+            ...(withFollowUp ? { followUpIds: ['fu-1'] } : {}),
             totalTargets: 1,
           },
           202,
@@ -317,7 +319,7 @@ test('renders the Fonnte field order plus scheduled and recurring tables', async
 
   await screen.findByText('Select Target');
   const labels = [...container.querySelectorAll('.send-label')].map(element => element.textContent?.trim());
-  assert.deepEqual(labels.slice(0, 10), [
+  assert.deepEqual(labels.slice(0, 11), [
     'Device',
     'Select Target',
     'Delay',
@@ -327,6 +329,7 @@ test('renders the Fonnte field order plus scheduled and recurring tables', async
     'Type Schedule',
     'Message Source',
     'Recurring',
+    'Follow Up',
     'Typing',
   ]);
 
@@ -386,6 +389,39 @@ test('rescheduling a scheduled batch posts the new ISO start time', async () => 
     assert.ok(call, 'expected a reschedule POST');
     assert.deepEqual(call!.body, { scheduleAt: new Date('2027-01-08T09:00').toISOString() });
   });
+});
+
+test('enabling Follow Up posts the followUp attachment and reports the created follow ups', async () => {
+  const { screen, fireEvent, waitFor, within } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('button', { name: /Select device/ }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Main Device/ }));
+  fireEvent.change(screen.getByPlaceholderText(/1 number per line/), {
+    target: { value: '081234567890|Budi' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('Type your message...'), {
+    target: { value: 'Halo {name}' },
+  });
+
+  const followUpGroup = screen.getByRole('radiogroup', { name: 'Follow Up' });
+  fireEvent.click(within(followUpGroup).getByRole('radio', { name: 'On' }));
+  fireEvent.change(screen.getByLabelText('Delay (hours)'), { target: { value: '2.5' } });
+  fireEvent.change(screen.getByLabelText('Follow-up message'), { target: { value: 'Sudah dicek promonya?' } });
+
+  fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/messages/send');
+    assert.ok(call, 'expected POST /api/messages/send');
+    const body = call!.body as Record<string, unknown>;
+    assert.deepEqual(body.followUp, { delayHours: 2.5, message: 'Sudah dicek promonya?' });
+  });
+
+  await screen.findByText(/1 follow-up\(s\) created/);
+  assert.ok(screen.getByRole('link', { name: 'View follow ups' }));
 });
 
 test('routes replace Message Tester with Send and the import accepts XLSX', () => {

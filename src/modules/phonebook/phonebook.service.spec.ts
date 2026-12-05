@@ -293,4 +293,44 @@ describe('PhonebookService', () => {
       await expect(service.resolveGroupContacts(ownerB, group.id)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
+
+  describe('upsertContact / findContactByPhone', () => {
+    it('creates, then updates the same row (name refresh, variable merge, group move)', async () => {
+      const group = await service.createGroup(ownerA, 'Member');
+      const created = await service.upsertContact(ownerA, {
+        name: 'Budi',
+        phone: '6281234567890',
+        variables: { var1: 'satu' },
+      });
+      expect(created.groupId).toBeNull();
+
+      const updated = await service.upsertContact(ownerA, {
+        name: 'Budi S',
+        phone: '6281234567890',
+        variables: { var2: 'dua' },
+        groupId: group.id,
+      });
+      expect(updated.id).toBe(created.id);
+      expect(updated.name).toBe('Budi S');
+      expect(updated.variables).toEqual({ var1: 'satu', var2: 'dua' });
+      expect(updated.groupId).toBe(group.id);
+    });
+
+    it('keeps the stored name when no name is supplied and scopes by owner', async () => {
+      await service.upsertContact(ownerA, { name: 'Budi', phone: '6281234567890' });
+      const updated = await service.upsertContact(ownerA, { phone: '6281234567890', variables: { var1: 'x' } });
+      expect(updated.name).toBe('Budi');
+
+      await expect(service.findContactByPhone(ownerA, '6281234567890')).resolves.toMatchObject({ name: 'Budi' });
+      await expect(service.findContactByPhone(ownerB, '6281234567890')).resolves.toBeNull();
+      await expect(service.findContactByPhone(ownerA, '628999')).resolves.toBeNull();
+    });
+
+    it('rejects an invisible group', async () => {
+      const group = await service.createGroup(ownerA, 'Member');
+      await expect(service.upsertContact(ownerB, { phone: '6281234567890', groupId: group.id })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
 });

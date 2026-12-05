@@ -12,6 +12,7 @@ import { DEFAULT_COUNTRY_CODE, tryNormalizePhone } from '../phonebook/phone.util
 import { distributeTargets } from './distribute-targets';
 import { fetchSpreadsheetRows } from './spreadsheet-targets';
 import { RecurringScheduleService } from './recurring-schedule.service';
+import { FollowUpService } from '../followup/follow-up.service';
 import { UnifiedSendDto } from './dto/send.dto';
 import { createLogger } from '../../common/services/logger.service';
 
@@ -44,6 +45,7 @@ export interface UnifiedSendResult {
   batches?: UnifiedSendBatchResult[];
   recurringScheduleId?: string;
   nextRunAt?: string | null;
+  followUpIds?: string[];
   totalTargets: number;
 }
 
@@ -107,6 +109,7 @@ export class UnifiedSendService {
     private readonly groupService: GroupService,
     private readonly engines: EngineRegistry,
     private readonly recurringScheduleService: RecurringScheduleService,
+    private readonly followUpService: FollowUpService,
   ) {}
 
   async send(dto: UnifiedSendDto, actor: ActorContext): Promise<UnifiedSendResult> {
@@ -120,15 +123,19 @@ export class UnifiedSendService {
         totalTargets: prepared.targets.length,
       };
     }
-    const batches = await this.dispatch(dto, prepared);
-    return { batches, totalTargets: prepared.targets.length };
+    const { batches, followUpIds } = await this.dispatch(dto, prepared, actor);
+    return {
+      batches,
+      ...(followUpIds.length > 0 ? { followUpIds } : {}),
+      totalTargets: prepared.targets.length,
+    };
   }
 
   /** Replay a stored recurring payload (no recurring/schedule of its own). */
   async executePayload(payload: Record<string, unknown>, actor: ActorContext): Promise<string[]> {
     const dto = payload as unknown as UnifiedSendDto;
     const prepared = await this.prepare(dto, actor);
-    const batches = await this.dispatch(dto, prepared);
+    const { batches } = await this.dispatch(dto, prepared, actor);
     return batches.map(b => b.batchId);
   }
 
@@ -404,7 +411,11 @@ export class UnifiedSendService {
 
   // ── Dispatch: distribute + one bulk batch per session ─────────────────────
 
-  private async dispatch(dto: UnifiedSendDto, prepared: PreparedSend): Promise<UnifiedSendBatchResult[]> {
+  private async dispatch(
+    dto: UnifiedSendDto,
+    prepared: PreparedSend,
+    actor: ActorContext,
+  ): Promise<{ batches: UnifiedSendBatchResult[]; followUpIds: string[] }> {
     const scheduleAt = dto.schedule?.at ? new Date(dto.schedule.at) : null;
     if (scheduleAt && Number.isNaN(scheduleAt.getTime())) {
       throw new BadRequestException(`schedule.at '${dto.schedule?.at}' is not a valid ISO 8601 datetime`);
@@ -439,6 +450,7 @@ export class UnifiedSendService {
     );
 
     const results: UnifiedSendBatchResult[] = [];
+    const followUpIds: string[] = [];
     for (const session of prepared.sessions) {
       const slice = slices.get(session.id) ?? [];
       if (slice.length === 0) continue;
@@ -477,12 +489,35 @@ export class UnifiedSendService {
         scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
         targetCount: slice.length,
       });
+
+      // Fonnte Follow Up attachment: one follow-up per batch, targets snapshot this
+      // batch's recipients, dueAt anchored to the batch's scheduledAt (or now) + delay.
+      // A follow-up write failure must not fail a send whose batches already exist.
+      if (dto.followUp) {
+        try {
+          const followUp = await this.followUpService.createFromSend(actor, {
+            sessionId: session.id,
+            phones: slice.map(target => target.phone),
+            message: dto.followUp.message,
+            delayMinutes: Math.max(1, Math.round(dto.followUp.delayHours * 60)),
+            anchor: batch.scheduleAt ?? new Date(),
+          });
+          followUpIds.push(followUp.id);
+        } catch (err) {
+          this.logger.warn('Follow-up creation failed after dispatch', {
+            sessionId: session.id,
+            batchId: batch.batchId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
     }
     this.logger.log('Unified send dispatched', {
       sessions: results.map(r => r.sessionId),
       totalTargets: prepared.targets.length,
       scheduled,
+      followUpIds,
     });
-    return results;
+    return { batches: results, followUpIds };
   }
 }

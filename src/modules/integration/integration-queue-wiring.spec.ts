@@ -82,9 +82,10 @@ describe('IntegrationModule queue wiring (QUEUE_ENABLED conditional)', () => {
     /* eslint-enable @typescript-eslint/no-require-imports */
 
     // The @Global modules app.module.ts imports once (AuditModule/EventsModule), stubbed so this spec
-    // compiles IntegrationModule's real graph without booting HTTP/WS/DB. The 'data' DataSource stub
-    // feeds every TypeOrmModule.forFeature repository factory (entityMetadatas:[] → not a tree entity,
-    // type!=='mongodb' → plain getRepository).
+    // compiles IntegrationModule's real graph without booting HTTP/WS/DB. The DataSource stubs
+    // feed every TypeOrmModule.forFeature repository factory (entityMetadatas:[] → not a tree entity,
+    // type!=='mongodb' → plain getRepository). Both connections are stubbed: the graph reaches
+    // ConversationModule (via SessionModule → AutomationModule), whose repository lives on 'main'.
     const dataSourceStub = {
       entityMetadatas: [],
       options: { type: 'sqlite' },
@@ -95,10 +96,11 @@ describe('IntegrationModule queue wiring (QUEUE_ENABLED conditional)', () => {
       global: true,
       providers: [
         { provide: getDataSourceToken('data'), useValue: dataSourceStub },
+        { provide: getDataSourceToken('main'), useValue: dataSourceStub },
         { provide: AuditService, useValue: { record: jest.fn() } },
         { provide: EventsGateway, useValue: {} },
       ],
-      exports: [getDataSourceToken('data'), AuditService, EventsGateway],
+      exports: [getDataSourceToken('data'), getDataSourceToken('main'), AuditService, EventsGateway],
     };
 
     const moduleRef = await Test.createTestingModule({

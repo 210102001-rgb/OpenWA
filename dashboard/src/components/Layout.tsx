@@ -25,6 +25,9 @@ import {
   History,
   Receipt,
   Package,
+  MessagesSquare,
+  ClipboardCheck,
+  Timer,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -47,6 +50,9 @@ const allNavItems = [
   { to: '/users', icon: Users, key: 'users' as const, adminOnly: true, scopedHidden: true },
   { to: '/send', icon: Send, key: 'send' as const, adminOnly: false, scopedHidden: false },
   { to: '/phonebook', icon: BookUser, key: 'phonebook' as const, adminOnly: false, scopedHidden: false },
+  { to: '/autoreply', icon: MessagesSquare, key: 'autoreply' as const, adminOnly: false, scopedHidden: false },
+  { to: '/submission', icon: ClipboardCheck, key: 'submission' as const, adminOnly: false, scopedHidden: false },
+  { to: '/follow-up', icon: Timer, key: 'followUp' as const, adminOnly: false, scopedHidden: false },
   { to: '/message-history', icon: History, key: 'messageHistory' as const, adminOnly: false, scopedHidden: false },
   { to: '/invoices', icon: Receipt, key: 'invoices' as const, adminOnly: false, scopedHidden: false },
   { to: '/packages', icon: Package, key: 'packages' as const, adminOnly: true, scopedHidden: true },

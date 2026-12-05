@@ -1602,6 +1602,8 @@ export interface UnifiedSendPayload {
   simulateTyping?: boolean;
   schedule?: { at: string; windowMinutes?: number };
   recurring?: RecurringSpec;
+  /** Fonnte Follow Up: one more message to the same recipients after a delay (per session batch). */
+  followUp?: { delayHours: number; message: string };
 }
 
 export interface UnifiedSendBatch {
@@ -1616,6 +1618,8 @@ export interface UnifiedSendResponse {
   batches?: UnifiedSendBatch[];
   recurringScheduleId?: string;
   nextRunAt?: string | null;
+  /** Follow-up ids created from the followUp attachment (one per session batch); omitted when none. */
+  followUpIds?: string[];
   totalTargets: number;
 }
 
@@ -1659,4 +1663,256 @@ export const recurringApi = {
     }),
   delete: (id: string) => request<void>(`/recurring-schedules/${id}`, { method: 'DELETE' }),
   runNow: (id: string) => request<{ batchIds: string[] }>(`/recurring-schedules/${id}/run-now`, { method: 'POST' }),
+};
+
+// =============================================================================
+// Submission API (mirrors src/modules/submission — Fonnte Submission)
+// =============================================================================
+
+export type SubmissionMatchLogic = 'exact' | 'contains';
+
+export interface SubmissionQuestion {
+  text: string;
+  type: 'text' | 'choice';
+  /** Options for choice questions (2–12); answered by number or label. */
+  choices?: string[];
+}
+
+export interface SubmissionForm {
+  id: string;
+  sessionId: string;
+  name: string;
+  keyword: string;
+  matchLogic: SubmissionMatchLogic;
+  opening: string;
+  questions: SubmissionQuestion[];
+  closing: string;
+  cancelMessage: string;
+  cancelKeyword: string;
+  /** Normalized server-side (country code + digits). */
+  adminNumbers: string[];
+  webhookUrl: string | null;
+  saveToGroupId: string | null;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmissionFormPayload {
+  sessionId: string;
+  name: string;
+  keyword: string;
+  matchLogic?: SubmissionMatchLogic;
+  opening: string;
+  questions: SubmissionQuestion[];
+  closing: string;
+  cancelMessage: string;
+  cancelKeyword?: string;
+  adminNumbers?: string[];
+  webhookUrl?: string;
+  saveToGroupId?: string;
+  countryCode?: string;
+  enabled?: boolean;
+}
+
+/** PATCH body: partial; `webhookUrl: null` / `saveToGroupId: null` clear the stored value. */
+export type SubmissionFormUpdate = Partial<Omit<SubmissionFormPayload, 'webhookUrl' | 'saveToGroupId'>> & {
+  webhookUrl?: string | null;
+  saveToGroupId?: string | null;
+};
+
+export interface SubmissionAnswer {
+  question: string;
+  answer: string;
+}
+
+export interface SubmissionResponse {
+  id: string;
+  formId: string;
+  sessionId: string;
+  senderPhone: string;
+  senderName: string | null;
+  answers: SubmissionAnswer[];
+  completedAt: string;
+}
+
+export interface SubmissionStartResult {
+  stateId: string;
+  formId: string;
+  senderPhone: string;
+  questionCount: number;
+}
+
+export const submissionApi = {
+  // Newest first; omit sessionId for every device the caller can see.
+  list: (sessionId?: string) =>
+    request<SubmissionForm[]>(`/submissions${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+  get: (id: string) => request<SubmissionForm>(`/submissions/${id}`),
+  create: (data: SubmissionFormPayload) =>
+    request<SubmissionForm>('/submissions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: SubmissionFormUpdate) =>
+    request<SubmissionForm>(`/submissions/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/submissions/${id}`, { method: 'DELETE' }),
+  // 202: opens a run for the respondent and sends opening + question 1. A session that cannot
+  // send answers a precise 400 and rolls the state back — surface the message verbatim.
+  start: (id: string, data: { phone: string; name?: string; countryCode?: string }) =>
+    request<SubmissionStartResult>(`/submissions/${id}/start`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listResponses: (id: string, params: { limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.offset !== undefined) query.set('offset', String(params.offset));
+    const queryStr = query.toString();
+    return request<{ data: SubmissionResponse[]; total: number }>(
+      `/submissions/${id}/responses${queryStr ? `?${queryStr}` : ''}`,
+    );
+  },
+  exportResponsesBlob: (id: string, format: 'csv' | 'xlsx' = 'csv') =>
+    requestBlob(`/submissions/${id}/responses/export?format=${format}`),
+};
+
+// =============================================================================
+// Follow Up API (mirrors src/modules/followup — Fonnte Follow Up)
+// =============================================================================
+
+export type FollowUpStatus = 'pending' | 'sent' | 'failed' | 'cancelled';
+export type FollowUpSource = 'standalone' | 'send';
+
+export interface FollowUp {
+  id: string;
+  sessionId: string;
+  targets: { phones?: string[]; groupId?: string };
+  message: string;
+  delayMinutes: number;
+  /** ISO timestamp when the follow-up sends. */
+  dueAt: string;
+  status: FollowUpStatus;
+  batchId: string | null;
+  source: FollowUpSource;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FollowUpCreatePayload {
+  sessionId: string;
+  /** Exactly one of phones/groupId. */
+  phones?: string[];
+  groupId?: string;
+  message: string;
+  /** Exactly one of delayHours/delayMinutes (1 minute – 1 year). */
+  delayHours?: number;
+  delayMinutes?: number;
+  countryCode?: string;
+}
+
+/** PATCH body: pending follow-ups only (409 otherwise). dueAt or a delay recomputes the due time. */
+export interface FollowUpUpdatePayload {
+  message?: string;
+  dueAt?: string;
+  delayHours?: number;
+  delayMinutes?: number;
+}
+
+export const followUpApi = {
+  // Soonest due first.
+  list: (status?: FollowUpStatus) =>
+    request<FollowUp[]>(`/follow-ups${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  get: (id: string) => request<FollowUp>(`/follow-ups/${id}`),
+  create: (data: FollowUpCreatePayload) =>
+    request<FollowUp>('/follow-ups', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: FollowUpUpdatePayload) =>
+    request<FollowUp>(`/follow-ups/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  // Pending → cancelled (row kept); terminal rows are removed.
+  delete: (id: string) => request<void>(`/follow-ups/${id}`, { method: 'DELETE' }),
+  runNow: (id: string) =>
+    request<{ id: string; status: FollowUpStatus; batchId: string | null }>(`/follow-ups/${id}/run-now`, {
+      method: 'POST',
+    }),
+};
+
+// =============================================================================
+// Automation Rules API (mirrors src/modules/automation — Fonnte Autoreply + Chaining)
+// =============================================================================
+
+export interface ChainingChoice {
+  label: string;
+  /** Terminal reply sent when picked (ends the menu unless targetRuleId is also set). */
+  replyText?: string;
+  /** Jump to this rule's reply; the menu continues when that rule chains too. */
+  targetRuleId?: string;
+}
+
+export interface ChainingYnSide {
+  replyText?: string;
+  targetRuleId?: string;
+}
+
+export interface ChainingYn {
+  yes?: ChainingYnSide;
+  no?: ChainingYnSide;
+}
+
+export interface ChainingConfig {
+  choices?: ChainingChoice[];
+  yn?: ChainingYn;
+}
+
+export interface AutomationRule {
+  id: string;
+  sessionId: string;
+  name: string;
+  enabled: boolean;
+  /** Webhook-filter conditions (AND); null/empty matches every inbound message. */
+  conditions: WebhookFilters | null;
+  replyText: string;
+  chaining: ChainingConfig | null;
+  cooldownSeconds: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationRulePayload {
+  name: string;
+  replyText: string;
+  conditions?: WebhookFilters | null;
+  cooldownSeconds?: number;
+  enabled?: boolean;
+  chaining?: ChainingConfig | null;
+}
+
+/** PUT body: partial; `chaining: null` removes the menu, `conditions: null` matches everything. */
+export type AutomationRuleUpdate = Partial<AutomationRulePayload>;
+
+export const automationApi = {
+  // Evaluation order: creation time, id as the same-second tiebreak.
+  list: (sessionId: string) => request<AutomationRule[]>(`/sessions/${sessionId}/automation-rules`),
+  get: (sessionId: string, ruleId: string) =>
+    request<AutomationRule>(`/sessions/${sessionId}/automation-rules/${ruleId}`),
+  create: (sessionId: string, data: AutomationRulePayload) =>
+    request<AutomationRule>(`/sessions/${sessionId}/automation-rules`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (sessionId: string, ruleId: string, data: AutomationRuleUpdate) =>
+    request<AutomationRule>(`/sessions/${sessionId}/automation-rules/${ruleId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  delete: (sessionId: string, ruleId: string) =>
+    request<void>(`/sessions/${sessionId}/automation-rules/${ruleId}`, { method: 'DELETE' }),
 };

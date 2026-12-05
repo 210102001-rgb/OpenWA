@@ -92,6 +92,27 @@ const ALLOWLIST = new Map<string, string>([
     'send.controller.ts :: send',
     'enforces allowedSessions on every body sessionId (403 outside scope) before creating batches',
   ],
+  // Submission forms and follow-ups are owner-scoped account resources bound to a session:
+  // every handler re-scopes itself — lookups filter by the key's ownerId AND its session
+  // fence (out-of-scope ⇒ 404), creation rejects an out-of-fence sessionId with 403, and
+  // follow-up execution sends only to the row's own session/targets.
+  ['submission.controller.ts :: list', 'owner-scoped rows, session-fence filtered'],
+  ['submission.controller.ts :: create', 'session must exist and sit inside the key session fence (403 outside)'],
+  ['submission.controller.ts :: findOne', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['submission.controller.ts :: update', 'owner-scoped + session-fenced lookup ⇒ 404 outside; session moves re-fenced'],
+  ['submission.controller.ts :: remove', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['submission.controller.ts :: start', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['submission.controller.ts :: listResponses', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['submission.controller.ts :: exportResponses', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['follow-up.controller.ts :: list', 'owner-scoped rows, session-fence filtered'],
+  ['follow-up.controller.ts :: create', 'session must exist and sit inside the key session fence (403 outside)'],
+  ['follow-up.controller.ts :: findOne', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['follow-up.controller.ts :: update', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['follow-up.controller.ts :: remove', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  [
+    'follow-up.controller.ts :: runNow',
+    'owner-scoped + session-fenced lookup ⇒ 404 outside; sends only to the row session',
+  ],
 ]);
 
 /**
