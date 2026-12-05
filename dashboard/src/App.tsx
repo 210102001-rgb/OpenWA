@@ -15,12 +15,12 @@ import './App.css';
 const Login = lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const Sessions = lazy(() => import('./pages/Sessions').then(m => ({ default: m.Sessions })));
-const Chats = lazy(() => import('./pages/Chats').then(m => ({ default: m.Chats })));
 const Webhooks = lazy(() => import('./pages/Webhooks').then(m => ({ default: m.Webhooks })));
 const Templates = lazy(() => import('./pages/Templates').then(m => ({ default: m.Templates })));
 const Logs = lazy(() => import('./pages/Logs').then(m => ({ default: m.Logs })));
 const Users = lazy(() => import('./pages/Users').then(m => ({ default: m.Users })));
-const MessageTester = lazy(() => import('./pages/MessageTester').then(m => ({ default: m.MessageTester })));
+const Send = lazy(() => import('./pages/Send').then(m => ({ default: m.Send })));
+const Phonebook = lazy(() => import('./pages/Phonebook').then(m => ({ default: m.Phonebook })));
 const MessagesHistory = lazy(() => import('./pages/MessagesHistory').then(m => ({ default: m.MessagesHistory })));
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
@@ -146,12 +146,13 @@ function AppContent() {
             <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} scoped={scoped} />}>
               <Route index element={<Dashboard />} />
               <Route path="sessions" element={<Sessions />} />
-              <Route path="chats" element={<Chats />} />
               {role === 'admin' && <Route path="webhooks" element={<Webhooks />} />}
               <Route path="templates" element={<Templates />} />
               {role === 'admin' && !scoped && <Route path="users" element={<Users />} />}
               {role === 'admin' && <Route path="logs" element={<Logs />} />}
-              <Route path="message-tester" element={<MessageTester />} />
+              <Route path="send" element={<Send />} />
+              <Route path="phonebook" element={<Phonebook />} />
+              <Route path="message-tester" element={<Navigate to="/send" replace />} />
               <Route path="message-history" element={<MessagesHistory />} />
               <Route path="invoices" element={<Invoices />} />
               {role === 'admin' && !scoped && <Route path="packages" element={<Packages />} />}

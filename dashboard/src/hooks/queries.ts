@@ -10,6 +10,10 @@ import {
   statsApi,
   userApi,
   messageApi,
+  contactApi,
+  phonebookApi,
+  pollTemplatesApi,
+  recurringApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -17,6 +21,8 @@ import {
   type CreateInstanceInput,
   type UpdateInstanceInput,
   type User,
+  type PhonebookContactInput,
+  type PollTemplatePayload,
 } from '../services/api';
 
 // ── Query Keys ────────────────────────────────────────────────────────
@@ -25,7 +31,7 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   sessionStats: ['sessions', 'stats'] as const,
   sessionGroups: (sessionId: string) => ['sessions', sessionId, 'groups'] as const,
-  sessionChats: (sessionId: string) => ['sessions', sessionId, 'chats'] as const,
+  sessionContacts: (sessionId: string) => ['sessions', sessionId, 'contacts'] as const,
   webhooks: ['webhooks'] as const,
   templates: (sessionId: string) => ['sessions', sessionId, 'templates'] as const,
   users: ['users'] as const,
@@ -41,6 +47,12 @@ export const queryKeys = {
   statsMessages: (period: string) => ['stats', 'messages', period] as const,
   messageHistory: (sessionId: string, params: Record<string, unknown>) =>
     ['messageHistory', sessionId, params] as const,
+  phonebookGroups: ['phonebook', 'groups'] as const,
+  phonebookContacts: (params: { groupId?: string; search?: string; page: number; limit: number }) =>
+    ['phonebook', 'contacts', params] as const,
+  pollTemplates: ['pollTemplates'] as const,
+  recurringSchedules: ['recurringSchedules'] as const,
+  scheduledBatches: (sessionId: string) => ['sessions', sessionId, 'batches', 'scheduled'] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -70,10 +82,13 @@ export function useSessionGroupsQuery(sessionId: string, enabled: boolean) {
   });
 }
 
-export function useSessionChatsQuery(sessionId: string, enabled: boolean) {
+// Session address-book contacts — feeds the webhook filter builder's sender/recipient picker
+// (combined with the session's groups there). Replaces the old chats-list picker: the dashboard
+// no longer browses conversations, and contacts+groups is the right suggestion set for filters.
+export function useSessionContactsQuery(sessionId: string, enabled: boolean) {
   return useQuery({
-    queryKey: queryKeys.sessionChats(sessionId),
-    queryFn: () => sessionApi.getChats(sessionId),
+    queryKey: queryKeys.sessionContacts(sessionId),
+    queryFn: () => contactApi.list(sessionId),
     enabled: enabled && !!sessionId,
     staleTime: 60_000,
   });
@@ -454,6 +469,229 @@ export function useClearHistoryMutation(sessionId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+// ── Phonebook Queries ─────────────────────────────────────────────────
+
+export function usePhonebookGroupsQuery() {
+  return useQuery({
+    queryKey: queryKeys.phonebookGroups,
+    queryFn: phonebookApi.listGroups,
+    staleTime: 30_000,
+  });
+}
+
+export function useCreatePhonebookGroupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => phonebookApi.createGroup(name),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.phonebookGroups });
+    },
+  });
+}
+
+export function useUpdatePhonebookGroupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; name: string }) => phonebookApi.updateGroup(params.id, params.name),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.phonebookGroups });
+    },
+  });
+}
+
+export function useDeletePhonebookGroupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => phonebookApi.deleteGroup(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.phonebookGroups });
+      void queryClient.invalidateQueries({ queryKey: ['phonebook', 'contacts'] });
+    },
+  });
+}
+
+export interface PhonebookContactsParams {
+  groupId?: string;
+  search?: string;
+  page: number;
+  limit: number;
+}
+
+export function usePhonebookContactsQuery(params: PhonebookContactsParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.phonebookContacts(params),
+    queryFn: () =>
+      phonebookApi.listContacts({
+        groupId: params.groupId,
+        search: params.search,
+        limit: params.limit,
+        offset: (params.page - 1) * params.limit,
+      }),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+function invalidatePhonebook(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['phonebook', 'contacts'] });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.phonebookGroups });
+}
+
+export function useCreatePhonebookContactsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { contacts: PhonebookContactInput[]; countryCode?: string }) =>
+      phonebookApi.createContacts(params.contacts, params.countryCode),
+    onSuccess: () => invalidatePhonebook(queryClient),
+  });
+}
+
+export function useUpdatePhonebookContactMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: {
+      id: string;
+      data: { name?: string; phone?: string; variables?: Record<string, string>; groupId?: string | null };
+    }) => phonebookApi.updateContact(params.id, params.data),
+    onSuccess: () => invalidatePhonebook(queryClient),
+  });
+}
+
+export function useDeletePhonebookContactMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => phonebookApi.deleteContact(id),
+    onSuccess: () => invalidatePhonebook(queryClient),
+  });
+}
+
+export function useImportPhonebookContactsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { file: File; groupId?: string; countryCode?: string }) =>
+      phonebookApi.importContacts(params.file, { groupId: params.groupId, countryCode: params.countryCode }),
+    onSuccess: () => invalidatePhonebook(queryClient),
+  });
+}
+
+// ── Poll Template Queries ─────────────────────────────────────────────
+
+export function usePollTemplatesQuery() {
+  return useQuery({
+    queryKey: queryKeys.pollTemplates,
+    queryFn: () => pollTemplatesApi.list(),
+    staleTime: 30_000,
+  });
+}
+
+export function useCreatePollTemplateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: PollTemplatePayload) => pollTemplatesApi.create(data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pollTemplates });
+    },
+  });
+}
+
+export function useUpdatePollTemplateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: Partial<PollTemplatePayload> }) =>
+      pollTemplatesApi.update(params.id, params.data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pollTemplates });
+    },
+  });
+}
+
+export function useDeletePollTemplateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => pollTemplatesApi.delete(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pollTemplates });
+    },
+  });
+}
+
+// ── Recurring Schedule Queries ────────────────────────────────────────
+
+export function useRecurringSchedulesQuery() {
+  return useQuery({
+    queryKey: queryKeys.recurringSchedules,
+    queryFn: recurringApi.list,
+    staleTime: 15_000,
+  });
+}
+
+export function useUpdateRecurringScheduleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: { name?: string; enabled?: boolean } }) =>
+      recurringApi.update(params.id, params.data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurringSchedules });
+    },
+  });
+}
+
+export function useDeleteRecurringScheduleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => recurringApi.delete(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurringSchedules });
+    },
+  });
+}
+
+export function useRunRecurringScheduleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => recurringApi.runNow(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurringSchedules });
+    },
+  });
+}
+
+// ── Scheduled Batch Queries ───────────────────────────────────────────
+
+export function useScheduledBatchesQuery(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.scheduledBatches(sessionId),
+    queryFn: () => messageApi.listBatches(sessionId, { status: 'scheduled', limit: 100 }),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+    // A scheduled batch leaves this list the moment the scheduler starts it; a slow poll keeps
+    // the Send page's table honest without a manual refresh.
+    refetchInterval: 30_000,
+  });
+}
+
+export function useRescheduleBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; batchId: string; scheduleAt: string }) =>
+      messageApi.rescheduleBatch(params.sessionId, params.batchId, params.scheduleAt),
+    onSuccess: (_data, params) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(params.sessionId) });
+    },
+  });
+}
+
+export function useCancelBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; batchId: string }) =>
+      messageApi.cancelBatch(params.sessionId, params.batchId),
+    onSuccess: (_data, params) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(params.sessionId) });
     },
   });
 }

@@ -11,6 +11,10 @@ import {
   MaxLength,
   Min,
   Max,
+  IsISO8601,
+  ArrayMinSize,
+  ArrayMaxSize,
+  IsNotEmpty,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
@@ -41,6 +45,51 @@ class BulkMediaDto {
   @IsOptional()
   @IsBoolean()
   ptt?: boolean;
+}
+
+class BulkPollDto {
+  @ApiProperty({ description: 'Poll question (Fonnte "Message")', maxLength: 255 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  name!: string;
+
+  @ApiProperty({
+    description: 'Poll choices (Fonnte "Choice 1..12")',
+    type: [String],
+    minItems: 2,
+    maxItems: 12,
+  })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(100, { each: true })
+  choices!: string[];
+
+  @ApiPropertyOptional({ description: 'Fonnte "Select: Multiple" (default single choice)', default: false })
+  @ToStrictBoolean()
+  @IsOptional()
+  @IsBoolean()
+  multipleSelect?: boolean;
+}
+
+class BulkPdfDto {
+  @ApiProperty({
+    description: 'Text rendered into a generated PDF document (Fonnte ImakePDF). Supports {name}/{var1} variables.',
+    maxLength: 20000,
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20000)
+  text!: string;
+
+  @ApiPropertyOptional({ description: 'PDF filename (default document.pdf)', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  filename?: string;
 }
 
 class BulkMessageContentDto {
@@ -82,6 +131,21 @@ class BulkMessageContentDto {
   @IsString()
   @MaxLength(1024)
   caption?: string;
+
+  @ApiPropertyOptional({ description: 'Poll content (type poll)', type: BulkPollDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BulkPollDto)
+  poll?: BulkPollDto;
+
+  @ApiPropertyOptional({
+    description: 'Generate a PDF from text and send it as the document (type document, Fonnte ImakePDF)',
+    type: BulkPdfDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BulkPdfDto)
+  pdf?: BulkPdfDto;
 }
 
 class BulkMessageItemDto {
@@ -89,9 +153,9 @@ class BulkMessageItemDto {
   @IsString()
   chatId!: string;
 
-  @ApiProperty({ description: 'Message type', enum: ['text', 'image', 'video', 'audio', 'document'] })
-  @IsIn(['text', 'image', 'video', 'audio', 'document'])
-  type!: 'text' | 'image' | 'video' | 'audio' | 'document';
+  @ApiProperty({ description: 'Message type', enum: ['text', 'image', 'video', 'audio', 'document', 'poll'] })
+  @IsIn(['text', 'image', 'video', 'audio', 'document', 'poll'])
+  type!: 'text' | 'image' | 'video' | 'audio' | 'document' | 'poll';
 
   @ApiProperty({ description: 'Message content based on type' })
   @ValidateNested()
@@ -162,6 +226,38 @@ class BulkMessageOptionsDto {
   @Min(0)
   @Max(600000)
   batchGapMs?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'ISO 8601 datetime when the batch should start (Fonnte schedule). A future value parks the batch as "scheduled" until due; a past/omitted value sends immediately.',
+    example: '2026-12-06T01:00:00.000Z',
+  })
+  @IsOptional()
+  @IsISO8601()
+  scheduleAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Fonnte "Type Schedule: Split" window in minutes (0–10080). Sends are spread across [scheduleAt, scheduleAt + window].',
+    minimum: 0,
+    maximum: 10080,
+    example: 60,
+  })
+  @IsOptional()
+  @ToStrictNumber()
+  @IsNumber()
+  @Min(0)
+  @Max(10080)
+  scheduleWindowMinutes?: number;
+
+  @ApiPropertyOptional({
+    description: 'Fonnte "Typing": show a typing indicator before each text/captioned-media send',
+    default: false,
+  })
+  @ToStrictBoolean()
+  @IsOptional()
+  @IsBoolean()
+  simulateTyping?: boolean;
 }
 
 export class SendBulkMessageDto {
@@ -200,6 +296,18 @@ export class BulkMessageResponseDto {
   @ApiPropertyOptional()
   estimatedCompletionTime?: string;
 
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'When a scheduled batch becomes due' })
+  scheduledAt?: string | null;
+
   @ApiProperty()
   statusUrl!: string;
+}
+
+export class RescheduleBulkDto {
+  @ApiProperty({
+    description: 'New ISO 8601 datetime for the scheduled batch',
+    example: '2026-12-07T01:00:00.000Z',
+  })
+  @IsISO8601()
+  scheduleAt!: string;
 }

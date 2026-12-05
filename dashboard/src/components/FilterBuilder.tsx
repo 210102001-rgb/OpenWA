@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
-import {
-  type Chat,
-  type WebhookFilters,
-  type WebhookFilterCondition,
-  type WebhookFilterOperator,
-} from '../services/api';
+import { type WebhookFilters, type WebhookFilterCondition, type WebhookFilterOperator } from '../services/api';
+
+/** One picker suggestion: a WhatsApp id (contact or group JID) with its display name. */
+export interface FilterContactOption {
+  id: string;
+  name: string;
+}
 import './FilterBuilder.css';
 
 type FieldKind = 'id' | 'idArray' | 'text' | 'enum' | 'boolean';
@@ -67,10 +68,10 @@ function normalizeToJid(raw: string): string | null {
 interface ContactChipsInputProps {
   value: string[];
   onChange: (next: string[]) => void;
-  chats: Chat[];
+  contacts: FilterContactOption[];
 }
 
-function ContactChipsInput({ value, onChange, chats }: ContactChipsInputProps) {
+function ContactChipsInput({ value, onChange, contacts }: ContactChipsInputProps) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -78,13 +79,13 @@ function ContactChipsInput({ value, onChange, chats }: ContactChipsInputProps) {
   const suggestions = useMemo(() => {
     const query = text.trim().toLowerCase();
     const chosen = new Set(value);
-    return chats
+    return contacts
       .filter(c => !chosen.has(c.id))
       .filter(c => !query || c.name.toLowerCase().includes(query) || c.id.toLowerCase().includes(query))
       .slice(0, 8);
-  }, [text, chats, value]);
+  }, [text, contacts, value]);
 
-  const labelFor = (jid: string) => chats.find(c => c.id === jid)?.name ?? jid;
+  const labelFor = (jid: string) => contacts.find(c => c.id === jid)?.name ?? jid;
   const add = (jid: string) => {
     if (jid && !value.includes(jid)) onChange([...value, jid]);
     setText('');
@@ -155,10 +156,10 @@ function ContactChipsInput({ value, onChange, chats }: ContactChipsInputProps) {
 interface FilterBuilderProps {
   filters: WebhookFilters | null | undefined;
   onChange: (filters: WebhookFilters | null) => void;
-  chats: Chat[];
+  contacts: FilterContactOption[];
 }
 
-export function FilterBuilder({ filters, onChange, chats }: FilterBuilderProps) {
+export function FilterBuilder({ filters, onChange, contacts }: FilterBuilderProps) {
   const { t } = useTranslation();
   const conditions = filters?.conditions ?? [];
 
@@ -213,7 +214,7 @@ export function FilterBuilder({ filters, onChange, chats }: FilterBuilderProps) 
                 <ContactChipsInput
                   value={Array.isArray(condition.value) ? (condition.value as string[]) : []}
                   onChange={next => updateAt(index, { value: next })}
-                  chats={chats}
+                  contacts={contacts}
                 />
               )}
 

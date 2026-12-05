@@ -57,24 +57,6 @@ export interface Session {
   restriction?: AccountRestriction | null;
 }
 
-/** One participant's presence within a chat. */
-export interface ParticipantPresence {
-  id: string;
-  /** `composing`/`recording` mean actively typing or recording; `paused` means they stopped. */
-  state: 'available' | 'unavailable' | 'composing' | 'recording' | 'paused';
-  /** Unix SECONDS. Absent whenever the contact's privacy settings hide last-seen. */
-  lastSeen?: number;
-}
-
-/** The last presence reported for a chat since it was subscribed. */
-export interface ChatPresence {
-  chatId: string;
-  participants: ParticipantPresence[];
-  groupOnlineCount?: number;
-  /** When the gateway received the report — NOT a WhatsApp timestamp. */
-  observedAt: string;
-}
-
 /**
  * A restriction WhatsApp has in force on a session's account.
  *
@@ -214,19 +196,10 @@ export interface MessageResponse {
   timestamp: number;
 }
 
-// Mirrors the backend engine ChatKind (dashboard cannot import wa-id.ts).
+// Mirrors the backend engine ChatKind (dashboard cannot import wa-id.ts). Classifies the
+// conversation a stored message belongs to (ChatMessage.kind); there is no chat browser in
+// the dashboard anymore — operators do not read user conversations.
 export type ChatKind = 'individual' | 'group' | 'channel' | 'status' | 'broadcast' | 'unknown';
-
-// Chat summary returned by GET /sessions/:id/chats (mirrors the backend ChatSummary).
-export interface Chat {
-  id: string;
-  name: string;
-  isGroup: boolean;
-  kind: ChatKind;
-  unreadCount: number;
-  timestamp: number;
-  lastMessage?: string;
-}
 
 // Engine-neutral message types (mirrors the backend's IWhatsAppEngine MessageType). The backend
 // normalizes raw engine tokens at the adapter boundary (#265/#270), so persisted rows, the
@@ -288,60 +261,6 @@ export interface ChatMessage {
   };
 }
 
-// Live WhatsApp message from the engine history endpoint (not a persisted DB row): it carries `fromMe`
-// instead of `direction`/`status`. Used to backfill a chat thread the gateway never captured live.
-export interface EngineHistoryMessage {
-  id: string;
-  chatId: string;
-  from: string;
-  to: string;
-  body: string;
-  type: string;
-  timestamp: number;
-  fromMe?: boolean;
-  media?: { mimetype: string; filename?: string; data?: string };
-  /** Sender in a group: `from` is the group JID, so this participant WID is the real poster. */
-  author?: string;
-  /** Best-effort sender contact (sync cache); its name labels the poster in a group thread. */
-  contact?: { id?: string; name?: string; pushName?: string };
-}
-
-// Mirrors the backend engine Channel / ChannelMessage (GET /sessions/:id/channels[/:id/messages]).
-export interface Channel {
-  id: string;
-  name: string;
-  subscriberCount?: number;
-  inviteCode?: string;
-  verified?: boolean;
-}
-
-export interface ChannelMessage {
-  id: string;
-  body: string;
-  timestamp: number;
-  hasMedia: boolean;
-  mediaUrl?: string;
-}
-
-// Mirrors the backend engine Status / IWhatsAppEngine status methods (GET /sessions/:id/status).
-export interface StatusUpdate {
-  id: string;
-  contact: { id: string; name?: string; pushName?: string };
-  type: 'text' | 'image' | 'video' | 'voice';
-  caption?: string;
-  mediaUrl?: string;
-  backgroundColor?: string;
-  font?: number;
-  timestamp: string;
-  expiresAt: string;
-}
-
-export interface ContactStatusGroup {
-  contact: { id: string; name?: string; pushName?: string };
-  items: StatusUpdate[];
-  latest: string;
-}
-
 // Minimal contact type for the recipient picker; the backend GET /sessions/:id/contacts
 // returns a Contact array; fields beyond id are optional.
 export interface Contact {
@@ -349,6 +268,16 @@ export interface Contact {
   name?: string;
   pushName?: string;
   number?: string;
+}
+
+// Mirrors the backend engine GroupInfo (GET /sessions/:id/groups/:groupId) — only the fields
+// the dashboard reads (the Phonebook WA Group tab shows the participant count).
+export interface GroupInfo {
+  id: string;
+  name: string;
+  description?: string;
+  participants: { id: string; isAdmin?: boolean; isSuperAdmin?: boolean }[];
+  linkedParentJID?: string | null;
 }
 
 export interface SendMediaPayload {
@@ -429,7 +358,7 @@ export interface BulkBatchResponse {
   statusUrl: string;
 }
 
-export type BatchStatus = 'pending' | 'processing' | 'completed' | 'cancelled' | 'failed';
+export type BatchStatus = 'pending' | 'scheduled' | 'processing' | 'completed' | 'cancelled' | 'failed';
 
 export interface BatchProgress {
   total: number;
@@ -453,8 +382,25 @@ export interface BatchStatusResponse {
   status: BatchStatus;
   progress: BatchProgress;
   results?: BatchMessageResult[];
+  /** ISO start time for a scheduled batch (Fonnte schedule); null for immediate sends. */
+  scheduledAt?: string | null;
+  /** Fonnte "Type Schedule: Split" window in minutes; 0 when not split. */
+  scheduleWindowMinutes?: number;
   startedAt?: string;
   completedAt?: string;
+}
+
+/** One row of GET /sessions/:id/messages/batch (newest first). */
+export interface BatchSummary {
+  batchId: string;
+  status: BatchStatus;
+  totalMessages: number;
+  progress: BatchProgress;
+  scheduledAt: string | null;
+  scheduleWindowMinutes: number;
+  createdAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
 }
 
 export interface HealthStatus {
@@ -574,47 +520,6 @@ export interface Settings {
   general: { apiBaseUrl: string; autoReconnect: boolean; debugMode: boolean };
   api: { rateLimit: number; rateLimitWindow: number; enableDocs: boolean };
   notifications: { emailEnabled: boolean; notificationEmail: string; webhookAlerts: boolean };
-}
-
-// Global message search (mirrors the backend GET /search contract from #664).
-// `timestamp` is epoch-seconds (the messages column is seconds, not ms); `dateFrom`/`dateTo`
-// are epoch-ms on the wire — see `dateFrom`/`dateTo` JSDoc below.
-export interface SearchParams {
-  q: string;
-  sessionId?: string;
-  chatId?: string;
-  direction?: string;
-  type?: string;
-  from?: string;
-  /** Epoch-ms lower bound (inclusive) — the backend binds against messages.timestamp (/1000). */
-  dateFrom?: number;
-  /** Epoch-ms upper bound (inclusive). */
-  dateTo?: number;
-  limit?: number;
-  offset?: number;
-}
-
-export interface SearchHit {
-  messageId: string;
-  waMessageId: string;
-  sessionId: string;
-  chatId: string;
-  body: string;
-  /** Provider-generated excerpt with `<mark>` highlight markers — render as text, never as HTML. */
-  snippet: string;
-  /** Epoch-seconds (mirrors the persisted messages.timestamp column). */
-  timestamp: number;
-  type: string;
-  direction: string;
-  from: string;
-  score?: number;
-}
-
-export interface SearchResults {
-  hits: SearchHit[];
-  total: number;
-  tookMs: number;
-  provider: string;
 }
 
 // =============================================================================
@@ -745,57 +650,9 @@ export const sessionApi = {
   getStats: () => request<SessionStats>('/sessions/stats/overview'),
   getGroups: (id: string) =>
     request<{ id: string; name: string; linkedParentJID?: string | null }[]>(`/sessions/${id}/groups`),
-  getChats: (id: string) => request<Chat[]>(`/sessions/${id}/chats`),
-  markChatRead: (id: string, chatId: string) =>
-    request<{ success: boolean }>(`/sessions/${id}/chats/read`, {
-      method: 'POST',
-      body: JSON.stringify({ chatId }),
-    }),
-  markChatUnread: (id: string, chatId: string) =>
-    request<{ success: boolean }>(`/sessions/${id}/chats/unread`, {
-      method: 'POST',
-      body: JSON.stringify({ chatId }),
-    }),
-  getChatMessages: (id: string, chatId: string, limit = 100) =>
-    request<{ messages: ChatMessage[]; total: number }>(
-      `/sessions/${id}/messages?chatId=${encodeURIComponent(chatId)}&limit=${limit}`,
-    ),
-  // Live history straight from WhatsApp (bypasses the DB) — backfills a thread the gateway never
-  // captured, e.g. a freshly paired session whose persisted store is still empty.
-  // includeMedia downloads the media payload (base64) for history messages so stickers/images/
-  // video/voice render instead of collapsing to an empty timestamp-only bubble.
-  getChatHistory: (id: string, chatId: string, limit = 100, includeMedia = false) =>
-    request<EngineHistoryMessage[]>(
-      `/sessions/${id}/messages/${encodeURIComponent(chatId)}/history?limit=${limit}${
-        includeMedia ? '&includeMedia=true' : ''
-      }`,
-    ),
-  getSubscribedChannels: (id: string) => request<Channel[]>(`/sessions/${id}/channels`),
-  getChannelMessages: (id: string, channelId: string, limit = 50) =>
-    request<ChannelMessage[]>(`/sessions/${id}/channels/${encodeURIComponent(channelId)}/messages?limit=${limit}`),
-  getContactStatuses: (id: string) => request<{ statuses: StatusUpdate[] }>(`/sessions/${id}/status`),
-  getStatusMediaBlob: (id: string, statusId: string) =>
-    requestBlob(`/sessions/${id}/status/${encodeURIComponent(statusId)}/media`),
-  postTextStatus: (
-    id: string,
-    text: string,
-    recipients?: string[],
-    extra?: { backgroundColor?: string; font?: number },
-  ) =>
-    request(`/sessions/${id}/status/send-text`, {
-      method: 'POST',
-      body: JSON.stringify({ text, recipients, ...extra }),
-    }),
-  postImageStatus: (
-    id: string,
-    image: { url?: string; base64?: string; mimetype?: string },
-    recipients?: string[],
-    caption?: string,
-  ) =>
-    request(`/sessions/${id}/status/send-image`, {
-      method: 'POST',
-      body: JSON.stringify({ image, recipients, caption }),
-    }),
+  // Detailed group info incl. participants — the Phonebook WA Group tab shows the member count.
+  getGroupInfo: (id: string, groupId: string) =>
+    request<GroupInfo>(`/sessions/${id}/groups/${encodeURIComponent(groupId)}`),
 };
 
 // =============================================================================
@@ -936,43 +793,8 @@ export const billingApi = {
 // Contact API
 // =============================================================================
 
-export interface CheckNumberResponse {
-  number: string;
-  exists: boolean;
-  /** Engine-canonical WhatsApp id for the number (e.g. `…@c.us` or `…@lid`), or null if unregistered. */
-  whatsappId: string | null;
-}
-
-export interface ProfilePictureResponse {
-  /** Signed CDN URL for the contact/group picture, or null when hidden / unavailable. */
-  url: string | null;
-}
-
 export const contactApi = {
   list: (sessionId: string) => request<Contact[]>(`/sessions/${sessionId}/contacts`),
-  checkNumber: (sessionId: string, number: string) =>
-    request<CheckNumberResponse>(`/sessions/${sessionId}/contacts/check/${encodeURIComponent(number)}`),
-  // Returns the contact/group profile picture URL. Both engines return null when the user hid their
-  // picture or has none. The URL is a signed WhatsApp CDN link that expires in a few hours, so the
-  // dashboard caches it for an hour (see useProfilePicture) and re-fetches on expiry.
-  profilePicture: (sessionId: string, contactId: string) =>
-    request<ProfilePictureResponse>(`/sessions/${sessionId}/contacts/${encodeURIComponent(contactId)}/profile-picture`),
-  // Best-effort resolution of a contact id (e.g. an @lid privacy id) to its phone number (MSISDN
-  // digits), or null when the engine can't map it. Cached a day by useResolvedPhone.
-  resolvePhone: (sessionId: string, contactId: string) =>
-    request<{ contactId: string; phone: string | null }>(
-      `/sessions/${sessionId}/contacts/${encodeURIComponent(contactId)}/phone`,
-    ),
-  // Batch-resolve profile picture URLs for a whole sidebar in ONE request — the per-chat burst of
-  // parallel single fetches exhausts the per-IP throttle (429s). Engine lookups run 3 at a time
-  // server-side; ids beyond the backend's 50-id cap are dropped client-side too.
-  profilePictures: (sessionId: string, contactIds: string[]) =>
-    request<{ pictures: Record<string, string | null> }>(
-      `/sessions/${sessionId}/contacts/profile-pictures?ids=${contactIds
-        .slice(0, 50)
-        .map(encodeURIComponent)
-        .join(',')}`,
-    ),
 };
 
 // =============================================================================
@@ -1191,6 +1013,22 @@ export const messageApi = {
     request<BatchStatusResponse>(`/sessions/${sessionId}/messages/batch/${encodeURIComponent(batchId)}/cancel`, {
       method: 'POST',
     }),
+  // Batch summaries for a session, newest first; `status: 'scheduled'` feeds the Send page's
+  // scheduled-sends table.
+  listBatches: (sessionId: string, params: { status?: BatchStatus; limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.offset !== undefined) query.set('offset', String(params.offset));
+    const queryStr = query.toString();
+    return request<BatchSummary[]>(`/sessions/${sessionId}/messages/batch${queryStr ? `?${queryStr}` : ''}`);
+  },
+  // Move a still-scheduled batch to a new start time; the backend 409s once it has started.
+  rescheduleBatch: (sessionId: string, batchId: string, scheduleAt: string) =>
+    request<BatchStatusResponse>(`/sessions/${sessionId}/messages/bulk/${encodeURIComponent(batchId)}/reschedule`, {
+      method: 'POST',
+      body: JSON.stringify({ scheduleAt }),
+    }),
   reply: (sessionId: string, data: { chatId: string; quotedMessageId: string; text: string }) =>
     request<MessageResponse>(`/sessions/${sessionId}/messages/reply`, {
       method: 'POST',
@@ -1214,20 +1052,6 @@ export const messageApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-};
-
-// =============================================================================
-// Search API
-// =============================================================================
-
-export const searchApi = {
-  search: (params: SearchParams) => {
-    const query = new URLSearchParams();
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== '') query.set(key, String(value));
-    });
-    return request<SearchResults>(`/search?${query.toString()}`);
-  },
 };
 
 // =============================================================================
@@ -1590,4 +1414,249 @@ export const userApi = {
   delete: (id: string) => request<void>(`/auth/users/${id}`, { method: 'DELETE' }),
   getApiKey: (id: string) => request<UserApiKey | null>(`/auth/users/${id}/api-key`),
   rotateApiKey: (id: string) => request<RotatedUserApiKey>(`/auth/users/${id}/api-key/rotate`, { method: 'POST' }),
+};
+
+// =============================================================================
+// Phonebook API (mirrors src/modules/phonebook — Fonnte Phonebook)
+// =============================================================================
+
+export interface PhonebookGroup {
+  id: string;
+  name: string;
+  contactCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhonebookContact {
+  id: string;
+  name: string;
+  /** Normalized international digits (country code + number, no '+'). */
+  phone: string;
+  /** Per-contact template variables ({var1}, {var2}, … plus any named extras). */
+  variables: Record<string, string>;
+  groupId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhonebookContactInput {
+  name?: string;
+  phone: string;
+  variables?: Record<string, string>;
+  groupId?: string;
+}
+
+export interface PhonebookImportResult {
+  created: number;
+  /** Duplicates (same normalized phone) skipped. */
+  skipped: number;
+  errors: { phone: string; reason: string }[];
+}
+
+export const phonebookApi = {
+  listGroups: () => request<PhonebookGroup[]>('/phonebook/groups'),
+  createGroup: (name: string) =>
+    request<PhonebookGroup>('/phonebook/groups', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  updateGroup: (id: string, name: string) =>
+    request<PhonebookGroup>(`/phonebook/groups/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  // Deleting a group ungroups its contacts; the contacts themselves survive.
+  deleteGroup: (id: string) => request<void>(`/phonebook/groups/${id}`, { method: 'DELETE' }),
+  listContacts: (params: { groupId?: string; search?: string; limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.groupId) query.set('groupId', params.groupId);
+    if (params.search) query.set('search', params.search);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.offset !== undefined) query.set('offset', String(params.offset));
+    const queryStr = query.toString();
+    return request<{ data: PhonebookContact[]; total: number }>(`/phonebook/contacts${queryStr ? `?${queryStr}` : ''}`);
+  },
+  createContacts: (contacts: PhonebookContactInput[], countryCode?: string) =>
+    request<PhonebookImportResult>('/phonebook/contacts', {
+      method: 'POST',
+      body: JSON.stringify({ contacts, ...(countryCode ? { countryCode } : {}) }),
+    }),
+  updateContact: (
+    id: string,
+    data: { name?: string; phone?: string; variables?: Record<string, string>; groupId?: string | null },
+  ) =>
+    request<PhonebookContact>(`/phonebook/contacts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteContact: (id: string) => request<void>(`/phonebook/contacts/${id}`, { method: 'DELETE' }),
+  // Spreadsheet import (Fonnte "Spreadsheet Import"): .xlsx first sheet, header CSV
+  // (name,phone,var1,…), or pipe lines (number|name|var1 / name|phone|var1).
+  importContacts: (file: File, options: { groupId?: string; countryCode?: string } = {}) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (options.groupId) form.append('groupId', options.groupId);
+    if (options.countryCode) form.append('countryCode', options.countryCode);
+    return request<PhonebookImportResult>('/phonebook/contacts/import', { method: 'POST', body: form });
+  },
+  exportContactsBlob: (groupId?: string, format: 'xlsx' | 'csv' = 'xlsx') => {
+    const query = new URLSearchParams({ format });
+    if (groupId) query.set('groupId', groupId);
+    return requestBlob(`/phonebook/contacts/export?${query.toString()}`);
+  },
+  // The backend serves the XLSX template by default (Fonnte's Excel template layout).
+  importTemplateBlob: (format: 'xlsx' | 'csv' = 'xlsx') => requestBlob(`/phonebook/import-template?format=${format}`),
+};
+
+// =============================================================================
+// Poll Templates API (mirrors src/modules/template/poll-template — Fonnte Poll)
+// =============================================================================
+
+export interface PollTemplate {
+  id: string;
+  name: string;
+  /** Poll question (Fonnte "Message"); supports {name}/{var1} placeholders. */
+  message: string;
+  /** 2–12 choices (Fonnte "Choice 1..12"). */
+  choices: string[];
+  /** Fonnte "Select: Multiple". */
+  multipleSelect: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PollTemplatePayload {
+  name: string;
+  message: string;
+  choices: string[];
+  multipleSelect?: boolean;
+}
+
+export const pollTemplatesApi = {
+  list: (search?: string) =>
+    request<PollTemplate[]>(`/poll-templates${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+  create: (data: PollTemplatePayload) =>
+    request<PollTemplate>('/poll-templates', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: Partial<PollTemplatePayload>) =>
+    request<PollTemplate>(`/poll-templates/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/poll-templates/${id}`, { method: 'DELETE' }),
+};
+
+// =============================================================================
+// Unified Send + Recurring Schedules API (mirrors src/modules/send — Fonnte Send)
+// =============================================================================
+
+export type SendTargetSource = 'input' | 'contacts' | 'group' | 'waGroup' | 'spreadsheet';
+export type RecurringPeriod = 'daily' | 'weekly' | 'monthly' | 'annually';
+
+export interface SendTargetInput {
+  phone: string;
+  name?: string;
+  variables?: Record<string, string>;
+}
+
+export interface RecurringSpec {
+  name: string;
+  period: RecurringPeriod;
+  /** Weekly: 0 (Sunday) – 6 (Saturday). */
+  daysOfWeek?: number[];
+  /** Monthly: 1–31 (clamped to month length). */
+  dayOfMonth?: number;
+  /** Local time of day "HH:mm". */
+  timeOfDay: string;
+  timezone?: string;
+  /** YYYY-MM-DD first eligible date (also the annually anchor). */
+  fromDate?: string;
+  /** YYYY-MM-DD last eligible date. */
+  toDate?: string;
+}
+
+export interface UnifiedSendPayload {
+  sessionIds: string[];
+  sessionWeights?: Record<string, number>;
+  targetSource: SendTargetSource;
+  targets?: SendTargetInput[];
+  contactIds?: string[];
+  groupId?: string;
+  waGroup?: { sessionId: string; groupId: string };
+  spreadsheetUrl?: string;
+  countryCode?: string;
+  message: {
+    source: 'input' | 'template' | 'poll';
+    text?: string;
+    templateId?: string;
+    pollTemplateId?: string;
+    poll?: { name: string; choices: string[]; multipleSelect?: boolean };
+  };
+  file?: { source: 'url' | 'pdf'; url?: string; pdfText?: string; filename?: string };
+  limitation?: number;
+  delayMs?: number;
+  delayToMs?: number;
+  simulateTyping?: boolean;
+  schedule?: { at: string; windowMinutes?: number };
+  recurring?: RecurringSpec;
+}
+
+export interface UnifiedSendBatch {
+  sessionId: string;
+  batchId: string;
+  status: string;
+  scheduledAt: string | null;
+  targetCount: number;
+}
+
+export interface UnifiedSendResponse {
+  batches?: UnifiedSendBatch[];
+  recurringScheduleId?: string;
+  nextRunAt?: string | null;
+  totalTargets: number;
+}
+
+export const sendApi = {
+  // 202: one bulk batch per session (poll each with messageApi.getBatchStatus), or a recurring
+  // schedule when `recurring` is set. Backend error messages are precise — surface verbatim.
+  send: (payload: UnifiedSendPayload) =>
+    request<UnifiedSendResponse>('/messages/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export interface RecurringSchedule {
+  id: string;
+  name: string;
+  period: RecurringPeriod;
+  daysOfWeek: number[] | null;
+  dayOfMonth: number | null;
+  timeOfDay: string;
+  timezone: string;
+  fromDate: string | null;
+  toDate: string | null;
+  /** The replayed unified-send payload (detail view only). */
+  payload?: Record<string, unknown>;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastBatchIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const recurringApi = {
+  list: () => request<RecurringSchedule[]>('/recurring-schedules'),
+  // Period/payload are immutable server-side; PATCH edits name/enabled only.
+  update: (id: string, data: { name?: string; enabled?: boolean }) =>
+    request<RecurringSchedule>(`/recurring-schedules/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/recurring-schedules/${id}`, { method: 'DELETE' }),
+  runNow: (id: string) => request<{ batchIds: string[] }>(`/recurring-schedules/${id}/run-now`, { method: 'POST' }),
 };

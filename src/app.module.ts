@@ -46,6 +46,8 @@ import { IntegrationModule } from './modules/integration/integration.module';
 import { SearchModule } from './modules/search/search.module';
 import { OtpModule } from './modules/otp/otp.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { PhonebookModule } from './modules/phonebook/phonebook.module';
+import { SendModule } from './modules/send/send.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -141,6 +143,11 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
           entities: [
             __dirname + '/modules/auth/**/*.entity{.ts,.js}',
             __dirname + '/modules/audit/**/*.entity{.ts,.js}',
+            __dirname + '/modules/phonebook/**/*.entity{.ts,.js}',
+            __dirname + '/modules/send/**/*.entity{.ts,.js}',
+            // Poll templates are main-owned; named explicitly because the template module's
+            // other entity (text templates) belongs to the data connection below.
+            __dirname + '/modules/template/entities/poll-template.entity{.ts,.js}',
           ],
           // Dedicated migrations dir for the main connection only (must NOT run the
           // data-connection migrations, which target session/webhook/message tables).
@@ -166,7 +173,9 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/session/**/*.entity{.ts,.js}',
             __dirname + '/modules/webhook/**/*.entity{.ts,.js}',
             __dirname + '/modules/message/**/*.entity{.ts,.js}',
-            __dirname + '/modules/template/**/*.entity{.ts,.js}',
+            // Explicit file, not the module glob: poll-template.entity in the same folder is
+            // main-owned and must not be registered on the data connection.
+            __dirname + '/modules/template/entities/template.entity{.ts,.js}',
             __dirname + '/engine/**/*.entity{.ts,.js}',
             __dirname + '/modules/integration/**/*.entity{.ts,.js}',
             __dirname + '/modules/status-store/**/*.entity{.ts,.js}',
@@ -320,6 +329,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     ...serveStaticModules, // Bundled dashboard SPA (production single-port setup)
     OtpModule, // OTP gateway: generate/verify codes and send text via a WhatsApp session
     BillingModule, // Manual billing: per-session package orders + downloadable invoices
+    PhonebookModule, // Fonnte-style phonebook: contact groups + contacts with template variables
+    SendModule, // Fonnte-style unified Send + recurring schedules
   ],
 })
 export class AppModule {}

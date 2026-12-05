@@ -1,4 +1,4 @@
-import { computeMessageDelay, hasDelayRange } from './batch-delay';
+import { computeMessageDelay, hasDelayRange, splitWindowExtraDelayMs, typingDurationMs } from './batch-delay';
 
 const base = { delayBetweenMessages: 9000, randomizeDelay: true };
 
@@ -65,5 +65,52 @@ describe('hasDelayRange', () => {
     expect(hasDelayRange({ minDelay: 1 })).toBe(false);
     expect(hasDelayRange({ maxDelay: 2 })).toBe(false);
     expect(hasDelayRange({})).toBe(false);
+  });
+});
+
+describe('splitWindowExtraDelayMs', () => {
+  it('item pertama tidak mendapat jeda ekstra', () => {
+    expect(splitWindowExtraDelayMs(0, 10, 60_000)).toBe(0);
+  });
+
+  it('menyebar item merata di jendela: kumulatif item i = floor(i * W / N)', () => {
+    const W = 60_000;
+    const N = 4;
+    // Due offsets: 0, 15000, 30000, 45000 → increments of 15000 before items 1..3.
+    expect(splitWindowExtraDelayMs(1, N, W)).toBe(15_000);
+    expect(splitWindowExtraDelayMs(2, N, W)).toBe(15_000);
+    expect(splitWindowExtraDelayMs(3, N, W)).toBe(15_000);
+    let cumulative = 0;
+    for (let i = 1; i < N; i++) cumulative += splitWindowExtraDelayMs(i, N, W);
+    expect(cumulative).toBe(Math.floor(((N - 1) * W) / N));
+    expect(cumulative).toBeLessThan(W);
+  });
+
+  it('pembulatan floor tetap konsisten untuk jendela yang tidak habis dibagi', () => {
+    const W = 1000;
+    const N = 3;
+    // Offsets: 0, 333, 666 → increments 333, 333.
+    expect(splitWindowExtraDelayMs(1, N, W)).toBe(333);
+    expect(splitWindowExtraDelayMs(2, N, W)).toBe(333);
+  });
+
+  it('jendela nol / total nol tidak menambah jeda', () => {
+    expect(splitWindowExtraDelayMs(1, 10, 0)).toBe(0);
+    expect(splitWindowExtraDelayMs(1, 0, 60_000)).toBe(0);
+    expect(splitWindowExtraDelayMs(2, 10, -5)).toBe(0);
+  });
+});
+
+describe('typingDurationMs', () => {
+  it('diskalakan 30 ms per karakter', () => {
+    expect(typingDurationMs(20)).toBe(600);
+    expect(typingDurationMs(50)).toBe(1500);
+  });
+
+  it('dibatasi minimum 500 ms dan maksimum 3000 ms', () => {
+    expect(typingDurationMs(0)).toBe(500);
+    expect(typingDurationMs(10)).toBe(500);
+    expect(typingDurationMs(100)).toBe(3000);
+    expect(typingDurationMs(10_000)).toBe(3000);
   });
 });

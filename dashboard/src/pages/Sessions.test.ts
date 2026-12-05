@@ -1,6 +1,6 @@
-// Render smoke test for the Sessions page under the bare `node --test` runner. Mirrors
-// Chats.test.ts's harness (same providers pattern, same recorded-fetch-stub approach, same loader
-// hooks) but adds two things Chats does not need: RoleProvider must actually grant write access
+// Render smoke test for the Sessions page under the bare `node --test` runner (same providers
+// pattern, recorded-fetch-stub approach, and loader hooks as the other page tests). Two harness
+// details matter here: RoleProvider must actually grant write access
 // (useRole().canWrite gates every action button), and the WebSocket hook must be kept dormant
 // (see the sessionStorage note below) rather than stubbed.
 //
@@ -9,8 +9,7 @@
 // pairing panel (QR modal, Phone tab) renders only while `pairingMode` is true, and the tab
 // buttons just flip that boolean — so `phoneNumber` only survives a QR<->Phone toggle today
 // because Sessions.tsx itself owns the state. Moving it into an extracted child that unmounts on
-// tab switch would silently discard it, exactly like the chat draft and staged attachment bugs
-// Chats.test.ts caught.
+// tab switch would silently discard it — the classic state-ownership bug this net exists to catch.
 import '../test-helpers/register-hooks.ts';
 import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';

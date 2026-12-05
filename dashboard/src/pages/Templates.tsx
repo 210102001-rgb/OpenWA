@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, Copy, FileText, Loader2, Plus, Search, Trash2, X } from 'lucide-react';
-import { type MessageTemplate, type TemplatePayload } from '../services/api';
+import { AlertTriangle, Check, Copy, FileText, ListChecks, Loader2, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  type MessageTemplate,
+  type PollTemplate,
+  type PollTemplatePayload,
+  type TemplatePayload,
+} from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import {
+  useCreatePollTemplateMutation,
   useCreateTemplateMutation,
+  useDeletePollTemplateMutation,
   useDeleteTemplateMutation,
+  usePollTemplatesQuery,
   useSessionsQuery,
   useTemplatesQuery,
+  useUpdatePollTemplateMutation,
   useUpdateTemplateMutation,
 } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
@@ -29,6 +38,23 @@ const emptyForm: TemplateForm = {
   body: '',
   footer: '',
 };
+
+type PollForm = {
+  name: string;
+  message: string;
+  choices: string[];
+  multipleSelect: boolean;
+};
+
+const emptyPollForm: PollForm = {
+  name: '',
+  message: '',
+  choices: ['', ''],
+  multipleSelect: false,
+};
+
+const POLL_MIN_CHOICES = 2;
+const POLL_MAX_CHOICES = 12;
 
 function extractPlaceholders(template: TemplateForm | MessageTemplate) {
   const source = [template.header, template.body, template.footer].filter(Boolean).join('\n');
@@ -63,6 +89,12 @@ export function Templates() {
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [previewValues, setPreviewValues] = useState<Record<string, string>>({});
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeTab, setActiveTab] = useState<'templates' | 'polls'>('templates');
+  const [pollSearch, setPollSearch] = useState('');
+  const [pollForm, setPollForm] = useState<PollForm>(emptyPollForm);
+  const [editingPoll, setEditingPoll] = useState<PollTemplate | null>(null);
+  const [deletePollTarget, setDeletePollTarget] = useState<PollTemplate | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
 
   const { data: templates = [], isLoading: loadingTemplates } = useTemplatesQuery(
     selectedSessionId,
@@ -71,6 +103,10 @@ export function Templates() {
   const createMutation = useCreateTemplateMutation();
   const updateMutation = useUpdateTemplateMutation();
   const deleteMutation = useDeleteTemplateMutation();
+  const { data: pollTemplates = [], isLoading: loadingPolls } = usePollTemplatesQuery();
+  const createPollMutation = useCreatePollTemplateMutation();
+  const updatePollMutation = useUpdatePollTemplateMutation();
+  const deletePollMutation = useDeletePollTemplateMutation();
 
   const selectedSession = sessions.find(session => session.id === selectedSessionId);
   const placeholders = useMemo(() => extractPlaceholders(form), [form]);
@@ -85,6 +121,13 @@ export function Templates() {
     );
   }, [searchTerm, templates]);
   const isSaving = createMutation.isPending || updateMutation.isPending;
+  const filteredPolls = useMemo(() => {
+    const query = pollSearch.trim().toLowerCase();
+    if (!query) return pollTemplates;
+    return pollTemplates.filter(poll => [poll.name, poll.message].some(value => value.toLowerCase().includes(query)));
+  }, [pollSearch, pollTemplates]);
+  const isSavingPoll = createPollMutation.isPending || updatePollMutation.isPending;
+  const pollPreviewChoices = pollForm.choices.map(choice => choice.trim()).filter(Boolean);
 
   useEffect(() => {
     if (!selectedSessionId && sessions.length > 0) {
@@ -177,13 +220,107 @@ export function Templates() {
     }
   };
 
-  if (loadingSessions) {
-    return (
-      <div className="templates-page templates-loading">
-        <Loader2 className="animate-spin" size={32} />
-      </div>
+  const resetPollForm = () => {
+    setPollForm(emptyPollForm);
+    setEditingPoll(null);
+    setPollError(null);
+  };
+
+  const openEditPoll = (poll: PollTemplate) => {
+    setEditingPoll(poll);
+    setPollForm({
+      name: poll.name,
+      message: poll.message,
+      choices: [...poll.choices],
+      multipleSelect: poll.multipleSelect,
+    });
+    setPollError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const setPollChoice = (index: number, value: string) => {
+    setPollForm(current => ({
+      ...current,
+      choices: current.choices.map((choice, choiceIndex) => (choiceIndex === index ? value : choice)),
+    }));
+  };
+
+  const addPollChoice = () => {
+    setPollForm(current =>
+      current.choices.length >= POLL_MAX_CHOICES ? current : { ...current, choices: [...current.choices, ''] },
     );
-  }
+  };
+
+  const removePollChoice = (index: number) => {
+    setPollForm(current =>
+      current.choices.length <= POLL_MIN_CHOICES
+        ? current
+        : { ...current, choices: current.choices.filter((_, choiceIndex) => choiceIndex !== index) },
+    );
+  };
+
+  const validatePollForm = (): string | null => {
+    if (!pollForm.name.trim() || pollForm.name.trim().length > 100) return t('templates.polls.errors.name');
+    if (!pollForm.message.trim() || pollForm.message.trim().length > 1024) return t('templates.polls.errors.message');
+    const choices = pollForm.choices.map(choice => choice.trim());
+    if (
+      choices.length < POLL_MIN_CHOICES ||
+      choices.length > POLL_MAX_CHOICES ||
+      choices.some(choice => !choice || choice.length > 100)
+    ) {
+      return t('templates.polls.errors.choices');
+    }
+    return null;
+  };
+
+  const handleSavePoll = async () => {
+    const error = validatePollForm();
+    if (error) {
+      setPollError(error);
+      return;
+    }
+    setPollError(null);
+    const payload: PollTemplatePayload = {
+      name: pollForm.name.trim(),
+      message: pollForm.message.trim(),
+      choices: pollForm.choices.map(choice => choice.trim()),
+      multipleSelect: pollForm.multipleSelect,
+    };
+    try {
+      if (editingPoll) {
+        await updatePollMutation.mutateAsync({ id: editingPoll.id, data: payload });
+        setToast({ type: 'success', message: t('templates.polls.toasts.updated') });
+      } else {
+        await createPollMutation.mutateAsync(payload);
+        setToast({ type: 'success', message: t('templates.polls.toasts.created') });
+      }
+      resetPollForm();
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: t(editingPoll ? 'templates.polls.toasts.updateFailed' : 'templates.polls.toasts.createFailed', {
+          message: err instanceof Error ? err.message : t('common.unknownError'),
+        }),
+      });
+    }
+  };
+
+  const handleDeletePoll = async () => {
+    if (!deletePollTarget) return;
+    try {
+      await deletePollMutation.mutateAsync(deletePollTarget.id);
+      setToast({ type: 'success', message: t('templates.polls.toasts.deleted') });
+      if (editingPoll?.id === deletePollTarget.id) resetPollForm();
+      setDeletePollTarget(null);
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: t('templates.polls.toasts.deleteFailed', {
+          message: err instanceof Error ? err.message : t('common.unknownError'),
+        }),
+      });
+    }
+  };
 
   return (
     <div className="templates-page">
@@ -201,25 +338,262 @@ export function Templates() {
         title={t('templates.title')}
         subtitle={t('templates.subtitle')}
         actions={
-          <select
-            className="templates-session-select"
-            value={selectedSessionId}
-            onChange={event => {
-              setSelectedSessionId(event.target.value);
-              resetForm();
-            }}
-          >
-            {sessions.length === 0 && <option value="">{t('templates.noSessions')}</option>}
-            {sessions.map(session => (
-              <option key={session.id} value={session.id}>
-                {session.name}
-              </option>
-            ))}
-          </select>
+          activeTab === 'templates' ? (
+            <select
+              className="templates-session-select"
+              value={selectedSessionId}
+              onChange={event => {
+                setSelectedSessionId(event.target.value);
+                resetForm();
+              }}
+            >
+              {sessions.length === 0 && <option value="">{t('templates.noSessions')}</option>}
+              {sessions.map(session => (
+                <option key={session.id} value={session.id}>
+                  {session.name}
+                </option>
+              ))}
+            </select>
+          ) : undefined
         }
       />
 
-      {sessions.length === 0 ? (
+      <div className="templates-tabs" role="tablist" aria-label={t('templates.title')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'templates'}
+          className={activeTab === 'templates' ? 'active' : ''}
+          onClick={() => setActiveTab('templates')}
+        >
+          <FileText size={16} />
+          {t('templates.tabs.templates')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'polls'}
+          className={activeTab === 'polls' ? 'active' : ''}
+          onClick={() => setActiveTab('polls')}
+        >
+          <ListChecks size={16} />
+          {t('templates.tabs.polls')}
+        </button>
+      </div>
+
+      {activeTab === 'polls' ? (
+        <div className="polls-workspace">
+          <aside className="templates-library">
+            <div className="templates-library-header">
+              <div>
+                <h2>{t('templates.polls.savedTitle')}</h2>
+                <span>{t('templates.polls.count', { count: pollTemplates.length })}</span>
+              </div>
+              <button className="btn-primary templates-new-btn" onClick={resetPollForm} disabled={!canWrite}>
+                <Plus size={16} />
+                {t('templates.polls.newPoll')}
+              </button>
+            </div>
+
+            <div className="templates-search">
+              <Search size={16} />
+              <input
+                value={pollSearch}
+                onChange={event => setPollSearch(event.target.value)}
+                placeholder={t('common.search')}
+                aria-label={t('common.search')}
+              />
+            </div>
+
+            {loadingPolls ? (
+              <div className="templates-loading-inline">
+                <Loader2 className="animate-spin" size={24} />
+              </div>
+            ) : pollTemplates.length === 0 ? (
+              <div className="templates-empty-list">
+                <ListChecks size={40} strokeWidth={1} />
+                <h3>{t('templates.polls.empty.title')}</h3>
+                <p>{t('templates.polls.empty.description')}</p>
+              </div>
+            ) : filteredPolls.length === 0 ? (
+              <div className="templates-empty-list compact">
+                <Search size={32} strokeWidth={1.5} />
+                <h3>{t('templates.polls.empty.title')}</h3>
+              </div>
+            ) : (
+              <div className="template-list" role="list">
+                {filteredPolls.map(poll => (
+                  <button
+                    key={poll.id}
+                    className={`template-list-item ${editingPoll?.id === poll.id ? 'selected' : ''}`}
+                    onClick={() => openEditPoll(poll)}
+                    type="button"
+                  >
+                    <span className="template-list-title">{poll.name}</span>
+                    <span className="template-list-body">{poll.message}</span>
+                    <span className="template-list-meta">
+                      {t('templates.polls.choicesCount', { count: poll.choices.length })} ·{' '}
+                      {poll.multipleSelect ? t('templates.polls.multiple') : t('templates.polls.single')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </aside>
+
+          <section className="template-editor">
+            <div className="template-editor-header">
+              <div>
+                <h2>{editingPoll ? t('templates.polls.editTitle') : t('templates.polls.createTitle')}</h2>
+              </div>
+              <div className="template-header-actions">
+                {editingPoll && canWrite && (
+                  <button
+                    className="icon-btn danger"
+                    title={t('common.delete')}
+                    onClick={() => setDeletePollTarget(editingPoll)}
+                    type="button"
+                    aria-label={`${t('common.delete')} ${editingPoll.name}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="template-form">
+              <div className="form-group">
+                <label>{t('common.name')}</label>
+                <input
+                  value={pollForm.name}
+                  onChange={event => setPollForm({ ...pollForm, name: event.target.value })}
+                  placeholder={t('templates.polls.namePlaceholder')}
+                  maxLength={100}
+                  disabled={!canWrite}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>{t('templates.polls.message')}</label>
+                <textarea
+                  value={pollForm.message}
+                  onChange={event => setPollForm({ ...pollForm, message: event.target.value })}
+                  placeholder={t('templates.polls.messagePlaceholder')}
+                  rows={3}
+                  maxLength={1024}
+                  disabled={!canWrite}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>{t('templates.polls.select')}</label>
+                <div className="poll-select-row" role="radiogroup" aria-label={t('templates.polls.select')}>
+                  <label className={!pollForm.multipleSelect ? 'active' : ''}>
+                    <input
+                      type="radio"
+                      name="poll-select"
+                      checked={!pollForm.multipleSelect}
+                      onChange={() => setPollForm({ ...pollForm, multipleSelect: false })}
+                      disabled={!canWrite}
+                    />
+                    {t('templates.polls.single')}
+                  </label>
+                  <label className={pollForm.multipleSelect ? 'active' : ''}>
+                    <input
+                      type="radio"
+                      name="poll-select"
+                      checked={pollForm.multipleSelect}
+                      onChange={() => setPollForm({ ...pollForm, multipleSelect: true })}
+                      disabled={!canWrite}
+                    />
+                    {t('templates.polls.multiple')}
+                  </label>
+                </div>
+              </div>
+
+              <div className="form-group">
+                {pollForm.choices.map((choice, index) => (
+                  <div key={index} className="poll-choice-row">
+                    <label htmlFor={`poll-choice-${index}`}>{t('templates.polls.choice', { index: index + 1 })}</label>
+                    <input
+                      id={`poll-choice-${index}`}
+                      value={choice}
+                      onChange={event => setPollChoice(index, event.target.value)}
+                      maxLength={100}
+                      disabled={!canWrite}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn danger"
+                      onClick={() => removePollChoice(index)}
+                      disabled={!canWrite || pollForm.choices.length <= POLL_MIN_CHOICES}
+                      aria-label={`${t('templates.polls.removeChoice')} ${index + 1}`}
+                      title={t('templates.polls.removeChoice')}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn-secondary poll-add-choice"
+                  onClick={addPollChoice}
+                  disabled={!canWrite || pollForm.choices.length >= POLL_MAX_CHOICES}
+                >
+                  <Plus size={16} />
+                  {t('templates.polls.addChoice')}
+                </button>
+              </div>
+
+              <div className="poll-preview">
+                <span>{t('templates.polls.previewTitle')}</span>
+                {pollForm.message.trim() || pollPreviewChoices.length > 0 ? (
+                  <>
+                    <p>{pollForm.message.trim() || '—'}</p>
+                    <ol>
+                      {pollPreviewChoices.map((choice, index) => (
+                        <li key={`${choice}-${index}`}>{choice}</li>
+                      ))}
+                    </ol>
+                    <span className="poll-badge">
+                      {pollForm.multipleSelect ? t('templates.polls.multiple') : t('templates.polls.single')}
+                    </span>
+                  </>
+                ) : (
+                  <p className="template-muted">{t('templates.polls.previewEmpty')}</p>
+                )}
+              </div>
+
+              {pollError && (
+                <p className="poll-error" role="alert">
+                  {pollError}
+                </p>
+              )}
+
+              <div className="template-editor-actions">
+                <button className="btn-secondary" onClick={resetPollForm} disabled={isSavingPoll} type="button">
+                  {t('common.cancel')}
+                </button>
+                <button
+                  className="btn-primary"
+                  onClick={handleSavePoll}
+                  disabled={!canWrite || isSavingPoll}
+                  type="button"
+                >
+                  {isSavingPoll ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
+                  {canWrite
+                    ? t(editingPoll ? 'templates.saveChanges' : 'templates.polls.createPoll')
+                    : t('templates.viewOnly')}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : loadingSessions ? (
+        <div className="templates-loading">
+          <Loader2 className="animate-spin" size={32} />
+        </div>
+      ) : sessions.length === 0 ? (
         <div className="templates-empty-page">
           <FileText size={48} strokeWidth={1} />
           <h3>{t('templates.empty.noSessionsTitle')}</h3>
@@ -432,6 +806,29 @@ export function Templates() {
           }
         >
           <p>{t('templates.deleteConfirm', { name: deleteTarget.name })}</p>
+        </Modal>
+      )}
+
+      {deletePollTarget && (
+        <Modal
+          open
+          onClose={() => setDeletePollTarget(null)}
+          title={t('templates.polls.deleteTitle')}
+          className="modal-sm"
+          closeLabel={t('common.close')}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setDeletePollTarget(null)}>
+                {t('common.cancel')}
+              </button>
+              <button className="btn-danger" onClick={handleDeletePoll} disabled={deletePollMutation.isPending}>
+                {deletePollMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
+                {t('common.delete')}
+              </button>
+            </>
+          }
+        >
+          <p>{t('templates.polls.deleteConfirm', { name: deletePollTarget.name })}</p>
         </Modal>
       )}
     </div>

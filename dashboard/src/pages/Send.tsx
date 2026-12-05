@@ -1,0 +1,1861 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Loader2,
+  Play,
+  RotateCcw,
+  Search,
+  Send as SendIcon,
+  Trash2,
+} from 'lucide-react';
+import {
+  messageApi,
+  phonebookApi,
+  sendApi,
+  templateApi,
+  type BatchStatusResponse,
+  type MessageTemplate,
+  type PhonebookImportResult,
+  type RecurringPeriod,
+  type RecurringSchedule,
+  type RecurringSpec,
+  type UnifiedSendPayload,
+  type UnifiedSendResponse,
+} from '../services/api';
+import {
+  queryKeys,
+  useCancelBatchMutation,
+  useCreatePhonebookGroupMutation,
+  useDeleteRecurringScheduleMutation,
+  useImportPhonebookContactsMutation,
+  usePhonebookContactsQuery,
+  usePhonebookGroupsQuery,
+  usePollTemplatesQuery,
+  useRecurringSchedulesQuery,
+  useRescheduleBatchMutation,
+  useRunRecurringScheduleMutation,
+  useSessionsQuery,
+  useSessionGroupsQuery,
+  useUpdateRecurringScheduleMutation,
+} from '../hooks/queries';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useRole } from '../hooks/useRole';
+import { useToast } from '../hooks/useToast';
+import { PageHeader } from '../components/PageHeader';
+import { Modal } from '../components/Modal';
+import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
+import './Send.css';
+
+type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'import' | 'spreadsheet';
+type FileKind = 'input' | 'pdf';
+type ScheduleKind = 'schedule' | 'split';
+type MessageKind = 'input' | 'template' | 'poll';
+type RecurringMode = 'once' | 'recurring';
+
+interface ScheduledRow {
+  sessionId: string;
+  sessionName: string;
+  batchId: string;
+  totalMessages: number;
+  scheduledAt: string | null;
+  scheduleWindowMinutes: number;
+}
+
+type TemplateOption = MessageTemplate & { sessionName: string };
+
+const TERMINAL_BATCH_STATUSES = new Set(['completed', 'failed', 'cancelled']);
+const NEW_GROUP_VALUE = '__new__';
+
+function formatDateTime(value: string | null | undefined, language: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function isFutureDateTimeLocal(value: string): boolean {
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.getTime() > Date.now();
+}
+
+function isHttpUrl(value: string, httpsOnly = false): boolean {
+  try {
+    const url = new URL(value);
+    return httpsOnly ? url.protocol === 'https:' : url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function Send() {
+  const { t, i18n } = useTranslation();
+  useDocumentTitle(t('send.title'));
+  const { canWrite } = useRole();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  const [deviceOpen, setDeviceOpen] = useState(false);
+  const [deviceSearch, setDeviceSearch] = useState('');
+  const deviceRef = useRef<HTMLDivElement>(null);
+
+  const [targetKind, setTargetKind] = useState<TargetKind>('input');
+  const [inputText, setInputText] = useState('');
+  const [countryCode, setCountryCode] = useState('62');
+  const [contactSearch, setContactSearch] = useState('');
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [groupId, setGroupId] = useState('');
+  const [waSessionId, setWaSessionId] = useState('');
+  const [waGroupId, setWaGroupId] = useState('');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importGroupId, setImportGroupId] = useState('');
+  const [importNewGroupName, setImportNewGroupName] = useState('');
+  const [importCountryCode, setImportCountryCode] = useState('62');
+  const [importResult, setImportResult] = useState<PhonebookImportResult | null>(null);
+  const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
+
+  const [delaySec, setDelaySec] = useState('3');
+  const [delayToSec, setDelayToSec] = useState('');
+  const [fileKind, setFileKind] = useState<FileKind>('input');
+  const [fileUrl, setFileUrl] = useState('');
+  const [pdfText, setPdfText] = useState('');
+  const [pdfFilename, setPdfFilename] = useState('');
+  const [limitation, setLimitation] = useState('');
+
+  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>('schedule');
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [splitWindow, setSplitWindow] = useState('60');
+
+  const [messageKind, setMessageKind] = useState<MessageKind>('input');
+  const [messageText, setMessageText] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [pollTemplateId, setPollTemplateId] = useState('');
+
+  const [recurringMode, setRecurringMode] = useState<RecurringMode>('once');
+  const [recurringChoice, setRecurringChoice] = useState('');
+  const [recName, setRecName] = useState('');
+  const [recPeriod, setRecPeriod] = useState<RecurringPeriod>('daily');
+  const [recDays, setRecDays] = useState<number[]>([1]);
+  const [recDayOfMonth, setRecDayOfMonth] = useState('1');
+  const [recTime, setRecTime] = useState('09:00');
+  const [recFrom, setRecFrom] = useState('');
+  const [recTo, setRecTo] = useState('');
+  const [recTimezone, setRecTimezone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta',
+  );
+
+  const [typing, setTyping] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [result, setResult] = useState<UnifiedSendResponse | null>(null);
+  const [batchStates, setBatchStates] = useState<Record<string, BatchStatusResponse>>({});
+
+  const [editingBatchKey, setEditingBatchKey] = useState<string | null>(null);
+  const [editingScheduleAt, setEditingScheduleAt] = useState('');
+  const [cancelTarget, setCancelTarget] = useState<ScheduledRow | null>(null);
+  const [deleteRecurringTarget, setDeleteRecurringTarget] = useState<RecurringSchedule | null>(null);
+
+  const sessionsQuery = useSessionsQuery();
+  const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
+  const groupsQuery = usePhonebookGroupsQuery();
+  const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
+  const contactResultsQuery = usePhonebookContactsQuery(
+    { search: contactSearch.trim() || undefined, page: 1, limit: 100 },
+    targetKind === 'contact',
+  );
+  const allContactsQuery = usePhonebookContactsQuery({ page: 1, limit: 1 });
+  const waGroupsQuery = useSessionGroupsQuery(waSessionId, targetKind === 'waGroup');
+  const pollTemplatesQuery = usePollTemplatesQuery();
+  const pollTemplates = useMemo(() => pollTemplatesQuery.data ?? [], [pollTemplatesQuery.data]);
+  const recurringQuery = useRecurringSchedulesQuery();
+  const recurringSchedules = useMemo(() => recurringQuery.data ?? [], [recurringQuery.data]);
+
+  const createGroupMutation = useCreatePhonebookGroupMutation();
+  const importMutation = useImportPhonebookContactsMutation();
+  const rescheduleMutation = useRescheduleBatchMutation();
+  const cancelBatchMutation = useCancelBatchMutation();
+  const updateRecurringMutation = useUpdateRecurringScheduleMutation();
+  const deleteRecurringMutation = useDeleteRecurringScheduleMutation();
+  const runRecurringMutation = useRunRecurringScheduleMutation();
+
+  const templateQueries = useQueries({
+    queries: selectedSessionIds.map(sessionId => ({
+      queryKey: queryKeys.templates(sessionId),
+      queryFn: () => templateApi.list(sessionId),
+      staleTime: 30_000,
+    })),
+  });
+
+  const templates = useMemo<TemplateOption[]>(() => {
+    const byId = new Map<string, TemplateOption>();
+    templateQueries.forEach((query, index) => {
+      const sessionId = selectedSessionIds[index];
+      const sessionName = sessions.find(session => session.id === sessionId)?.name ?? '';
+      for (const template of query.data ?? []) {
+        if (!byId.has(template.id)) byId.set(template.id, { ...template, sessionName });
+      }
+    });
+    return [...byId.values()];
+  }, [selectedSessionIds, sessions, templateQueries]);
+
+  const scheduledQueries = useQueries({
+    queries: sessions.map(session => ({
+      queryKey: queryKeys.scheduledBatches(session.id),
+      queryFn: () => messageApi.listBatches(session.id, { status: 'scheduled', limit: 100 }),
+      staleTime: 15_000,
+      refetchInterval: 30_000,
+    })),
+  });
+
+  const scheduledRows = useMemo<ScheduledRow[]>(() => {
+    const rows: ScheduledRow[] = [];
+    scheduledQueries.forEach((query, index) => {
+      const session = sessions[index];
+      if (!session) return;
+      for (const batch of query.data ?? []) {
+        rows.push({
+          sessionId: session.id,
+          sessionName: session.name,
+          batchId: batch.batchId,
+          totalMessages: batch.totalMessages,
+          scheduledAt: batch.scheduledAt,
+          scheduleWindowMinutes: batch.scheduleWindowMinutes,
+        });
+      }
+    });
+    return rows.sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
+  }, [scheduledQueries, sessions]);
+
+  const parsedInput = useMemo(() => parsePipeTargets(inputText), [inputText]);
+  const sessionNameById = useMemo(() => new Map(sessions.map(session => [session.id, session.name])), [sessions]);
+  const groupNameById = useMemo(() => new Map(groups.map(group => [group.id, group.name])), [groups]);
+  const filteredSessions = useMemo(() => {
+    const query = deviceSearch.trim().toLowerCase();
+    if (!query) return sessions;
+    return sessions.filter(session =>
+      [session.name, session.id, session.phone ?? ''].some(value => value.toLowerCase().includes(query)),
+    );
+  }, [deviceSearch, sessions]);
+  const selectedTemplate = templates.find(template => template.id === templateId);
+  const selectedPoll = pollTemplates.find(poll => poll.id === pollTemplateId);
+  const totalContacts = allContactsQuery.data?.total ?? 0;
+  const contactResults = contactResultsQuery.data?.data ?? [];
+  const scheduledLoading = scheduledQueries.some(query => query.isLoading);
+
+  const appliedParamsRef = useRef(false);
+  useEffect(() => {
+    if (appliedParamsRef.current) return;
+    appliedParamsRef.current = true;
+    const target = searchParams.get('target');
+    if (target === 'group') {
+      setTargetKind('group');
+      setGroupId(searchParams.get('groupId') ?? '');
+    } else if (target === 'waGroup') {
+      const sessionId = searchParams.get('sessionId') ?? '';
+      setTargetKind('waGroup');
+      setWaSessionId(sessionId);
+      setWaGroupId(searchParams.get('groupId') ?? '');
+      if (sessionId) setSelectedSessionIds([sessionId]);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!waSessionId && sessions.length > 0) {
+      setWaSessionId(selectedSessionIds[0] ?? sessions[0].id);
+    }
+  }, [selectedSessionIds, sessions, waSessionId]);
+
+  useEffect(() => {
+    if (!deviceOpen) return undefined;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!deviceRef.current?.contains(event.target as Node)) setDeviceOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+  }, [deviceOpen]);
+
+  useEffect(() => {
+    if (!result?.batches?.length) return undefined;
+    const trackable = result.batches.filter(batch => batch.status !== 'scheduled');
+    if (trackable.length === 0) return undefined;
+    let cancelled = false;
+    const poll = async () => {
+      const entries = await Promise.all(
+        trackable.map(async batch => {
+          try {
+            return [batch.batchId, await messageApi.getBatchStatus(batch.sessionId, batch.batchId)] as const;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (cancelled) return;
+      const found = entries.filter((entry): entry is readonly [string, BatchStatusResponse] => entry !== null);
+      if (found.length > 0) {
+        setBatchStates(previous => ({ ...previous, ...Object.fromEntries(found) }));
+      }
+      if (
+        found.length === trackable.length &&
+        found.every(([, status]) => TERMINAL_BATCH_STATUSES.has(status.status))
+      ) {
+        clearInterval(timer);
+      }
+    };
+    const timer = setInterval(() => void poll(), 2000);
+    void poll();
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [result]);
+
+  const toggleSession = (sessionId: string) => {
+    setSelectedSessionIds(previous =>
+      previous.includes(sessionId) ? previous.filter(id => id !== sessionId) : [...previous, sessionId],
+    );
+  };
+
+  const toggleContact = (contactId: string) => {
+    setSelectedContactIds(previous =>
+      previous.includes(contactId) ? previous.filter(id => id !== contactId) : [...previous, contactId],
+    );
+  };
+
+  const toggleRecurringDay = (day: number) => {
+    setRecDays(previous => (previous.includes(day) ? previous.filter(value => value !== day) : [...previous, day]));
+  };
+
+  const applyRecurringChoice = (scheduleId: string) => {
+    setRecurringChoice(scheduleId);
+    if (!scheduleId) return;
+    const found = recurringSchedules.find(schedule => schedule.id === scheduleId);
+    if (!found) return;
+    setRecName(found.name);
+    setRecPeriod(found.period);
+    setRecDays(found.daysOfWeek?.length ? found.daysOfWeek : [1]);
+    setRecDayOfMonth(String(found.dayOfMonth ?? 1));
+    setRecTime(found.timeOfDay);
+    setRecFrom(found.fromDate ?? '');
+    setRecTo(found.toDate ?? '');
+    setRecTimezone(found.timezone);
+  };
+
+  const periodSummary = (schedule: RecurringSchedule): string => {
+    if (schedule.period === 'weekly') {
+      const days = (schedule.daysOfWeek ?? []).map(day => t(`send.weekdays.${day}`)).join(', ');
+      return t('send.periodSummaryWeekly', { days, time: schedule.timeOfDay });
+    }
+    if (schedule.period === 'monthly') {
+      return t('send.periodSummaryMonthly', { day: schedule.dayOfMonth ?? 1, time: schedule.timeOfDay });
+    }
+    if (schedule.period === 'annually') {
+      return t('send.periodSummaryAnnually', { date: schedule.fromDate ?? '—', time: schedule.timeOfDay });
+    }
+    return t('send.periodSummaryDaily', { time: schedule.timeOfDay });
+  };
+
+  const validate = (): string | null => {
+    if (selectedSessionIds.length === 0) return t('send.errors.noDevice');
+
+    if (targetKind === 'input' && parsedInput.targets.length === 0) return t('send.errors.noTarget');
+    if (targetKind === 'contact' && selectedContactIds.length === 0) return t('send.errors.noContact');
+    if (targetKind === 'allContacts' && totalContacts === 0) return t('send.errors.noTarget');
+    if (targetKind === 'group' && !groupId) return t('send.errors.noGroup');
+    if (targetKind === 'waGroup' && (!waSessionId || !waGroupId)) return t('send.errors.noWaGroup');
+    if (targetKind === 'import') {
+      if (!importFile) return t('send.errors.noImportFile');
+      if (importGroupId === NEW_GROUP_VALUE ? !importNewGroupName.trim() : !importGroupId) {
+        return t('send.errors.noImportGroup');
+      }
+    }
+    if (targetKind === 'spreadsheet') {
+      if (!spreadsheetUrl.trim()) return t('send.errors.noSpreadsheetUrl');
+      if (!isHttpUrl(spreadsheetUrl.trim(), true)) return t('send.errors.invalidSpreadsheetUrl');
+    }
+
+    const delay = Number(delaySec);
+    if (!Number.isFinite(delay) || delay < 1 || delay > 600) return t('send.errors.invalidDelay');
+    if (delayToSec.trim()) {
+      const delayTo = Number(delayToSec);
+      if (!Number.isFinite(delayTo) || delayTo < delay || delayTo > 600) return t('send.errors.invalidDelayTo');
+    }
+    if (limitation.trim()) {
+      const limit = Number(limitation);
+      if (!Number.isInteger(limit) || limit < 1) return t('send.errors.invalidLimitation');
+    }
+    if (fileKind === 'input' && fileUrl.trim() && !isHttpUrl(fileUrl.trim())) {
+      return t('send.errors.invalidFileUrl');
+    }
+
+    if (recurringMode === 'once') {
+      if (scheduleKind === 'split') {
+        if (!scheduleAt || !isFutureDateTimeLocal(scheduleAt)) return t('send.errors.invalidSchedule');
+        const windowMinutes = Number(splitWindow);
+        if (!Number.isInteger(windowMinutes) || windowMinutes < 1 || windowMinutes > 10080) {
+          return t('send.errors.invalidSplit');
+        }
+      } else if (scheduleAt && !isFutureDateTimeLocal(scheduleAt)) {
+        return t('send.errors.invalidSchedule');
+      }
+    } else {
+      if (!recName.trim()) return t('send.errors.recurringName');
+      if (recPeriod === 'weekly' && recDays.length === 0) return t('send.errors.recurringDays');
+      if (recPeriod === 'monthly') {
+        const day = Number(recDayOfMonth);
+        if (!Number.isInteger(day) || day < 1 || day > 31) return t('send.errors.recurringDate');
+      }
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(recTime)) return t('send.errors.recurringTime');
+      if (recPeriod === 'annually' && !recFrom) return t('send.errors.recurringFrom');
+      if (recFrom && recTo && recFrom > recTo) return t('send.errors.recurringRange');
+    }
+
+    const hasFile = fileKind === 'pdf' || fileUrl.trim().length > 0;
+    if (messageKind === 'poll') {
+      if (!pollTemplateId) return t('send.errors.noPoll');
+      if (hasFile) return t('send.errors.pollWithFile');
+    } else if (messageKind === 'template') {
+      if (!templateId) return t('send.errors.noTemplate');
+    } else if (!messageText.trim() && !fileUrl.trim() && !(fileKind === 'pdf' && pdfText.trim())) {
+      return t('send.errors.emptyMessage');
+    }
+    return null;
+  };
+
+  const fetchAllContactIds = async (): Promise<string[]> => {
+    const ids: string[] = [];
+    let offset = 0;
+    const limit = 500;
+    for (;;) {
+      const page = await phonebookApi.listContacts({ limit, offset });
+      ids.push(...page.data.map(contact => contact.id));
+      offset += page.data.length;
+      if (ids.length >= page.total || page.data.length === 0) break;
+    }
+    return ids;
+  };
+
+  const buildPayload = async (): Promise<UnifiedSendPayload | null> => {
+    let targetSource: UnifiedSendPayload['targetSource'];
+    let targets: UnifiedSendPayload['targets'];
+    let contactIds: string[] | undefined;
+    let payloadGroupId: string | undefined;
+    let waGroup: UnifiedSendPayload['waGroup'];
+    let payloadSpreadsheetUrl: string | undefined;
+
+    if (targetKind === 'input') {
+      targetSource = 'input';
+      targets = parsedInput.targets;
+    } else if (targetKind === 'contact') {
+      targetSource = 'contacts';
+      contactIds = selectedContactIds;
+    } else if (targetKind === 'allContacts') {
+      targetSource = 'contacts';
+      contactIds = await fetchAllContactIds();
+      if (contactIds.length === 0) {
+        setValidationError(t('send.errors.noTarget'));
+        return null;
+      }
+    } else if (targetKind === 'group') {
+      targetSource = 'group';
+      payloadGroupId = groupId;
+    } else if (targetKind === 'waGroup') {
+      targetSource = 'waGroup';
+      waGroup = { sessionId: waSessionId, groupId: waGroupId };
+    } else if (targetKind === 'spreadsheet') {
+      targetSource = 'spreadsheet';
+      payloadSpreadsheetUrl = spreadsheetUrl.trim();
+    } else {
+      let finalGroupId = importGroupId;
+      let existingCount = groups.find(group => group.id === importGroupId)?.contactCount ?? 0;
+      if (importGroupId === NEW_GROUP_VALUE) {
+        const createdGroup = await createGroupMutation.mutateAsync(importNewGroupName.trim());
+        finalGroupId = createdGroup.id;
+        existingCount = 0;
+        setImportGroupId(createdGroup.id);
+      }
+      const imported = await importMutation.mutateAsync({
+        file: importFile as File,
+        groupId: finalGroupId,
+        countryCode: importCountryCode,
+      });
+      setImportResult(imported);
+      toast.success(t('send.toasts.importDone'));
+      if (imported.created === 0 && existingCount === 0) {
+        setValidationError(t('send.errors.importEmpty'));
+        return null;
+      }
+      targetSource = 'group';
+      payloadGroupId = finalGroupId;
+    }
+
+    const file: UnifiedSendPayload['file'] =
+      messageKind === 'poll'
+        ? undefined
+        : fileKind === 'pdf'
+          ? {
+              source: 'pdf',
+              ...(pdfText.trim() ? { pdfText } : {}),
+              ...(pdfFilename.trim() ? { filename: pdfFilename.trim() } : {}),
+            }
+          : fileUrl.trim()
+            ? { source: 'url', url: fileUrl.trim() }
+            : undefined;
+
+    const message: UnifiedSendPayload['message'] =
+      messageKind === 'template'
+        ? { source: 'template', templateId }
+        : messageKind === 'poll'
+          ? { source: 'poll', pollTemplateId }
+          : { source: 'input', ...(messageText.trim() ? { text: messageText } : {}) };
+
+    const schedule: UnifiedSendPayload['schedule'] =
+      recurringMode === 'once' && scheduleAt
+        ? {
+            at: new Date(scheduleAt).toISOString(),
+            ...(scheduleKind === 'split' ? { windowMinutes: Number(splitWindow) } : {}),
+          }
+        : undefined;
+
+    const recurring: RecurringSpec | undefined =
+      recurringMode === 'recurring'
+        ? {
+            name: recName.trim(),
+            period: recPeriod,
+            ...(recPeriod === 'weekly' ? { daysOfWeek: [...recDays].sort((a, b) => a - b) } : {}),
+            ...(recPeriod === 'monthly' ? { dayOfMonth: Number(recDayOfMonth) } : {}),
+            timeOfDay: recTime,
+            timezone: recTimezone,
+            ...(recFrom ? { fromDate: recFrom } : {}),
+            ...(recTo ? { toDate: recTo } : {}),
+          }
+        : undefined;
+
+    return {
+      sessionIds: selectedSessionIds,
+      targetSource,
+      ...(targets ? { targets } : {}),
+      ...(contactIds ? { contactIds } : {}),
+      ...(payloadGroupId ? { groupId: payloadGroupId } : {}),
+      ...(waGroup ? { waGroup } : {}),
+      ...(payloadSpreadsheetUrl ? { spreadsheetUrl: payloadSpreadsheetUrl } : {}),
+      ...(targetKind === 'input' || targetKind === 'spreadsheet' ? { countryCode } : {}),
+      message,
+      ...(file ? { file } : {}),
+      ...(limitation.trim() ? { limitation: Number(limitation) } : {}),
+      delayMs: Math.round(Number(delaySec) * 1000),
+      ...(delayToSec.trim() ? { delayToMs: Math.round(Number(delayToSec) * 1000) } : {}),
+      simulateTyping: typing,
+      ...(schedule ? { schedule } : {}),
+      ...(recurring ? { recurring } : {}),
+    };
+  };
+
+  const handleSend = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canWrite || sending) return;
+    setValidationError(null);
+    setSendError(null);
+    const error = validate();
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+    setSending(true);
+    try {
+      const payload = await buildPayload();
+      if (!payload) return;
+      const response = await sendApi.send(payload);
+      setResult(response);
+      setBatchStates({});
+      if (response.recurringScheduleId) {
+        toast.success(t('send.toasts.recurringCreated'));
+      } else if (response.batches?.some(batch => batch.status === 'scheduled')) {
+        toast.success(t('send.toasts.scheduled'));
+      } else {
+        toast.success(t('send.toasts.sent'));
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurringSchedules });
+      for (const sessionId of selectedSessionIds) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(sessionId) });
+      }
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : t('common.unknownError'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const resetForm = () => {
+    setSelectedSessionIds([]);
+    setDeviceSearch('');
+    setTargetKind('input');
+    setInputText('');
+    setCountryCode('62');
+    setContactSearch('');
+    setSelectedContactIds([]);
+    setGroupId('');
+    setWaGroupId('');
+    setImportFile(null);
+    setImportGroupId('');
+    setImportNewGroupName('');
+    setImportCountryCode('62');
+    setImportResult(null);
+    setSpreadsheetUrl('');
+    setDelaySec('3');
+    setDelayToSec('');
+    setFileKind('input');
+    setFileUrl('');
+    setPdfText('');
+    setPdfFilename('');
+    setLimitation('');
+    setScheduleKind('schedule');
+    setScheduleAt('');
+    setSplitWindow('60');
+    setMessageKind('input');
+    setMessageText('');
+    setTemplateId('');
+    setPollTemplateId('');
+    setRecurringMode('once');
+    setRecurringChoice('');
+    setRecName('');
+    setRecPeriod('daily');
+    setRecDays([1]);
+    setRecDayOfMonth('1');
+    setRecTime('09:00');
+    setRecFrom('');
+    setRecTo('');
+    setTyping(false);
+    setValidationError(null);
+    setSendError(null);
+    setResult(null);
+    setBatchStates({});
+  };
+
+  const handleReschedule = async (row: ScheduledRow) => {
+    if (!editingScheduleAt || !isFutureDateTimeLocal(editingScheduleAt)) {
+      toast.error(t('send.errors.invalidSchedule'));
+      return;
+    }
+    try {
+      await rescheduleMutation.mutateAsync({
+        sessionId: row.sessionId,
+        batchId: row.batchId,
+        scheduleAt: new Date(editingScheduleAt).toISOString(),
+      });
+      setEditingBatchKey(null);
+      toast.success(t('send.toasts.rescheduled'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    }
+  };
+
+  const handleCancelBatch = async () => {
+    if (!cancelTarget) return;
+    try {
+      await cancelBatchMutation.mutateAsync({ sessionId: cancelTarget.sessionId, batchId: cancelTarget.batchId });
+      setCancelTarget(null);
+      toast.success(t('send.toasts.cancelled'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    }
+  };
+
+  const handleToggleRecurring = async (schedule: RecurringSchedule, enabled: boolean) => {
+    try {
+      await updateRecurringMutation.mutateAsync({ id: schedule.id, data: { enabled } });
+      toast.success(t('send.toasts.recurringUpdated'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    }
+  };
+
+  const handleRunRecurring = async (schedule: RecurringSchedule) => {
+    try {
+      await runRecurringMutation.mutateAsync(schedule.id);
+      toast.success(t('send.toasts.runStarted'));
+      for (const session of sessions) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(session.id) });
+      }
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    }
+  };
+
+  const handleDeleteRecurring = async () => {
+    if (!deleteRecurringTarget) return;
+    try {
+      await deleteRecurringMutation.mutateAsync(deleteRecurringTarget.id);
+      setDeleteRecurringTarget(null);
+      toast.success(t('send.toasts.recurringDeleted'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    }
+  };
+
+  if (sessionsQuery.isLoading) {
+    return (
+      <div className="send-page send-loading">
+        <Loader2 className="animate-spin" size={32} />
+      </div>
+    );
+  }
+
+  const targetOptions: { value: TargetKind; label: string }[] = [
+    { value: 'input', label: t('send.targets.input') },
+    { value: 'contact', label: t('send.targets.contact') },
+    { value: 'allContacts', label: t('send.targets.allContacts') },
+    { value: 'group', label: t('send.targets.group') },
+    { value: 'waGroup', label: t('send.targets.waGroup') },
+    { value: 'import', label: t('send.targets.import') },
+    { value: 'spreadsheet', label: t('send.targets.spreadsheet') },
+  ];
+
+  return (
+    <div className="send-page">
+      <PageHeader title={t('send.title')} subtitle={t('send.subtitle')} />
+
+      <form className="send-form" onSubmit={handleSend}>
+        <section className="send-section">
+          <span className="send-label">{t('send.device')}</span>
+          <div className="send-multiselect" ref={deviceRef}>
+            <button
+              id="send-device-button"
+              type="button"
+              className="send-multiselect-button"
+              onClick={() => setDeviceOpen(open => !open)}
+              aria-expanded={deviceOpen}
+              disabled={!canWrite}
+            >
+              <span>
+                {selectedSessionIds.length > 0
+                  ? t('send.devicesSelected', { count: selectedSessionIds.length })
+                  : t('send.devicePlaceholder')}
+              </span>
+              <ChevronDown size={16} />
+            </button>
+            {deviceOpen && (
+              <div className="send-multiselect-panel">
+                <div className="send-search">
+                  <Search size={16} />
+                  <input
+                    value={deviceSearch}
+                    onChange={event => setDeviceSearch(event.target.value)}
+                    placeholder={t('send.deviceSearch')}
+                    aria-label={t('send.deviceSearch')}
+                  />
+                </div>
+                <div className="send-multiselect-actions">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setSelectedSessionIds(sessions.map(session => session.id))}
+                  >
+                    {t('send.selectAll')}
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setSelectedSessionIds([])}>
+                    {t('send.selectNone')}
+                  </button>
+                </div>
+                <div className="send-option-list">
+                  {sessions.length === 0 ? (
+                    <p className="send-hint">{t('send.noDevices')}</p>
+                  ) : (
+                    filteredSessions.map(session => (
+                      <label key={session.id} className="send-check-row">
+                        <input
+                          type="checkbox"
+                          checked={selectedSessionIds.includes(session.id)}
+                          onChange={() => toggleSession(session.id)}
+                        />
+                        <span className="send-check-main">
+                          <span>{session.name}</span>
+                          <small>{session.phone || session.id}</small>
+                        </span>
+                        <span className={`send-badge ${session.status === 'ready' ? 'ready' : 'muted'}`}>
+                          {t(`sessionStatus.${session.status}`, { defaultValue: session.status })}
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.selectTarget')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.selectTarget')}>
+            {targetOptions.map(option => (
+              <label key={option.value} className={targetKind === option.value ? 'active' : ''}>
+                <input
+                  type="radio"
+                  name="send-target"
+                  value={option.value}
+                  checked={targetKind === option.value}
+                  onChange={() => setTargetKind(option.value)}
+                  disabled={!canWrite}
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+
+          {targetKind === 'input' && (
+            <div className="send-panel">
+              <div className="send-grid two">
+                <div className="send-field">
+                  <label htmlFor="send-input-country">{t('send.country')}</label>
+                  <select
+                    id="send-input-country"
+                    value={countryCode}
+                    onChange={event => setCountryCode(event.target.value)}
+                    disabled={!canWrite}
+                  >
+                    {PHONE_COUNTRIES.map(country => (
+                      <option key={country.code} value={country.code}>
+                        {country.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="send-field send-counts" aria-live="polite">
+                  <span>{t('send.parsedCount', { count: parsedInput.targets.length })}</span>
+                  {parsedInput.invalid > 0 && (
+                    <span className="send-warning">{t('send.invalidLines', { count: parsedInput.invalid })}</span>
+                  )}
+                </div>
+              </div>
+              <textarea
+                value={inputText}
+                onChange={event => setInputText(event.target.value)}
+                placeholder={t('send.inputPlaceholder')}
+                aria-label={t('send.targets.input')}
+                rows={6}
+                disabled={!canWrite}
+              />
+              <p className="send-hint">{t('send.inputHint')}</p>
+            </div>
+          )}
+
+          {targetKind === 'contact' && (
+            <div className="send-panel">
+              <div className="send-search">
+                <Search size={16} />
+                <input
+                  value={contactSearch}
+                  onChange={event => setContactSearch(event.target.value)}
+                  placeholder={t('send.contactSearch')}
+                  aria-label={t('send.contactSearch')}
+                  disabled={!canWrite}
+                />
+              </div>
+              <p className="send-hint">{t('send.contactsSelected', { count: selectedContactIds.length })}</p>
+              <div className="send-option-list bordered">
+                {contactResultsQuery.isLoading ? (
+                  <p className="send-hint">{t('send.loadingContacts')}</p>
+                ) : contactResults.length === 0 ? (
+                  <p className="send-hint">{t('send.noContacts')}</p>
+                ) : (
+                  contactResults.map(contact => (
+                    <label key={contact.id} className="send-check-row">
+                      <input
+                        type="checkbox"
+                        checked={selectedContactIds.includes(contact.id)}
+                        onChange={() => toggleContact(contact.id)}
+                        disabled={!canWrite}
+                      />
+                      <span className="send-check-main">
+                        <span>{contact.name || contact.phone}</span>
+                        <small>
+                          {contact.phone}
+                          {contact.groupId && groupNameById.get(contact.groupId)
+                            ? ` · ${groupNameById.get(contact.groupId)}`
+                            : ''}
+                        </small>
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {targetKind === 'allContacts' && (
+            <div className="send-panel">
+              <p className="send-info">{t('send.allContactsInfo', { count: totalContacts })}</p>
+            </div>
+          )}
+
+          {targetKind === 'group' && (
+            <div className="send-panel">
+              <div className="send-field">
+                <label htmlFor="send-group">{t('send.targets.group')}</label>
+                <select
+                  id="send-group"
+                  value={groupId}
+                  onChange={event => setGroupId(event.target.value)}
+                  disabled={!canWrite}
+                >
+                  <option value="">{t('send.selectGroup')}</option>
+                  {groups.map(group => (
+                    <option key={group.id} value={group.id}>
+                      {t('send.groupOption', { name: group.name, count: group.contactCount })}
+                    </option>
+                  ))}
+                </select>
+                {groups.length === 0 && <p className="send-hint">{t('send.noGroups')}</p>}
+              </div>
+            </div>
+          )}
+
+          {targetKind === 'waGroup' && (
+            <div className="send-panel send-grid two">
+              <div className="send-field">
+                <label htmlFor="send-wa-session">{t('send.session')}</label>
+                <select
+                  id="send-wa-session"
+                  value={waSessionId}
+                  onChange={event => {
+                    setWaSessionId(event.target.value);
+                    setWaGroupId('');
+                  }}
+                  disabled={!canWrite}
+                >
+                  <option value="">{t('send.selectSession')}</option>
+                  {sessions.map(session => (
+                    <option key={session.id} value={session.id}>
+                      {session.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="send-field">
+                <label htmlFor="send-wa-group">{t('send.targets.waGroup')}</label>
+                <select
+                  id="send-wa-group"
+                  value={waGroupId}
+                  onChange={event => setWaGroupId(event.target.value)}
+                  disabled={!canWrite || !waSessionId}
+                >
+                  <option value="">{t('send.selectWaGroup')}</option>
+                  {(waGroupsQuery.data ?? []).map(group => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+                {waGroupsQuery.isLoading ? (
+                  <p className="send-hint">{t('send.loadingGroups')}</p>
+                ) : waSessionId && (waGroupsQuery.data ?? []).length === 0 ? (
+                  <p className="send-hint">{t('send.noWaGroups')}</p>
+                ) : null}
+              </div>
+            </div>
+          )}
+
+          {targetKind === 'import' && (
+            <div className="send-panel">
+              <p className="send-info">
+                <strong>{t('send.spreadsheetImport')}</strong> — {t('send.importFormat')}
+              </p>
+              <div className="send-grid two">
+                <div className="send-field">
+                  <label htmlFor="send-import-file">{t('send.importFile')}</label>
+                  <input
+                    id="send-import-file"
+                    type="file"
+                    accept=".xlsx,.csv,.txt"
+                    onChange={event => setImportFile(event.target.files?.[0] ?? null)}
+                    disabled={!canWrite}
+                  />
+                  {importFile && <p className="send-hint">{importFile.name}</p>}
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-import-country">{t('send.country')}</label>
+                  <select
+                    id="send-import-country"
+                    value={importCountryCode}
+                    onChange={event => setImportCountryCode(event.target.value)}
+                    disabled={!canWrite}
+                  >
+                    {PHONE_COUNTRIES.map(country => (
+                      <option key={country.code} value={country.code}>
+                        {country.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-import-group">{t('send.importGroup')}</label>
+                  <select
+                    id="send-import-group"
+                    value={importGroupId}
+                    onChange={event => setImportGroupId(event.target.value)}
+                    disabled={!canWrite}
+                  >
+                    <option value="">{t('send.selectGroup')}</option>
+                    {groups.map(group => (
+                      <option key={group.id} value={group.id}>
+                        {t('send.groupOption', { name: group.name, count: group.contactCount })}
+                      </option>
+                    ))}
+                    <option value={NEW_GROUP_VALUE}>{t('send.createNewGroup')}</option>
+                  </select>
+                </div>
+                {importGroupId === NEW_GROUP_VALUE && (
+                  <div className="send-field">
+                    <label htmlFor="send-import-new-group">{t('send.newGroupName')}</label>
+                    <input
+                      id="send-import-new-group"
+                      value={importNewGroupName}
+                      onChange={event => setImportNewGroupName(event.target.value)}
+                      placeholder={t('send.newGroupPlaceholder')}
+                      disabled={!canWrite}
+                    />
+                  </div>
+                )}
+              </div>
+              {importResult && (
+                <div className="send-import-result" aria-live="polite">
+                  <p>{t('send.importResult', { created: importResult.created, skipped: importResult.skipped })}</p>
+                  {importResult.errors.length > 0 && (
+                    <>
+                      <p>{t('send.importErrors')}</p>
+                      <ul>
+                        {importResult.errors.slice(0, 10).map((error, index) => (
+                          <li key={`${error.phone}-${index}`}>
+                            {error.phone}: {error.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {targetKind === 'spreadsheet' && (
+            <div className="send-panel">
+              <div className="send-field">
+                <label htmlFor="send-spreadsheet-url">{t('send.spreadsheetUrl')}</label>
+                <input
+                  id="send-spreadsheet-url"
+                  type="url"
+                  value={spreadsheetUrl}
+                  onChange={event => setSpreadsheetUrl(event.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  disabled={!canWrite}
+                />
+                <p className="send-hint">{t('send.spreadsheetHint')}</p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="send-section send-grid two">
+          <div className="send-field">
+            <label className="send-label" htmlFor="send-delay">
+              {t('send.delay')}
+            </label>
+            <input
+              id="send-delay"
+              type="number"
+              min={1}
+              max={600}
+              step={1}
+              value={delaySec}
+              onChange={event => setDelaySec(event.target.value)}
+              disabled={!canWrite}
+            />
+            <p className="send-hint">{t('send.seconds')}</p>
+          </div>
+          <div className="send-field">
+            <label className="send-label" htmlFor="send-delay-to">
+              {t('send.delayTo')}
+            </label>
+            <input
+              id="send-delay-to"
+              type="number"
+              min={1}
+              max={600}
+              step={1}
+              value={delayToSec}
+              onChange={event => setDelayToSec(event.target.value)}
+              disabled={!canWrite}
+            />
+            <p className="send-hint">{t('send.delayHint')}</p>
+          </div>
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.fileSource')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.fileSource')}>
+            <label className={fileKind === 'input' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-file-source"
+                checked={fileKind === 'input'}
+                onChange={() => setFileKind('input')}
+                disabled={!canWrite}
+              />
+              {t('send.fileInput')}
+            </label>
+            <label className={fileKind === 'pdf' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-file-source"
+                checked={fileKind === 'pdf'}
+                onChange={() => setFileKind('pdf')}
+                disabled={!canWrite}
+              />
+              {t('send.filePdf')}
+            </label>
+          </div>
+          {fileKind === 'input' ? (
+            <div className="send-field">
+              <label htmlFor="send-file-url">{t('send.fileUrl')}</label>
+              <input
+                id="send-file-url"
+                type="url"
+                value={fileUrl}
+                onChange={event => setFileUrl(event.target.value)}
+                placeholder={t('send.fileUrlPlaceholder')}
+                disabled={!canWrite}
+              />
+            </div>
+          ) : (
+            <div className="send-grid two">
+              <div className="send-field">
+                <label htmlFor="send-pdf-text">{t('send.pdfText')}</label>
+                <textarea
+                  id="send-pdf-text"
+                  value={pdfText}
+                  onChange={event => setPdfText(event.target.value)}
+                  placeholder={t('send.pdfTextPlaceholder')}
+                  rows={5}
+                  disabled={!canWrite}
+                />
+              </div>
+              <div className="send-field">
+                <label htmlFor="send-pdf-filename">{t('send.pdfFilename')}</label>
+                <input
+                  id="send-pdf-filename"
+                  value={pdfFilename}
+                  onChange={event => setPdfFilename(event.target.value)}
+                  placeholder={t('send.pdfFilenamePlaceholder')}
+                  disabled={!canWrite}
+                />
+              </div>
+            </div>
+          )}
+          <div className="send-field send-limitation">
+            <label className="send-label" htmlFor="send-limitation">
+              {t('send.limitation')}
+            </label>
+            <input
+              id="send-limitation"
+              type="number"
+              min={1}
+              step={1}
+              value={limitation}
+              onChange={event => setLimitation(event.target.value)}
+              placeholder={t('send.limitationPlaceholder')}
+              disabled={!canWrite}
+            />
+            <p className="send-hint">{t('send.limitationHint')}</p>
+          </div>
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.typeSchedule')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.typeSchedule')}>
+            <label className={scheduleKind === 'schedule' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-schedule-kind"
+                checked={scheduleKind === 'schedule'}
+                onChange={() => setScheduleKind('schedule')}
+                disabled={!canWrite}
+              />
+              {t('send.schedule')}
+            </label>
+            <label className={scheduleKind === 'split' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-schedule-kind"
+                checked={scheduleKind === 'split'}
+                onChange={() => setScheduleKind('split')}
+                disabled={!canWrite}
+              />
+              {t('send.split')}
+            </label>
+          </div>
+          <div className="send-grid two">
+            <div className="send-field">
+              <label htmlFor="send-schedule-at">{t('send.scheduleAt')}</label>
+              <input
+                id="send-schedule-at"
+                type="datetime-local"
+                value={scheduleAt}
+                onChange={event => setScheduleAt(event.target.value)}
+                disabled={!canWrite || recurringMode === 'recurring'}
+              />
+              <p className="send-hint">{t('send.scheduleHint')}</p>
+            </div>
+            {scheduleKind === 'split' && (
+              <div className="send-field">
+                <label htmlFor="send-split-window">{t('send.splitWindow')}</label>
+                <input
+                  id="send-split-window"
+                  type="number"
+                  min={1}
+                  max={10080}
+                  step={1}
+                  value={splitWindow}
+                  onChange={event => setSplitWindow(event.target.value)}
+                  disabled={!canWrite || recurringMode === 'recurring'}
+                />
+                <p className="send-hint">{t('send.splitWindowHint')}</p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.messageSource')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.messageSource')}>
+            <label className={messageKind === 'input' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-message-source"
+                checked={messageKind === 'input'}
+                onChange={() => setMessageKind('input')}
+                disabled={!canWrite}
+              />
+              {t('send.messageInput')}
+            </label>
+            <label className={messageKind === 'template' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-message-source"
+                checked={messageKind === 'template'}
+                onChange={() => setMessageKind('template')}
+                disabled={!canWrite}
+              />
+              {t('send.messageTemplate')}
+            </label>
+            <label className={messageKind === 'poll' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-message-source"
+                checked={messageKind === 'poll'}
+                onChange={() => setMessageKind('poll')}
+                disabled={!canWrite}
+              />
+              {t('send.messagePoll')}
+            </label>
+          </div>
+
+          {messageKind === 'input' && (
+            <div className="send-field">
+              <label htmlFor="send-message">{t('send.message')}</label>
+              <textarea
+                id="send-message"
+                value={messageText}
+                onChange={event => setMessageText(event.target.value)}
+                placeholder={t('send.messagePlaceholder')}
+                rows={6}
+                disabled={!canWrite}
+              />
+              <p className="send-hint">{t('send.variablesHint')}</p>
+            </div>
+          )}
+
+          {messageKind === 'template' && (
+            <div className="send-panel">
+              <div className="send-field">
+                <label htmlFor="send-template">{t('send.messageTemplate')}</label>
+                <select
+                  id="send-template"
+                  value={templateId}
+                  onChange={event => setTemplateId(event.target.value)}
+                  disabled={!canWrite}
+                >
+                  <option value="">{t('send.selectTemplate')}</option>
+                  {templates.map(template => (
+                    <option key={template.id} value={template.id}>
+                      {template.sessionName ? `${template.name} · ${template.sessionName}` : template.name}
+                    </option>
+                  ))}
+                </select>
+                {templates.length === 0 && <p className="send-hint">{t('send.noTemplates')}</p>}
+              </div>
+              {selectedTemplate && (
+                <div className="send-preview">
+                  <span>{t('send.templatePreview')}</span>
+                  <pre>
+                    {[selectedTemplate.header, selectedTemplate.body, selectedTemplate.footer]
+                      .filter(Boolean)
+                      .join('\n\n')}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {messageKind === 'poll' && (
+            <div className="send-panel">
+              <div className="send-field">
+                <label htmlFor="send-poll">{t('send.messagePoll')}</label>
+                <select
+                  id="send-poll"
+                  value={pollTemplateId}
+                  onChange={event => setPollTemplateId(event.target.value)}
+                  disabled={!canWrite}
+                >
+                  <option value="">{t('send.selectPoll')}</option>
+                  {pollTemplates.map(poll => (
+                    <option key={poll.id} value={poll.id}>
+                      {poll.name}
+                    </option>
+                  ))}
+                </select>
+                {pollTemplates.length === 0 && <p className="send-hint">{t('send.noPolls')}</p>}
+              </div>
+              {selectedPoll && (
+                <div className="send-preview">
+                  <span>{t('send.pollPreview')}</span>
+                  <p>{selectedPoll.message}</p>
+                  <ol>
+                    {selectedPoll.choices.map((choice, index) => (
+                      <li key={`${choice}-${index}`}>{choice}</li>
+                    ))}
+                  </ol>
+                  <span className="send-badge muted">
+                    {selectedPoll.multipleSelect ? t('send.pollMultiple') : t('send.pollSingle')}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.recurring')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.recurring')}>
+            <label className={recurringMode === 'once' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-recurring-mode"
+                checked={recurringMode === 'once'}
+                onChange={() => setRecurringMode('once')}
+                disabled={!canWrite}
+              />
+              {t('send.sendOnce')}
+            </label>
+            <label className={recurringMode === 'recurring' ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-recurring-mode"
+                checked={recurringMode === 'recurring'}
+                onChange={() => setRecurringMode('recurring')}
+                disabled={!canWrite}
+              />
+              {t('send.recurring')}
+            </label>
+          </div>
+          {recurringMode === 'recurring' && (
+            <div className="send-panel">
+              <p className="send-hint">{t('send.recurringHint')}</p>
+              <div className="send-grid two">
+                <div className="send-field">
+                  <label htmlFor="send-recurring-choice">{t('send.selectRecurring')}</label>
+                  <select
+                    id="send-recurring-choice"
+                    value={recurringChoice}
+                    onChange={event => applyRecurringChoice(event.target.value)}
+                    disabled={!canWrite}
+                  >
+                    <option value="">{t('send.newRecurring')}</option>
+                    {recurringSchedules.map(schedule => (
+                      <option key={schedule.id} value={schedule.id}>
+                        {schedule.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-recurring-name">{t('send.recurringName')}</label>
+                  <input
+                    id="send-recurring-name"
+                    value={recName}
+                    onChange={event => setRecName(event.target.value)}
+                    disabled={!canWrite}
+                  />
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-recurring-period">{t('send.period')}</label>
+                  <select
+                    id="send-recurring-period"
+                    value={recPeriod}
+                    onChange={event => setRecPeriod(event.target.value as RecurringPeriod)}
+                    disabled={!canWrite}
+                  >
+                    <option value="daily">{t('send.periods.daily')}</option>
+                    <option value="weekly">{t('send.periods.weekly')}</option>
+                    <option value="monthly">{t('send.periods.monthly')}</option>
+                    <option value="annually">{t('send.periods.annually')}</option>
+                  </select>
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-recurring-time">{t('send.time')}</label>
+                  <input
+                    id="send-recurring-time"
+                    type="time"
+                    value={recTime}
+                    onChange={event => setRecTime(event.target.value)}
+                    disabled={!canWrite}
+                  />
+                </div>
+              </div>
+              {recPeriod === 'weekly' && (
+                <div className="send-field">
+                  <span className="send-field-label">{t('send.day')}</span>
+                  <div className="send-day-grid">
+                    {[0, 1, 2, 3, 4, 5, 6].map(day => (
+                      <label key={day} className="send-check-row compact">
+                        <input
+                          type="checkbox"
+                          checked={recDays.includes(day)}
+                          onChange={() => toggleRecurringDay(day)}
+                          disabled={!canWrite}
+                        />
+                        {t(`send.weekdays.${day}`)}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {recPeriod === 'monthly' && (
+                <div className="send-field send-narrow">
+                  <label htmlFor="send-recurring-date">{t('send.date')}</label>
+                  <input
+                    id="send-recurring-date"
+                    type="number"
+                    min={1}
+                    max={31}
+                    step={1}
+                    value={recDayOfMonth}
+                    onChange={event => setRecDayOfMonth(event.target.value)}
+                    disabled={!canWrite}
+                  />
+                </div>
+              )}
+              <div className="send-grid two">
+                <div className="send-field">
+                  <label htmlFor="send-recurring-from">{t('send.fromDate')}</label>
+                  <input
+                    id="send-recurring-from"
+                    type="date"
+                    value={recFrom}
+                    onChange={event => setRecFrom(event.target.value)}
+                    disabled={!canWrite}
+                  />
+                </div>
+                <div className="send-field">
+                  <label htmlFor="send-recurring-to">{t('send.toDate')}</label>
+                  <input
+                    id="send-recurring-to"
+                    type="date"
+                    value={recTo}
+                    onChange={event => setRecTo(event.target.value)}
+                    disabled={!canWrite}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="send-section">
+          <span className="send-label">{t('send.typing')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.typing')}>
+            <label className={!typing ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-typing"
+                checked={!typing}
+                onChange={() => setTyping(false)}
+                disabled={!canWrite}
+              />
+              {t('send.off')}
+            </label>
+            <label className={typing ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-typing"
+                checked={typing}
+                onChange={() => setTyping(true)}
+                disabled={!canWrite}
+              />
+              {t('send.on')}
+            </label>
+          </div>
+        </section>
+
+        {validationError && (
+          <div className="send-alert error" role="alert">
+            <AlertTriangle size={18} />
+            <span>{validationError}</span>
+          </div>
+        )}
+        {sendError && (
+          <div className="send-alert error" role="alert">
+            <AlertTriangle size={18} />
+            <span>{sendError}</span>
+          </div>
+        )}
+
+        <div className="send-actions">
+          <button type="button" className="btn-secondary" onClick={resetForm} disabled={sending}>
+            <RotateCcw size={16} />
+            {t('send.reset')}
+          </button>
+          <button type="submit" className="btn-primary" disabled={!canWrite || sending}>
+            {sending ? <Loader2 size={18} className="animate-spin" /> : <SendIcon size={18} />}
+            {canWrite ? (sending ? t('send.sending') : t('send.send')) : t('send.viewOnly')}
+          </button>
+        </div>
+      </form>
+
+      {result && (
+        <section className="send-card" aria-live="polite">
+          <div className="send-card-header">
+            <h2>{t('send.resultTitle')}</h2>
+            <span>{t('send.totalTargets', { count: result.totalTargets })}</span>
+          </div>
+          {result.recurringScheduleId ? (
+            <p className="send-info">
+              <Check size={16} /> {t('send.recurringCreated')} · {t('send.nextRun')}:{' '}
+              {formatDateTime(result.nextRunAt, i18n.language)}
+            </p>
+          ) : (
+            <div className="send-table-wrap">
+              <table className="send-table">
+                <thead>
+                  <tr>
+                    <th>{t('send.session')}</th>
+                    <th>{t('send.batch')}</th>
+                    <th>{t('send.targetCount')}</th>
+                    <th>{t('send.status')}</th>
+                    <th>{t('send.progressTitle')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(result.batches ?? []).map(batch => {
+                    const live = batchStates[batch.batchId];
+                    const status = live?.status ?? batch.status;
+                    const progress = live?.progress;
+                    const percent =
+                      progress && progress.total > 0
+                        ? Math.round(((progress.sent + progress.failed + progress.cancelled) / progress.total) * 100)
+                        : 0;
+                    return (
+                      <tr key={batch.batchId}>
+                        <td>{sessionNameById.get(batch.sessionId) ?? batch.sessionId}</td>
+                        <td className="send-mono" title={batch.batchId}>
+                          {batch.batchId.slice(0, 8)}
+                        </td>
+                        <td>{batch.targetCount}</td>
+                        <td>
+                          <span className={`send-badge ${status}`}>
+                            {t(`send.batchStatus.${status}`, { defaultValue: status })}
+                          </span>
+                          {status === 'scheduled' && (
+                            <span className="send-subtext">
+                              {formatDateTime(live?.scheduledAt ?? batch.scheduledAt, i18n.language)}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {progress ? (
+                            <>
+                              <div className="send-progress" aria-hidden="true">
+                                <span style={{ width: `${percent}%` }} />
+                              </div>
+                              <span className="send-subtext">
+                                {t('send.progress', {
+                                  sent: progress.sent,
+                                  total: progress.total,
+                                  failed: progress.failed,
+                                  pending: progress.pending,
+                                })}
+                              </span>
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="send-card">
+        <div className="send-card-header">
+          <h2>
+            <CalendarClock size={18} /> {t('send.scheduledTitle')}
+          </h2>
+          <span>{scheduledRows.length}</span>
+        </div>
+        {scheduledLoading && scheduledRows.length === 0 ? (
+          <p className="send-hint">{t('common.loading')}</p>
+        ) : scheduledRows.length === 0 ? (
+          <p className="send-hint">{t('send.scheduledEmpty')}</p>
+        ) : (
+          <div className="send-table-wrap">
+            <table className="send-table">
+              <thead>
+                <tr>
+                  <th>{t('send.session')}</th>
+                  <th>{t('send.batch')}</th>
+                  <th>{t('send.targetCount')}</th>
+                  <th>{t('send.scheduledAt')}</th>
+                  <th>{t('send.window')}</th>
+                  <th>{t('send.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scheduledRows.map(row => {
+                  const key = `${row.sessionId}:${row.batchId}`;
+                  const editing = editingBatchKey === key;
+                  return (
+                    <tr key={key}>
+                      <td>{row.sessionName}</td>
+                      <td className="send-mono" title={row.batchId}>
+                        {row.batchId.slice(0, 8)}
+                      </td>
+                      <td>{row.totalMessages}</td>
+                      <td>{formatDateTime(row.scheduledAt, i18n.language)}</td>
+                      <td>
+                        {row.scheduleWindowMinutes > 0
+                          ? t('send.windowMinutes', { count: row.scheduleWindowMinutes })
+                          : '—'}
+                      </td>
+                      <td>
+                        {editing ? (
+                          <div className="send-inline-actions">
+                            <input
+                              type="datetime-local"
+                              value={editingScheduleAt}
+                              onChange={event => setEditingScheduleAt(event.target.value)}
+                              aria-label={`${t('send.reschedule')} ${row.batchId}`}
+                            />
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              onClick={() => void handleReschedule(row)}
+                              disabled={!canWrite || rescheduleMutation.isPending}
+                            >
+                              {t('send.save')}
+                            </button>
+                            <button type="button" className="btn-secondary" onClick={() => setEditingBatchKey(null)}>
+                              {t('common.cancel')}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="send-inline-actions">
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => {
+                                setEditingBatchKey(key);
+                                setEditingScheduleAt(row.scheduledAt ? toDateTimeLocalValue(row.scheduledAt) : '');
+                              }}
+                              disabled={!canWrite}
+                            >
+                              {t('send.reschedule')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-danger"
+                              onClick={() => setCancelTarget(row)}
+                              disabled={!canWrite}
+                            >
+                              {t('send.cancelSend')}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="send-card">
+        <div className="send-card-header">
+          <h2>{t('send.recurringTitle')}</h2>
+          <span>{recurringSchedules.length}</span>
+        </div>
+        {recurringQuery.isLoading ? (
+          <p className="send-hint">{t('common.loading')}</p>
+        ) : recurringSchedules.length === 0 ? (
+          <p className="send-hint">{t('send.recurringEmpty')}</p>
+        ) : (
+          <div className="send-table-wrap">
+            <table className="send-table">
+              <thead>
+                <tr>
+                  <th>{t('common.name')}</th>
+                  <th>{t('send.period')}</th>
+                  <th>{t('send.nextRun')}</th>
+                  <th>{t('send.enabled')}</th>
+                  <th>{t('send.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recurringSchedules.map(schedule => (
+                  <tr key={schedule.id}>
+                    <td>
+                      <span>{schedule.name}</span>
+                      <span className="send-subtext">
+                        {t('send.lastRun')}:{' '}
+                        {schedule.lastRunAt ? formatDateTime(schedule.lastRunAt, i18n.language) : t('common.never')}
+                      </span>
+                    </td>
+                    <td>{periodSummary(schedule)}</td>
+                    <td>{formatDateTime(schedule.nextRunAt, i18n.language)}</td>
+                    <td>
+                      <label className="send-toggle">
+                        <input
+                          type="checkbox"
+                          checked={schedule.enabled}
+                          onChange={event => void handleToggleRecurring(schedule, event.target.checked)}
+                          disabled={!canWrite || updateRecurringMutation.isPending}
+                          aria-label={`${schedule.name} ${t('send.enabled')}`}
+                        />
+                        <span>{schedule.enabled ? t('send.enabled') : t('send.disabled')}</span>
+                      </label>
+                    </td>
+                    <td>
+                      <div className="send-inline-actions">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => void handleRunRecurring(schedule)}
+                          disabled={!canWrite || runRecurringMutation.isPending}
+                        >
+                          <Play size={16} />
+                          {t('send.runNow')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-danger"
+                          onClick={() => setDeleteRecurringTarget(schedule)}
+                          disabled={!canWrite}
+                          aria-label={`${t('common.delete')} ${schedule.name}`}
+                        >
+                          <Trash2 size={16} />
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {cancelTarget && (
+        <Modal
+          open
+          onClose={() => setCancelTarget(null)}
+          title={t('send.cancelConfirmTitle')}
+          className="modal-sm"
+          closeLabel={t('common.close')}
+          footer={
+            <>
+              <button type="button" className="btn-secondary" onClick={() => setCancelTarget(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => void handleCancelBatch()}
+                disabled={cancelBatchMutation.isPending}
+              >
+                {cancelBatchMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
+                {t('send.cancelSend')}
+              </button>
+            </>
+          }
+        >
+          <p>{t('send.cancelConfirm')}</p>
+        </Modal>
+      )}
+
+      {deleteRecurringTarget && (
+        <Modal
+          open
+          onClose={() => setDeleteRecurringTarget(null)}
+          title={t('send.deleteRecurringTitle')}
+          className="modal-sm"
+          closeLabel={t('common.close')}
+          footer={
+            <>
+              <button type="button" className="btn-secondary" onClick={() => setDeleteRecurringTarget(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => void handleDeleteRecurring()}
+                disabled={deleteRecurringMutation.isPending}
+              >
+                {deleteRecurringMutation.isPending ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <Trash2 size={18} />
+                )}
+                {t('common.delete')}
+              </button>
+            </>
+          }
+        >
+          <p>{t('send.deleteRecurringConfirm', { name: deleteRecurringTarget.name })}</p>
+        </Modal>
+      )}
+    </div>
+  );
+}

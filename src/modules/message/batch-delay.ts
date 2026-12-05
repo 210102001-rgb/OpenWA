@@ -77,3 +77,25 @@ export function computeMessageDelay(
   const delay = hitung();
   return floorMs > 0 ? Math.max(delay, floorMs) : delay;
 }
+
+/**
+ * Fonnte-style "Type Schedule: Split" spreading. Item `index` (0-based) of `total` is due
+ * `floor(index * windowMs / total)` into the window, so the EXTRA sleep inserted before item
+ * `index` (on top of the normal pacing delay) is the increment between consecutive due
+ * offsets: `floor(index * W / N) - floor((index - 1) * W / N)`. Cumulative extra sleep before
+ * item i therefore equals floor(i * W / N) and the whole batch spreads across the window
+ * instead of compounding past it. Item 0 and a zero/absent window add nothing.
+ */
+export function splitWindowExtraDelayMs(index: number, total: number, windowMs: number): number {
+  if (index <= 0 || total <= 0 || windowMs <= 0) return 0;
+  const dueOffset = (i: number): number => Math.floor((i * windowMs) / total);
+  return dueOffset(index) - dueOffset(index - 1);
+}
+
+/**
+ * How long the Fonnte-style "Typing" indicator stays up before a bulk item sends:
+ * length-scaled (30 ms/char) and clamped to [500, 3000] ms.
+ */
+export function typingDurationMs(textLength: number): number {
+  return Math.min(3000, Math.max(500, 30 * textLength));
+}

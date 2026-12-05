@@ -97,7 +97,7 @@ export function Sessions() {
       // mutation), which is harmless: the Sessions page holds no active observer on a ['sessions', …]
       // query, so invalidation only marks the shared cache stale (no refetch here, no loop) and the
       // Dashboard/other views refetch lazily on next mount. Prefix-matches every session-scoped key
-      // (sessions, sessionStats, per-session groups/chats/templates).
+      // (sessions, sessionStats, per-session groups/contacts/templates).
       void invalidateSessionQueries(queryClient, queryKeys.sessions);
       return data;
     } catch (err) {
@@ -138,7 +138,7 @@ export function Sessions() {
     useSessionCreateForm({
       onCreated: newSession => {
         // Functional append: never capture a stale `sessions` (a WS or fetch between the await and the
-        // setState would otherwise drop a row). Then invalidate the prefix so stats/groups/chats refresh.
+        // setState would otherwise drop a row). Then invalidate the prefix so stats/groups/contacts refresh.
         setSessions(current => [...current, newSession]);
         void invalidateSessionQueries(queryClient, queryKeys.sessions);
       },

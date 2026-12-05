@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MessageService } from './message.service';
 import { BulkMessageService } from './bulk-message.service';
+import { BatchSchedulerService } from './batch-scheduler.service';
 import { MessageTypeBackfillService } from './message-type-backfill.service';
 import { PendingMessageReaperService } from './pending-message-reaper.service';
 import { MessageController } from './message.controller';
@@ -24,6 +25,7 @@ import { MessageBatch } from './entities/message-batch.entity';
   providers: [
     MessageService,
     BulkMessageService,
+    BatchSchedulerService,
     MessageTypeBackfillService,
     PendingMessageReaperService,
     SendPacingService,

@@ -4,6 +4,7 @@ import { jsonColumnType, dateColumnType } from '../../../common/utils/column-typ
 
 export enum BatchStatus {
   PENDING = 'pending',
+  SCHEDULED = 'scheduled',
   PROCESSING = 'processing',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled',
@@ -74,6 +75,10 @@ export class MessageBatch {
      *  delay dari pemanggil tetap memakai acak lama 0-2000 ms. Baris lama tanpa kolom ini
      *  jatuh ke DEFAULT_JITTER_MAX_MS. */
     jitterMaxMs?: number;
+    /** Fonnte-style "Typing": emit a typing presence before each item send. */
+    simulateTyping?: boolean;
+    /** Fonnte-style "Type Schedule: Split" window (minutes) mirrored from the column. */
+    scheduleWindowMinutes?: number;
   };
 
   @Column({ type: jsonColumnType(), nullable: true })
@@ -93,6 +98,17 @@ export class MessageBatch {
 
   @Column({ name: 'started_at', type: dateColumnType(), nullable: true, transformer: DateTransformer })
   startedAt!: Date | null;
+
+  /** When a SCHEDULED batch becomes due (Fonnte-style schedule). Null for immediate batches. */
+  @Column({ name: 'schedule_at', type: dateColumnType(), nullable: true, transformer: DateTransformer })
+  scheduleAt!: Date | null;
+
+  /**
+   * Fonnte-style "Type Schedule: Split" window in minutes: sends are spread across
+   * [scheduleAt, scheduleAt + window]. 0/null = no spreading (normal pacing only).
+   */
+  @Column({ name: 'schedule_window_minutes', type: 'int', nullable: true })
+  scheduleWindowMinutes!: number | null;
 
   @Column({ name: 'completed_at', type: dateColumnType(), nullable: true, transformer: DateTransformer })
   completedAt!: Date | null;
