@@ -11,6 +11,7 @@ import {
 import { Session } from '../../session/entities/session.entity';
 import { jsonColumnType } from '../../../common/utils/column-types';
 import { WebhookFilters } from '../../webhook/filters/filter-types';
+import { ChainingConfig } from '../chaining-menu';
 
 /**
  * A single-message autoreply rule: when an inbound message matches `conditions`, the gateway answers
@@ -47,6 +48,12 @@ export class AutomationRule {
 
   @Column({ type: 'text' })
   replyText!: string;
+
+  // Fonnte-style chaining menu carried by the reply: numbered choices and/or a yes/no
+  // prompt. When set, the sender's next message is parsed as a menu pick (see
+  // chaining-menu.ts) instead of a fresh keyword match. Null = plain single reply.
+  @Column({ type: jsonColumnType(), nullable: true })
+  chaining!: ChainingConfig | null;
 
   // Per-(rule, chat) quiet period: the same rule will not fire twice into the same chat within the
   // window. Together with the evaluator's freshness gate this rate-bounds (not: terminates) an

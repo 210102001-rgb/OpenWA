@@ -246,6 +246,52 @@ export class PhonebookService {
     return result;
   }
 
+  /** The owner's contact for a normalized phone, or null. Used to enrich follow-up variables. */
+  async findContactByPhone(actor: ActorContext, phone: string): Promise<PhonebookContact | null> {
+    return this.contactRepository.findOne({ where: { ownerId: actor.ownerId, phone } });
+  }
+
+  /**
+   * Insert-or-update one contact by (owner, phone) — the submission "save to group"
+   * landing spot. An existing contact keeps its row: name refreshes when a non-empty
+   * name is supplied, variables merge (new keys win), and groupId moves when given.
+   * `phone` must already be normalized digits. The group must be visible to the actor.
+   */
+  async upsertContact(
+    actor: ActorContext,
+    input: { name?: string; phone: string; variables?: Record<string, string>; groupId?: string | null },
+  ): Promise<PhonebookContact> {
+    if (input.groupId) {
+      await this.findGroup(actor, input.groupId);
+    }
+    const existing = await this.contactRepository.findOne({
+      where: { ownerId: actor.ownerId, phone: input.phone },
+    });
+    if (existing) {
+      if (input.name?.trim()) existing.name = input.name.trim();
+      existing.variables = { ...existing.variables, ...sanitizeVariables(input.variables) };
+      if (input.groupId !== undefined) existing.groupId = input.groupId;
+      return this.contactRepository.save(existing);
+    }
+    try {
+      return await this.contactRepository.save(
+        this.contactRepository.create({
+          name: (input.name ?? '').trim(),
+          phone: input.phone,
+          variables: sanitizeVariables(input.variables),
+          groupId: input.groupId ?? null,
+          ownerId: actor.ownerId,
+        }),
+      );
+    } catch (err) {
+      // A concurrent create won the (ownerId, phone) race — update that row instead.
+      if (isUniqueConstraintError(err)) {
+        return this.upsertContact(actor, input);
+      }
+      throw err;
+    }
+  }
+
   async updateContact(
     actor: ActorContext,
     id: string,

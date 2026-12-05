@@ -25,6 +25,7 @@ describe('UnifiedSendService', () => {
   let groups: { getGroupInfo: jest.Mock };
   let engines: { has: jest.Mock };
   let recurring: { create: jest.Mock };
+  let followUps: { createFromSend: jest.Mock };
   let batchCounter: number;
 
   beforeEach(() => {
@@ -62,6 +63,13 @@ describe('UnifiedSendService', () => {
     recurring = {
       create: jest.fn().mockResolvedValue({ id: 'rec-1', nextRunAt: new Date('2026-12-06T02:00:00.000Z') }),
     };
+    followUps = {
+      createFromSend: jest
+        .fn()
+        .mockImplementation((_actor: unknown, input: { sessionId: string }) =>
+          Promise.resolve({ id: `fu-${input.sessionId}` }),
+        ),
+    };
     service = new UnifiedSendService(
       bulk as never,
       phonebook as never,
@@ -71,6 +79,7 @@ describe('UnifiedSendService', () => {
       groups as never,
       engines as never,
       recurring as never,
+      followUps as never,
     );
   });
 
@@ -315,5 +324,52 @@ describe('UnifiedSendService', () => {
     await expect(service.send(dto({ sessionIds: ['s1', 's2'], targets }), actor)).rejects.toThrow(
       /Failed to create batch for session 's2'.*batches already created: batch_1/,
     );
+  });
+
+  describe('followUp attachment', () => {
+    it('creates one follow-up per session batch with that batch’s recipients', async () => {
+      const targets = Array.from({ length: 4 }, (_, i) => ({ phone: `08123456789${i}` }));
+      const result = await service.send(
+        dto({ sessionIds: ['s1', 's2'], targets, followUp: { delayHours: 24, message: 'Sudah dicek?' } }),
+        actor,
+      );
+      expect(result.followUpIds).toEqual(['fu-s1', 'fu-s2']);
+      expect(followUps.createFromSend).toHaveBeenCalledTimes(2);
+      const calls = followUps.createFromSend.mock.calls as Array<
+        [ActorContext, { sessionId: string; phones: string[]; message: string; delayMinutes: number; anchor: Date }]
+      >;
+      expect(calls[0][0]).toBe(actor);
+      expect(calls[0][1]).toMatchObject({ sessionId: 's1', message: 'Sudah dicek?', delayMinutes: 1440 });
+      expect(calls[0][1].phones).toHaveLength(2);
+      expect(calls[1][1].phones).toHaveLength(2);
+      // The two slices partition the recipients.
+      expect([...calls[0][1].phones, ...calls[1][1].phones].sort()).toEqual([
+        '6281234567890',
+        '6281234567891',
+        '6281234567892',
+        '6281234567893',
+      ]);
+    });
+
+    it('anchors the follow-up to scheduledAt for scheduled sends', async () => {
+      const at = new Date(Date.now() + 3_600_000).toISOString();
+      await service.send(dto({ schedule: { at }, followUp: { delayHours: 2, message: 'cek' } }), actor);
+      const input = (followUps.createFromSend.mock.calls[0] as [unknown, { anchor: Date; delayMinutes: number }])[1];
+      expect(input.anchor.toISOString()).toBe(at);
+      expect(input.delayMinutes).toBe(120);
+    });
+
+    it('a follow-up write failure does not fail the send', async () => {
+      followUps.createFromSend.mockRejectedValue(new Error('db down'));
+      const result = await service.send(dto({ followUp: { delayHours: 1, message: 'cek' } }), actor);
+      expect(result.batches).toHaveLength(1);
+      expect(result.followUpIds).toBeUndefined();
+    });
+
+    it('no followUp in the request → no follow-ups created', async () => {
+      const result = await service.send(dto(), actor);
+      expect(followUps.createFromSend).not.toHaveBeenCalled();
+      expect(result.followUpIds).toBeUndefined();
+    });
   });
 });

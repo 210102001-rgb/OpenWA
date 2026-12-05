@@ -48,6 +48,8 @@ import { OtpModule } from './modules/otp/otp.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { PhonebookModule } from './modules/phonebook/phonebook.module';
 import { SendModule } from './modules/send/send.module';
+import { SubmissionModule } from './modules/submission/submission.module';
+import { FollowUpModule } from './modules/followup/follow-up.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -145,6 +147,9 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/audit/**/*.entity{.ts,.js}',
             __dirname + '/modules/phonebook/**/*.entity{.ts,.js}',
             __dirname + '/modules/send/**/*.entity{.ts,.js}',
+            __dirname + '/modules/conversation/**/*.entity{.ts,.js}',
+            __dirname + '/modules/submission/**/*.entity{.ts,.js}',
+            __dirname + '/modules/followup/**/*.entity{.ts,.js}',
             // Poll templates are main-owned; named explicitly because the template module's
             // other entity (text templates) belongs to the data connection below.
             __dirname + '/modules/template/entities/poll-template.entity{.ts,.js}',
@@ -331,6 +336,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     BillingModule, // Manual billing: per-session package orders + downloadable invoices
     PhonebookModule, // Fonnte-style phonebook: contact groups + contacts with template variables
     SendModule, // Fonnte-style unified Send + recurring schedules
+    SubmissionModule, // Fonnte-style Submission forms (keyword question chains)
+    FollowUpModule, // Fonnte-style Follow Ups (delayed one-shot sends)
   ],
 })
 export class AppModule {}

@@ -14,6 +14,9 @@ import {
   phonebookApi,
   pollTemplatesApi,
   recurringApi,
+  submissionApi,
+  followUpApi,
+  automationApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -23,6 +26,13 @@ import {
   type User,
   type PhonebookContactInput,
   type PollTemplatePayload,
+  type SubmissionFormPayload,
+  type SubmissionFormUpdate,
+  type FollowUpCreatePayload,
+  type FollowUpStatus,
+  type FollowUpUpdatePayload,
+  type AutomationRulePayload,
+  type AutomationRuleUpdate,
 } from '../services/api';
 
 // ── Query Keys ────────────────────────────────────────────────────────
@@ -53,6 +63,11 @@ export const queryKeys = {
   pollTemplates: ['pollTemplates'] as const,
   recurringSchedules: ['recurringSchedules'] as const,
   scheduledBatches: (sessionId: string) => ['sessions', sessionId, 'batches', 'scheduled'] as const,
+  submissions: (sessionId?: string) => ['submissions', sessionId ?? 'all'] as const,
+  submissionResponses: (formId: string, page: number, limit: number) =>
+    ['submissions', formId, 'responses', { page, limit }] as const,
+  followUps: (status?: FollowUpStatus) => ['followUps', status ?? 'all'] as const,
+  automationRules: (sessionId: string) => ['sessions', sessionId, 'automationRules'] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -693,5 +708,160 @@ export function useCancelBatchMutation() {
     onSuccess: (_data, params) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(params.sessionId) });
     },
+  });
+}
+
+// ── Submission Queries ────────────────────────────────────────────────
+
+export function useSubmissionsQuery(sessionId?: string) {
+  return useQuery({
+    queryKey: queryKeys.submissions(sessionId),
+    queryFn: () => submissionApi.list(sessionId),
+    staleTime: 15_000,
+  });
+}
+
+function invalidateSubmissions(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['submissions'] });
+}
+
+export function useCreateSubmissionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: SubmissionFormPayload) => submissionApi.create(data),
+    onSuccess: () => invalidateSubmissions(queryClient),
+  });
+}
+
+export function useUpdateSubmissionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: SubmissionFormUpdate }) => submissionApi.update(params.id, params.data),
+    onSuccess: () => invalidateSubmissions(queryClient),
+  });
+}
+
+export function useDeleteSubmissionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => submissionApi.delete(id),
+    onSuccess: () => invalidateSubmissions(queryClient),
+  });
+}
+
+export function useStartSubmissionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; phone: string; name?: string; countryCode?: string }) =>
+      submissionApi.start(params.id, { phone: params.phone, name: params.name, countryCode: params.countryCode }),
+    onSuccess: (_data, params) => {
+      void queryClient.invalidateQueries({ queryKey: ['submissions', params.id, 'responses'] });
+    },
+  });
+}
+
+export interface SubmissionResponsesParams {
+  page: number;
+  limit: number;
+}
+
+export function useSubmissionResponsesQuery(formId: string, params: SubmissionResponsesParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.submissionResponses(formId, params.page, params.limit),
+    queryFn: () =>
+      submissionApi.listResponses(formId, { limit: params.limit, offset: (params.page - 1) * params.limit }),
+    enabled: enabled && !!formId,
+    staleTime: 15_000,
+  });
+}
+
+// ── Follow Up Queries ─────────────────────────────────────────────────
+
+export function useFollowUpsQuery(status?: FollowUpStatus) {
+  return useQuery({
+    queryKey: queryKeys.followUps(status),
+    queryFn: () => followUpApi.list(status),
+    staleTime: 15_000,
+    // A pending follow-up flips to sent/failed on the 30s scheduler tick; a slow poll keeps
+    // the table honest without a manual refresh.
+    refetchInterval: 10_000,
+  });
+}
+
+function invalidateFollowUps(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['followUps'] });
+}
+
+export function useCreateFollowUpMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: FollowUpCreatePayload) => followUpApi.create(data),
+    onSuccess: () => invalidateFollowUps(queryClient),
+  });
+}
+
+export function useUpdateFollowUpMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: FollowUpUpdatePayload }) => followUpApi.update(params.id, params.data),
+    onSuccess: () => invalidateFollowUps(queryClient),
+  });
+}
+
+export function useDeleteFollowUpMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => followUpApi.delete(id),
+    onSuccess: () => invalidateFollowUps(queryClient),
+  });
+}
+
+export function useRunFollowUpMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => followUpApi.runNow(id),
+    onSuccess: () => invalidateFollowUps(queryClient),
+  });
+}
+
+// ── Automation Rule Queries ───────────────────────────────────────────
+
+export function useAutomationRulesQuery(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.automationRules(sessionId),
+    queryFn: () => automationApi.list(sessionId),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+function invalidateAutomationRules(queryClient: ReturnType<typeof useQueryClient>, sessionId: string) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.automationRules(sessionId) });
+}
+
+export function useCreateAutomationRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; data: AutomationRulePayload }) =>
+      automationApi.create(params.sessionId, params.data),
+    onSuccess: (_data, params) => invalidateAutomationRules(queryClient, params.sessionId),
+  });
+}
+
+export function useUpdateAutomationRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; ruleId: string; data: AutomationRuleUpdate }) =>
+      automationApi.update(params.sessionId, params.ruleId, params.data),
+    onSuccess: (_data, params) => invalidateAutomationRules(queryClient, params.sessionId),
+  });
+}
+
+export function useDeleteAutomationRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; ruleId: string }) =>
+      automationApi.delete(params.sessionId, params.ruleId),
+    onSuccess: (_data, params) => invalidateAutomationRules(queryClient, params.sessionId),
   });
 }

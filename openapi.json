@@ -9632,6 +9632,545 @@
           "recurring-schedules"
         ]
       }
+    },
+    "/api/follow-ups": {
+      "get": {
+        "operationId": "FollowUpController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Filter by status",
+            "schema": {
+              "enum": [
+                "pending",
+                "sent",
+                "failed",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Follow-ups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List follow-ups visible to the caller, soonest due first",
+        "tags": [
+          "follow-ups"
+        ]
+      },
+      "post": {
+        "operationId": "FollowUpController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFollowUpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Follow-up scheduled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid targets, delay, session, or group."
+          },
+          "403": {
+            "description": "Session outside this key’s scope."
+          }
+        },
+        "summary": "Schedule a follow-up message (phones or a phonebook group, after a delay)",
+        "tags": [
+          "follow-ups"
+        ]
+      }
+    },
+    "/api/follow-ups/{id}": {
+      "get": {
+        "operationId": "FollowUpController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Follow-up ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The follow-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such follow-up visible to the caller."
+          }
+        },
+        "summary": "Get one follow-up",
+        "tags": [
+          "follow-ups"
+        ]
+      },
+      "patch": {
+        "operationId": "FollowUpController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Follow-up ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFollowUpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated follow-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such follow-up visible to the caller."
+          },
+          "409": {
+            "description": "Follow-up is no longer pending."
+          }
+        },
+        "summary": "Edit a pending follow-up (message and/or due time)",
+        "tags": [
+          "follow-ups"
+        ]
+      },
+      "delete": {
+        "operationId": "FollowUpController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Follow-up ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled or removed."
+          },
+          "404": {
+            "description": "No such follow-up visible to the caller."
+          }
+        },
+        "summary": "Cancel a pending follow-up (terminal rows are removed)",
+        "tags": [
+          "follow-ups"
+        ]
+      }
+    },
+    "/api/follow-ups/{id}/run-now": {
+      "post": {
+        "operationId": "FollowUpController_runNow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Follow-up ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execution result (sent with batchId, or failed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunFollowUpResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such follow-up visible to the caller."
+          },
+          "409": {
+            "description": "Follow-up is no longer pending."
+          }
+        },
+        "summary": "Send a pending follow-up immediately",
+        "tags": [
+          "follow-ups"
+        ]
+      }
+    },
+    "/api/submissions": {
+      "get": {
+        "operationId": "SubmissionController_list",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": false,
+            "in": "query",
+            "description": "Only forms listening on this session",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forms, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubmissionFormResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List submission forms visible to the caller",
+        "tags": [
+          "submissions"
+        ]
+      },
+      "post": {
+        "operationId": "SubmissionController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubmissionFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Form created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionFormResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid form (bad questions, admin number, webhook URL, group)."
+          },
+          "403": {
+            "description": "Session outside this key’s scope."
+          }
+        },
+        "summary": "Create a submission form (keyword-triggered question chain)",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/submissions/{id}": {
+      "get": {
+        "operationId": "SubmissionController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The form.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionFormResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "Get one submission form",
+        "tags": [
+          "submissions"
+        ]
+      },
+      "patch": {
+        "operationId": "SubmissionController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSubmissionFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated form.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionFormResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "Update a submission form",
+        "tags": [
+          "submissions"
+        ]
+      },
+      "delete": {
+        "operationId": "SubmissionController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Form deleted."
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "Delete a submission form, its responses, and in-flight runs",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/submissions/{id}/start": {
+      "post": {
+        "operationId": "SubmissionController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSubmissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Form started; answers arrive as inbound messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartSubmissionResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid phone, or the session could not send the opening."
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "Start the form for one respondent (sends opening + question 1)",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/submissions/{id}/responses": {
+      "get": {
+        "operationId": "SubmissionController_listResponses",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size 1–200 (default 50)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Rows to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Responses, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponseListDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "List completed responses for a form",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/submissions/{id}/responses/export": {
+      "get": {
+        "operationId": "SubmissionController_exportResponses",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Form ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Export format (default csv)",
+            "schema": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV or XLSX download"
+          },
+          "404": {
+            "description": "No such form visible to the caller."
+          }
+        },
+        "summary": "Export completed responses (phone, name, completedAt, one column per question)",
+        "tags": [
+          "submissions"
+        ]
+      }
     }
   },
   "info": {
@@ -10959,6 +11498,84 @@
           }
         }
       },
+      "ChainingChoiceDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Menu label shown in the numbered list",
+            "example": "Info harga",
+            "maxLength": 100
+          },
+          "replyText": {
+            "type": "string",
+            "description": "Terminal reply sent when this choice is picked (ends the menu)",
+            "maxLength": 4096
+          },
+          "targetRuleId": {
+            "type": "string",
+            "description": "Jump to this rule’s reply instead; the menu continues when that rule chains too"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "ChainingYnSideDto": {
+        "type": "object",
+        "properties": {
+          "replyText": {
+            "type": "string",
+            "description": "Terminal reply for this yes/no side (ends the menu)",
+            "maxLength": 4096
+          },
+          "targetRuleId": {
+            "type": "string",
+            "description": "Jump to this rule’s reply for this yes/no side"
+          }
+        }
+      },
+      "ChainingYnDto": {
+        "type": "object",
+        "properties": {
+          "yes": {
+            "description": "What a “ya” answer does",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingYnSideDto"
+              }
+            ]
+          },
+          "no": {
+            "description": "What a “tidak” answer does",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingYnSideDto"
+              }
+            ]
+          }
+        }
+      },
+      "ChainingConfigDto": {
+        "type": "object",
+        "properties": {
+          "choices": {
+            "description": "Numbered menu choices (1–12); each needs replyText and/or targetRuleId",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChainingChoiceDto"
+            }
+          },
+          "yn": {
+            "description": "Yes/no prompt; at least one side must be configured",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingYnDto"
+              }
+            ]
+          }
+        }
+      },
       "CreateAutomationRuleDto": {
         "type": "object",
         "properties": {
@@ -10989,6 +11606,16 @@
             "type": "boolean",
             "description": "Whether the rule is active",
             "default": true
+          },
+          "chaining": {
+            "description": "Fonnte-style chaining menu: after this rule replies, the sender’s next message is read as a menu pick (number, label, ya/tidak, or menu/home/awal/0 to return to the start). The reply text may embed {choices}, {yn} and {home}; missing tokens are appended. {name}/{sender} are substituted.",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingConfigDto"
+              }
+            ]
           }
         },
         "required": [
@@ -11018,6 +11645,16 @@
           },
           "replyText": {
             "type": "string"
+          },
+          "chaining": {
+            "description": "Fonnte-style chaining menu: after this rule replies, the sender’s next message is read as a menu pick (number, label, ya/tidak, or menu/home/awal/0 to return to the start). The reply text may embed {choices}, {yn} and {home}; missing tokens are appended. {name}/{sender} are substituted.",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingConfigDto"
+              }
+            ]
           },
           "cooldownSeconds": {
             "type": "number"
@@ -11068,6 +11705,16 @@
           "enabled": {
             "type": "boolean",
             "description": "Whether the rule is active"
+          },
+          "chaining": {
+            "description": "Fonnte-style chaining menu: after this rule replies, the sender’s next message is read as a menu pick (number, label, ya/tidak, or menu/home/awal/0 to return to the start). The reply text may embed {choices}, {yn} and {home}; missing tokens are appended. {name}/{sender} are substituted. Send null to remove the menu.",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainingConfigDto"
+              }
+            ]
           }
         }
       },
@@ -13927,6 +14574,27 @@
           "timeOfDay"
         ]
       },
+      "SendFollowUpDto": {
+        "type": "object",
+        "properties": {
+          "delayHours": {
+            "type": "number",
+            "description": "Hours after the send (its scheduledAt when scheduled) when the follow-up goes out",
+            "minimum": 0.01,
+            "maximum": 8760,
+            "example": 24
+          },
+          "message": {
+            "type": "string",
+            "description": "Follow-up message text. Supports {name}/{var1} per recipient.",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "delayHours",
+          "message"
+        ]
+      },
       "UnifiedSendDto": {
         "type": "object",
         "properties": {
@@ -14043,6 +14711,14 @@
                 "$ref": "#/components/schemas/RecurringSpecDto"
               }
             ]
+          },
+          "followUp": {
+            "description": "Fonnte Follow Up: after this send, send one more message to the same recipients after a delay (anchored to schedule.at when scheduled). One follow-up per session batch.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendFollowUpDto"
+              }
+            ]
           }
         },
         "required": [
@@ -14096,6 +14772,13 @@
             "type": "string",
             "nullable": true,
             "description": "Next recurring run (ISO 8601)"
+          },
+          "followUpIds": {
+            "description": "Follow-up ids created from the followUp attachment (one per session batch)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "totalTargets": {
             "type": "number",
@@ -14283,6 +14966,591 @@
         },
         "required": [
           "batchIds"
+        ]
+      },
+      "FollowUpTargetsDto": {
+        "type": "object",
+        "properties": {
+          "phones": {
+            "description": "Normalized recipient phones",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Phonebook group id"
+          }
+        }
+      },
+      "FollowUpResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/FollowUpTargetsDto"
+          },
+          "message": {
+            "type": "string"
+          },
+          "delayMinutes": {
+            "type": "number"
+          },
+          "dueAt": {
+            "type": "string",
+            "description": "When the follow-up sends (ISO 8601)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "batchId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bulk batch created when it sent"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "standalone",
+              "send"
+            ]
+          },
+          "sentAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "targets",
+          "message",
+          "delayMinutes",
+          "dueAt",
+          "status",
+          "source",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateFollowUpDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Sending session (device)"
+          },
+          "phones": {
+            "description": "Recipient phones in any spelling (normalized server-side). Exactly one of phones/groupId.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupId": {
+            "type": "string",
+            "description": "Phonebook group whose contacts receive the follow-up"
+          },
+          "message": {
+            "type": "string",
+            "description": "Follow-up message text. Supports {name}/{var1} from the phonebook.",
+            "maxLength": 4096
+          },
+          "delayHours": {
+            "type": "number",
+            "description": "Delay before sending, in hours (fractions allowed). Exactly one of delayHours/delayMinutes.",
+            "minimum": 0.01,
+            "maximum": 8760,
+            "example": 24
+          },
+          "delayMinutes": {
+            "type": "number",
+            "description": "Delay before sending, in whole minutes. Exactly one of delayHours/delayMinutes.",
+            "minimum": 1,
+            "maximum": 525600
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for numbers without one (default 62)",
+            "example": "62"
+          }
+        },
+        "required": [
+          "sessionId",
+          "message"
+        ]
+      },
+      "UpdateFollowUpDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "New message text (pending follow-ups only)",
+            "maxLength": 4096
+          },
+          "dueAt": {
+            "type": "string",
+            "description": "New due time (ISO 8601); a past value sends on the next scheduler tick"
+          },
+          "delayHours": {
+            "type": "number",
+            "description": "Recompute dueAt as now + this many hours (instead of dueAt)",
+            "minimum": 0.01,
+            "maximum": 8760
+          },
+          "delayMinutes": {
+            "type": "number",
+            "description": "Recompute dueAt as now + this many minutes (instead of dueAt)",
+            "minimum": 1,
+            "maximum": 525600
+          }
+        }
+      },
+      "RunFollowUpResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "batchId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "SubmissionQuestionDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Question text sent to the respondent",
+            "maxLength": 1000
+          },
+          "type": {
+            "type": "string",
+            "description": "Free-text answer or pick-from-choices",
+            "enum": [
+              "text",
+              "choice"
+            ]
+          },
+          "choices": {
+            "description": "Options for choice questions (2–12); answered by number or label",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "type"
+        ]
+      },
+      "SubmissionFormResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "matchLogic": {
+            "type": "string"
+          },
+          "opening": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionQuestionDto"
+            }
+          },
+          "closing": {
+            "type": "string"
+          },
+          "cancelMessage": {
+            "type": "string"
+          },
+          "cancelKeyword": {
+            "type": "string"
+          },
+          "adminNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhookUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "saveToGroupId": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "name",
+          "keyword",
+          "matchLogic",
+          "opening",
+          "questions",
+          "closing",
+          "cancelMessage",
+          "cancelKeyword",
+          "adminNumbers",
+          "enabled",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateSubmissionFormDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session (device) the form listens on"
+          },
+          "name": {
+            "type": "string",
+            "description": "Form name",
+            "example": "Pendaftaran member",
+            "maxLength": 100
+          },
+          "keyword": {
+            "type": "string",
+            "description": "Keyword that starts the form",
+            "example": "daftar",
+            "maxLength": 100
+          },
+          "matchLogic": {
+            "type": "string",
+            "description": "Keyword match: whole message equals (exact) or contains the keyword",
+            "enum": [
+              "exact",
+              "contains"
+            ],
+            "default": "exact"
+          },
+          "opening": {
+            "type": "string",
+            "description": "Opening message sent before question 1. Supports {name}/{sender}.",
+            "maxLength": 4096
+          },
+          "questions": {
+            "description": "Questions in order (1–20)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionQuestionDto"
+            }
+          },
+          "closing": {
+            "type": "string",
+            "description": "Closing message after the last answer. Supports {name}/{sender}.",
+            "maxLength": 4096
+          },
+          "cancelMessage": {
+            "type": "string",
+            "description": "Message sent when the respondent cancels",
+            "maxLength": 4096
+          },
+          "cancelKeyword": {
+            "type": "string",
+            "description": "Word that cancels the form mid-way",
+            "default": "batal",
+            "maxLength": 50
+          },
+          "adminNumbers": {
+            "description": "Admin phone numbers notified with a summary on completion (normalized server-side)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Completion webhook URL (http/https). Receives a JSON POST per completed response.",
+            "maxLength": 2048
+          },
+          "saveToGroupId": {
+            "type": "string",
+            "description": "Phonebook group the respondent is saved into on completion"
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for adminNumbers without one (default 62)",
+            "example": "62"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the form trigger is active",
+            "default": true
+          }
+        },
+        "required": [
+          "sessionId",
+          "name",
+          "keyword",
+          "opening",
+          "questions",
+          "closing",
+          "cancelMessage"
+        ]
+      },
+      "UpdateSubmissionFormDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session (device) the form listens on"
+          },
+          "name": {
+            "type": "string",
+            "description": "Form name",
+            "maxLength": 100
+          },
+          "keyword": {
+            "type": "string",
+            "description": "Keyword that starts the form",
+            "maxLength": 100
+          },
+          "matchLogic": {
+            "type": "string",
+            "description": "Keyword match logic",
+            "enum": [
+              "exact",
+              "contains"
+            ]
+          },
+          "opening": {
+            "type": "string",
+            "description": "Opening message",
+            "maxLength": 4096
+          },
+          "questions": {
+            "description": "Questions in order (1–20)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionQuestionDto"
+            }
+          },
+          "closing": {
+            "type": "string",
+            "description": "Closing message",
+            "maxLength": 4096
+          },
+          "cancelMessage": {
+            "type": "string",
+            "description": "Cancel message",
+            "maxLength": 4096
+          },
+          "cancelKeyword": {
+            "type": "string",
+            "description": "Cancel keyword",
+            "maxLength": 50
+          },
+          "adminNumbers": {
+            "description": "Admin numbers notified on completion",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhookUrl": {
+            "type": "object",
+            "description": "Completion webhook URL (http/https); send null to clear",
+            "maxLength": 2048,
+            "nullable": true
+          },
+          "saveToGroupId": {
+            "type": "object",
+            "description": "Phonebook group saved into on completion; send null to clear",
+            "nullable": true
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for adminNumbers without one (default 62)",
+            "example": "62"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the form trigger is active"
+          }
+        }
+      },
+      "StartSubmissionDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Respondent phone in any spelling; normalized server-side",
+            "example": "081234567890"
+          },
+          "name": {
+            "type": "string",
+            "description": "Respondent name (the {name} variable)",
+            "maxLength": 100
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "Country code for numbers without one (default 62)",
+            "example": "62"
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "StartSubmissionResponseDto": {
+        "type": "object",
+        "properties": {
+          "stateId": {
+            "type": "string",
+            "description": "Conversation state id tracking this run"
+          },
+          "formId": {
+            "type": "string"
+          },
+          "senderPhone": {
+            "type": "string"
+          },
+          "questionCount": {
+            "type": "number",
+            "description": "Number of questions the respondent will be asked"
+          }
+        },
+        "required": [
+          "stateId",
+          "formId",
+          "senderPhone",
+          "questionCount"
+        ]
+      },
+      "SubmissionAnswerDto": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ]
+      },
+      "SubmissionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "formId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "senderPhone": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionAnswerDto"
+            }
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "formId",
+          "sessionId",
+          "senderPhone",
+          "answers",
+          "completedAt"
+        ]
+      },
+      "SubmissionResponseListDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total"
         ]
       }
     }

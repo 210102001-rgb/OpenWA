@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import {
@@ -50,6 +50,7 @@ import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
+import { buildSendFollowUp, validateSendFollowUp } from '../utils/sfcForms';
 import './Send.css';
 
 type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'import' | 'spreadsheet';
@@ -152,6 +153,9 @@ export function Send() {
   );
 
   const [typing, setTyping] = useState(false);
+  const [followUpEnabled, setFollowUpEnabled] = useState(false);
+  const [followUpDelay, setFollowUpDelay] = useState('24');
+  const [followUpMessage, setFollowUpMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -426,6 +430,13 @@ export function Send() {
     } else if (!messageText.trim() && !fileUrl.trim() && !(fileKind === 'pdf' && pdfText.trim())) {
       return t('send.errors.emptyMessage');
     }
+
+    const followUpError = validateSendFollowUp({
+      enabled: followUpEnabled,
+      delayHours: followUpDelay,
+      message: followUpMessage,
+    });
+    if (followUpError) return t(`send.errors.${followUpError}`);
     return null;
   };
 
@@ -538,6 +549,12 @@ export function Send() {
           }
         : undefined;
 
+    const followUp = buildSendFollowUp({
+      enabled: followUpEnabled,
+      delayHours: followUpDelay,
+      message: followUpMessage,
+    });
+
     return {
       sessionIds: selectedSessionIds,
       targetSource,
@@ -555,6 +572,7 @@ export function Send() {
       simulateTyping: typing,
       ...(schedule ? { schedule } : {}),
       ...(recurring ? { recurring } : {}),
+      ...(followUp ? { followUp } : {}),
     };
   };
 
@@ -583,6 +601,7 @@ export function Send() {
         toast.success(t('send.toasts.sent'));
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurringSchedules });
+      void queryClient.invalidateQueries({ queryKey: ['followUps'] });
       for (const sessionId of selectedSessionIds) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(sessionId) });
       }
@@ -632,7 +651,11 @@ export function Send() {
     setRecTime('09:00');
     setRecFrom('');
     setRecTo('');
+    setRecTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta');
     setTyping(false);
+    setFollowUpEnabled(false);
+    setFollowUpDelay('24');
+    setFollowUpMessage('');
     setValidationError(null);
     setSendError(null);
     setResult(null);
@@ -1498,6 +1521,62 @@ export function Send() {
         </section>
 
         <section className="send-section">
+          <span className="send-label">{t('send.followUp')}</span>
+          <div className="send-segmented" role="radiogroup" aria-label={t('send.followUp')}>
+            <label className={!followUpEnabled ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-follow-up"
+                checked={!followUpEnabled}
+                onChange={() => setFollowUpEnabled(false)}
+                disabled={!canWrite}
+              />
+              {t('send.off')}
+            </label>
+            <label className={followUpEnabled ? 'active' : ''}>
+              <input
+                type="radio"
+                name="send-follow-up"
+                checked={followUpEnabled}
+                onChange={() => setFollowUpEnabled(true)}
+                disabled={!canWrite}
+              />
+              {t('send.on')}
+            </label>
+          </div>
+          {followUpEnabled && (
+            <div className="send-panel">
+              <div className="send-field send-narrow">
+                <label htmlFor="send-follow-up-delay">{t('send.followUpDelay')}</label>
+                <input
+                  id="send-follow-up-delay"
+                  type="number"
+                  min={0.01}
+                  max={8760}
+                  step="any"
+                  value={followUpDelay}
+                  onChange={event => setFollowUpDelay(event.target.value)}
+                  disabled={!canWrite}
+                />
+                <p className="send-hint">{t('send.followUpDelayHint')}</p>
+              </div>
+              <div className="send-field">
+                <label htmlFor="send-follow-up-message">{t('send.followUpMessage')}</label>
+                <textarea
+                  id="send-follow-up-message"
+                  value={followUpMessage}
+                  onChange={event => setFollowUpMessage(event.target.value)}
+                  placeholder={t('send.followUpMessagePlaceholder')}
+                  rows={3}
+                  disabled={!canWrite}
+                />
+                <p className="send-hint">{t('send.followUpHint')}</p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="send-section">
           <span className="send-label">{t('send.typing')}</span>
           <div className="send-segmented" role="radiogroup" aria-label={t('send.typing')}>
             <label className={!typing ? 'active' : ''}>
@@ -1622,6 +1701,12 @@ export function Send() {
                 </tbody>
               </table>
             </div>
+          )}
+          {result.followUpIds && result.followUpIds.length > 0 && (
+            <p className="send-info">
+              <Check size={16} /> {t('send.followUpsCreated', { count: result.followUpIds.length })} ·{' '}
+              <Link to="/follow-up">{t('send.viewFollowUps')}</Link>
+            </p>
           )}
         </section>
       )}
