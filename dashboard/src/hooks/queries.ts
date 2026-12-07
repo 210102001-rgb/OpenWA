@@ -19,6 +19,8 @@ import {
   automationApi,
   rotatorsApi,
   deviceSettingsApi,
+  flowApi,
+  aiApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -40,6 +42,13 @@ import {
   type SessionSettingsUpdate,
   type QuickReplyPayload,
   type QuickReplyUpdate,
+  type FlowCreatePayload,
+  type FlowUpdatePayload,
+  type SimulateFlowPayload,
+  type AiConfigPayload,
+  type AiTestHistoryItem,
+  type KnowledgeEntryPayload,
+  type KnowledgeEntryUpdate,
 } from '../services/api';
 
 // ── Query Keys ────────────────────────────────────────────────────────
@@ -78,6 +87,12 @@ export const queryKeys = {
   rotators: ['rotators'] as const,
   deviceSettings: (sessionId: string) => ['sessions', sessionId, 'deviceSettings'] as const,
   quickReplies: (sessionId: string) => ['sessions', sessionId, 'quickReplies'] as const,
+  flows: (sessionId: string) => ['sessions', sessionId, 'flows'] as const,
+  flow: (flowId: string) => ['flows', flowId] as const,
+  aiConfig: ['ai', 'config'] as const,
+  aiPresets: ['ai', 'presets'] as const,
+  aiKnowledge: ['ai', 'knowledge'] as const,
+  aiLogs: (page: number, limit: number) => ['ai', 'logs', { page, limit }] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -978,5 +993,163 @@ export function useDeleteQuickReplyMutation() {
     mutationFn: (params: { sessionId: string; quickReplyId: string }) =>
       deviceSettingsApi.deleteQuickReply(params.sessionId, params.quickReplyId),
     onSuccess: (_data, params) => invalidateQuickReplies(queryClient, params.sessionId),
+  });
+}
+
+// ── Flow Queries ──────────────────────────────────────────────────────
+
+export function useFlowsQuery(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.flows(sessionId),
+    queryFn: () => flowApi.list(sessionId),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+export function useFlowQuery(flowId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.flow(flowId),
+    queryFn: () => flowApi.get(flowId),
+    enabled: enabled && !!flowId,
+    staleTime: 15_000,
+  });
+}
+
+function invalidateFlows(queryClient: ReturnType<typeof useQueryClient>, sessionId?: string) {
+  if (sessionId) void queryClient.invalidateQueries({ queryKey: queryKeys.flows(sessionId) });
+  void queryClient.invalidateQueries({ queryKey: ['flows'] });
+}
+
+export function useCreateFlowMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: FlowCreatePayload) => flowApi.create(data),
+    onSuccess: (_data, params) => invalidateFlows(queryClient, params.sessionId),
+  });
+}
+
+export function useUpdateFlowMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; sessionId?: string; data: FlowUpdatePayload }) =>
+      flowApi.update(params.id, params.data),
+    onSuccess: (flow, params) => {
+      // Seed the detail cache with the server's normalized definition (trimmed strings,
+      // normalized phones) so the editor reopens exactly what was stored.
+      queryClient.setQueryData(queryKeys.flow(params.id), flow);
+      invalidateFlows(queryClient, params.sessionId ?? flow.sessionId);
+    },
+  });
+}
+
+export function useDeleteFlowMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; sessionId?: string }) => flowApi.delete(params.id),
+    onSuccess: (_data, params) => invalidateFlows(queryClient, params.sessionId),
+  });
+}
+
+export function useSimulateFlowMutation() {
+  return useMutation({
+    mutationFn: (params: { id: string; data: SimulateFlowPayload }) => flowApi.simulate(params.id, params.data),
+  });
+}
+
+// ── AI Queries ────────────────────────────────────────────────────────
+
+export function useAiConfigQuery() {
+  return useQuery({
+    queryKey: queryKeys.aiConfig,
+    queryFn: aiApi.getConfig,
+    staleTime: 15_000,
+  });
+}
+
+export function useUpdateAiConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: AiConfigPayload) => aiApi.updateConfig(data),
+    onSuccess: config => {
+      queryClient.setQueryData(queryKeys.aiConfig, config);
+    },
+  });
+}
+
+export function useAiPresetsQuery() {
+  return useQuery({
+    queryKey: queryKeys.aiPresets,
+    queryFn: aiApi.listPresets,
+    staleTime: 60_000,
+  });
+}
+
+export function useAiTestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { question: string; history?: AiTestHistoryItem[] }) => aiApi.test(data),
+    // A test run writes a usage log row (isTest) — refresh the log table.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'logs'] });
+    },
+  });
+}
+
+export function useAiKnowledgeQuery() {
+  return useQuery({
+    queryKey: queryKeys.aiKnowledge,
+    queryFn: aiApi.listKnowledge,
+    staleTime: 15_000,
+  });
+}
+
+function invalidateAiKnowledge(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.aiKnowledge });
+}
+
+export function useCreateKnowledgeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: KnowledgeEntryPayload) => aiApi.createKnowledge(data),
+    onSuccess: () => invalidateAiKnowledge(queryClient),
+  });
+}
+
+export function useUpdateKnowledgeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: KnowledgeEntryUpdate }) => aiApi.updateKnowledge(params.id, params.data),
+    onSuccess: () => invalidateAiKnowledge(queryClient),
+  });
+}
+
+export function useDeleteKnowledgeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => aiApi.deleteKnowledge(id),
+    onSuccess: () => invalidateAiKnowledge(queryClient),
+  });
+}
+
+export function useImportKnowledgeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: KnowledgeEntryPayload) => aiApi.importKnowledge(data),
+    onSuccess: () => invalidateAiKnowledge(queryClient),
+  });
+}
+
+export function useSearchKnowledgeMutation() {
+  return useMutation({
+    mutationFn: (data: { query: string; topK?: number }) => aiApi.searchKnowledge(data),
+  });
+}
+
+export function useAiLogsQuery(page: number, limit: number) {
+  return useQuery({
+    queryKey: queryKeys.aiLogs(page, limit),
+    queryFn: () => aiApi.listLogs({ limit, offset: page * limit }),
+    staleTime: 15_000,
   });
 }
