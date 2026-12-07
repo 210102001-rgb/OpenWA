@@ -82,6 +82,12 @@ const ALLOWLIST = new Map<string, string>([
   ['poll-template.controller.ts :: findOne', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['poll-template.controller.ts :: update', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['poll-template.controller.ts :: delete', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  // Rotator pools are the same owner-scoped account resource class as the phonebook.
+  ['rotator.controller.ts :: list', 'owner-scoped rows only; no session resource touched'],
+  ['rotator.controller.ts :: create', 'writes a row owned by the calling key only'],
+  ['rotator.controller.ts :: findOne', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['rotator.controller.ts :: update', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['rotator.controller.ts :: remove', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['recurring.controller.ts :: list', 'owner-scoped rows only; no session resource touched'],
   ['recurring.controller.ts :: create', 'payload validated against the creator session scope before persisting'],
   ['recurring.controller.ts :: findOne', 'owner-scoped lookup ⇒ 404 outside the owner'],

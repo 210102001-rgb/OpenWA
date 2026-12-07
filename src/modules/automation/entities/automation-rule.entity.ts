@@ -13,9 +13,14 @@ import { jsonColumnType } from '../../../common/utils/column-types';
 import { WebhookFilters } from '../../webhook/filters/filter-types';
 import { ChainingConfig } from '../chaining-menu';
 
+/** How a matched rule answers: a text reply (optionally via a quick reply) or a poll. */
+export type AutomationResponseType = 'text' | 'poll';
+
 /**
  * A single-message autoreply rule: when an inbound message matches `conditions`, the gateway answers
- * the chat with `replyText` through the ordinary send path (send pacing and plugin vetoes included).
+ * the chat through the ordinary send path (send pacing and plugin vetoes included) — with `replyText`
+ * (or the quick reply it references), or with a poll when `responseType` is 'poll'. After the reply,
+ * the inbound message can be forwarded to fixed numbers and/or one rotator pick.
  *
  * `conditions` reuses the webhook filter shape (`message` family) verbatim — same JSON, same
  * validator, same evaluator — so a rule matches exactly what a filtered `message.received` webhook
@@ -46,8 +51,37 @@ export class AutomationRule {
   @Column({ type: jsonColumnType(), nullable: true })
   conditions!: WebhookFilters | null;
 
+  // Kept NOT NULL for the pre-Fase-3 rows: poll rules and quick-reply-only rules store ''
+  // here (the poll fields / quickReplyId carry the actual answer). A dangling quickReplyId
+  // falls back to this text at send time, so keeping the last literal reply is load-bearing.
   @Column({ type: 'text' })
   replyText!: string;
+
+  @Column({ type: 'varchar', length: 10, default: 'text' })
+  responseType!: AutomationResponseType;
+
+  /** Poll question (responseType 'poll'); supports {name}/{sender} like replyText. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  pollName!: string | null;
+
+  /** Poll choices, 2–12 (responseType 'poll'); {name}/{sender} substituted per choice. */
+  @Column({ type: jsonColumnType(), nullable: true })
+  pollOptions!: string[] | null;
+
+  @Column({ type: 'boolean', default: false })
+  pollAllowMultipleAnswers!: boolean;
+
+  /** Normalized phones the inbound message is forwarded to after the reply. Null = no forwarding. */
+  @Column({ type: jsonColumnType(), nullable: true })
+  forwardTo!: string[] | null;
+
+  /** Rotator pool (main DB) drawn once per forward; validated against the writer's ownership. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  forwardRotatorId!: string | null;
+
+  /** Quick reply (main DB, same session) supplying the reply text at send time. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  quickReplyId!: string | null;
 
   // Fonnte-style chaining menu carried by the reply: numbered choices and/or a yes/no
   // prompt. When set, the sender's next message is parsed as a menu pick (see

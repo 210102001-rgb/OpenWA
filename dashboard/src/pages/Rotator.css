@@ -1,0 +1,218 @@
+.rotator-page {
+  width: 100%;
+  padding: 2rem;
+}
+
+.rotator-page.rotator-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
+.rotator-page .rt-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+  box-shadow: var(--shadow-sm);
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.rotator-page .rt-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.rotator-page .rt-count {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.rotator-page .rt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.rotator-page .rt-field > label,
+.rotator-page .rt-field-label {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.rotator-page .rt-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.rotator-page .rt-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rotator-page .rt-grid.entry {
+  grid-template-columns: minmax(0, 1.4fr) 90px minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.rotator-page input,
+.rotator-page select {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-light);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  padding: 0.75rem 0.875rem;
+}
+
+.rotator-page input:focus,
+.rotator-page select:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--bg-white);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.rotator-page input:disabled,
+.rotator-page select:disabled {
+  opacity: 0.65;
+}
+
+.rotator-page .rt-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.rotator-page .rt-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.rotator-page .rt-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  background: var(--bg-white);
+}
+
+.rotator-page .rt-table th,
+.rotator-page .rt-table td {
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.rotator-page .rt-table th {
+  background: var(--bg-light);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rotator-page .rt-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rotator-page .rt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rotator-page .rt-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.rotator-page .rt-inline-actions .btn-secondary,
+.rotator-page .rt-inline-actions .btn-danger {
+  min-height: 34px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.rotator-page .rt-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rotator-page .rt-alert.error {
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--error);
+}
+
+.rotator-page .rt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.rotator-page .rt-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rotator-page .rt-add {
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.rotator-page .modal.sfc-modal-lg {
+  max-width: 760px;
+}
+
+@media (max-width: 900px) {
+  .rotator-page {
+    padding: 1rem;
+  }
+
+  .rotator-page .rt-card {
+    padding: 1rem;
+  }
+
+  .rotator-page .rt-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .rotator-page .rt-grid.entry {
+    grid-template-columns: minmax(0, 1fr) 80px auto;
+  }
+
+  .rotator-page .rt-grid.entry > input:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}

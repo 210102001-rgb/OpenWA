@@ -18,16 +18,18 @@ import { WebhookModule } from '../webhook/webhook.module';
 import { StatusStoreModule } from '../status-store/status-store.module';
 import { ChatMediaModule } from '../chat-media/chat-media.module';
 import { AutomationModule } from '../automation/automation.module';
+import { DeviceSettingsModule } from '../device-settings/device-settings.module';
 
 @Module({
-  // WebhookModule/StatusStoreModule/ChatMediaModule/AutomationModule do not import SessionModule
-  // back, so the dependency is one-directional — no forwardRef() needed.
+  // WebhookModule/StatusStoreModule/ChatMediaModule/AutomationModule/DeviceSettingsModule do not
+  // import SessionModule back, so the dependency is one-directional — no forwardRef() needed.
   imports: [
     TypeOrmModule.forFeature([Session, Message], 'data'),
     WebhookModule,
     StatusStoreModule,
     ChatMediaModule,
     AutomationModule,
+    DeviceSettingsModule,
   ],
   controllers: [SessionController],
   providers: [

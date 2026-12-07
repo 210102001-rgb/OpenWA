@@ -12,6 +12,8 @@ import { HookManager } from '../../core/hooks';
 import { StatusStoreService } from '../status-store/status-store.service';
 import { ChatMediaArchiveService } from '../chat-media/chat-media-archive.service';
 import { AutomationRulesService } from '../automation/automation-rules.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
+import { defaultSessionSettings } from '../device-settings/entities/session-settings.entity';
 import { SessionLidResolver } from './session-lid-resolver.service';
 import type { IncomingMessage, IWhatsAppEngine } from '../../engine/interfaces/whatsapp-engine.interface';
 
@@ -288,7 +290,13 @@ describe('MessageProjector', () => {
 describe('MessageProjector (inbound projection)', () => {
   let projector: MessageProjector;
   let engines: EngineRegistry;
-  let messageRepository: { create: jest.Mock; insert: jest.Mock; findOne: jest.Mock; update: jest.Mock };
+  let messageRepository: {
+    create: jest.Mock;
+    insert: jest.Mock;
+    findOne: jest.Mock;
+    update: jest.Mock;
+    delete: jest.Mock;
+  };
   let sessionRepository: { update: jest.Mock; findOne: jest.Mock };
   let eventsGateway: { emitMessage: jest.Mock; emitMessageAck: jest.Mock; emitMessageRevoked: jest.Mock };
   let webhookService: { dispatch: jest.Mock };
@@ -297,6 +305,7 @@ describe('MessageProjector (inbound projection)', () => {
   let lidResolver: { resolveSenderPhone: jest.Mock };
   let chatMediaArchive: { archive: jest.Mock };
   let automationRules: { evaluateInbound: jest.Mock };
+  let deviceSettings: { getSettings: jest.Mock };
 
   const SESSION_ID = 'session-1';
 
@@ -323,6 +332,7 @@ describe('MessageProjector (inbound projection)', () => {
       insert: jest.fn().mockResolvedValue({ identifiers: [{ id: 1 }], generatedMaps: [{}] }),
       findOne: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue(undefined),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     sessionRepository = { update: jest.fn().mockResolvedValue(undefined), findOne: jest.fn().mockResolvedValue(null) };
     eventsGateway = { emitMessage: jest.fn(), emitMessageAck: jest.fn(), emitMessageRevoked: jest.fn() };
@@ -338,6 +348,9 @@ describe('MessageProjector (inbound projection)', () => {
     lidResolver = { resolveSenderPhone: jest.fn().mockResolvedValue(null) };
     chatMediaArchive = { archive: jest.fn().mockResolvedValue(null) };
     automationRules = { evaluateInbound: jest.fn().mockResolvedValue(undefined) };
+    deviceSettings = {
+      getSettings: jest.fn((sessionId: string) => Promise.resolve(defaultSessionSettings(sessionId))),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -355,6 +368,7 @@ describe('MessageProjector (inbound projection)', () => {
         { provide: ConfigService, useValue: { get: jest.fn() } },
         { provide: ChatMediaArchiveService, useValue: chatMediaArchive },
         { provide: AutomationRulesService, useValue: automationRules },
+        { provide: DeviceSettingsService, useValue: deviceSettings },
       ],
     }).compile();
 
@@ -508,6 +522,88 @@ describe('MessageProjector (inbound projection)', () => {
 
         expect(webhookService.dispatch).toHaveBeenCalledWith(SESSION_ID, 'message.received', expect.anything());
         expect(eventsGateway.emitMessage).toHaveBeenCalledWith(SESSION_ID, expect.anything());
+      });
+    });
+
+    describe('device settings', () => {
+      const makeSettingsEngine = (): { engine: IWhatsAppEngine; sendSeen: jest.Mock; deleteMessage: jest.Mock } => {
+        const sendSeen = jest.fn().mockResolvedValue(true);
+        const deleteMessage = jest.fn().mockResolvedValue(undefined);
+        return { engine: { sendSeen, deleteMessage } as unknown as IWhatsAppEngine, sendSeen, deleteMessage };
+      };
+
+      const withSettings = (over: Record<string, unknown>): void => {
+        deviceSettings.getSettings.mockImplementation((sessionId: string) =>
+          Promise.resolve(Object.assign(defaultSessionSettings(sessionId), over)),
+        );
+      };
+
+      it('autoread marks the chat seen; silentRead suppresses the receipt', async () => {
+        const { engine, sendSeen } = makeSettingsEngine();
+        engines.set(SESSION_ID, engine);
+        withSettings({ autoread: true });
+
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming());
+        await new Promise(resolve => setImmediate(resolve));
+        expect(sendSeen).toHaveBeenCalledWith('15550001111@c.us');
+
+        withSettings({ autoread: true, silentRead: true });
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming({ id: 'wamid.2' }));
+        await new Promise(resolve => setImmediate(resolve));
+        expect(sendSeen).toHaveBeenCalledTimes(1); // no second receipt
+      });
+
+      it('does not mark seen when autoread is off (the default)', async () => {
+        const { engine, sendSeen, deleteMessage } = makeSettingsEngine();
+        engines.set(SESSION_ID, engine);
+
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming());
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(sendSeen).not.toHaveBeenCalled();
+        expect(deleteMessage).not.toHaveBeenCalled();
+        expect(messageRepository.delete).not.toHaveBeenCalled();
+      });
+
+      it('inboxEnabled=false skips the archive and deletes the row after dispatch', async () => {
+        const { engine } = makeSettingsEngine();
+        engines.set(SESSION_ID, engine);
+        withSettings({ inboxEnabled: false });
+
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming());
+        await new Promise(resolve => setImmediate(resolve));
+
+        // Still processed (webhook + rules + WS), just not stored.
+        expect(webhookService.dispatch).toHaveBeenCalledWith(SESSION_ID, 'message.received', expect.anything());
+        expect(automationRules.evaluateInbound).toHaveBeenCalledTimes(1);
+        expect(chatMediaArchive.archive).not.toHaveBeenCalled();
+        expect(messageRepository.delete).toHaveBeenCalledWith(1);
+      });
+
+      it('autodelete deletes the message for-me after dispatch', async () => {
+        const { engine, deleteMessage } = makeSettingsEngine();
+        engines.set(SESSION_ID, engine);
+        withSettings({ autodelete: true });
+
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming());
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(deleteMessage).toHaveBeenCalledWith('15550001111@c.us', 'wamid.1', false);
+        expect(webhookService.dispatch).toHaveBeenCalledWith(SESSION_ID, 'message.received', expect.anything());
+      });
+
+      it('a settings lookup failure fails open to the defaults', async () => {
+        const { engine, sendSeen } = makeSettingsEngine();
+        engines.set(SESSION_ID, engine);
+        deviceSettings.getSettings.mockRejectedValue(new Error('main db gone'));
+
+        projector.handleInboundMessage(SESSION_ID, engine, makeIncoming());
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(webhookService.dispatch).toHaveBeenCalledWith(SESSION_ID, 'message.received', expect.anything());
+        expect(chatMediaArchive.archive).toHaveBeenCalledTimes(1);
+        expect(sendSeen).not.toHaveBeenCalled();
+        expect(messageRepository.delete).not.toHaveBeenCalled();
       });
     });
   });

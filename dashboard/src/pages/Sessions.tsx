@@ -18,6 +18,7 @@ import {
   Clock,
   Package,
   ChevronDown,
+  Settings2,
 } from 'lucide-react';
 import { sessionApi, billingApi, type Session, type AccountRestriction, type BillingPackage } from '../services/api';
 import { queryKeys } from '../hooks/queries';
@@ -40,6 +41,7 @@ import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { Modal } from '../components/Modal';
+import { DeviceSettingsModal } from '../components/DeviceSettingsModal';
 import './Sessions.css';
 
 /**
@@ -69,6 +71,7 @@ export function Sessions() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  const [settingsTarget, setSettingsTarget] = useState<Session | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [killConfirmId, setKillConfirmId] = useState<string | null>(null);
   const [unlinkConfirmId, setUnlinkConfirmId] = useState<string | null>(null);
@@ -874,6 +877,8 @@ export function Sessions() {
         </Modal>
       )}
 
+      {settingsTarget && <DeviceSettingsModal session={settingsTarget} onClose={() => setSettingsTarget(null)} />}
+
       <div className="sessions-grid">
         {filteredSessions.length === 0 ? (
           <div className="empty-state">
@@ -941,6 +946,10 @@ export function Sessions() {
                 <button className="btn-action" onClick={() => setSelectedSession(session)}>
                   <Eye size={16} />
                   {t('sessions.actions.view')}
+                </button>
+                <button className="btn-action" onClick={() => setSettingsTarget(session)}>
+                  <Settings2 size={16} />
+                  {t('sessions.actions.deviceSettings')}
                 </button>
                 {canWrite && (
                   <button className="btn-action" onClick={() => openOrder(session)}>

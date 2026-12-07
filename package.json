@@ -274,6 +274,12 @@
         "lines": 89,
         "statements": 88
       },
+      "./src/modules/device-settings/": {
+        "branches": 72,
+        "functions": 55,
+        "lines": 85,
+        "statements": 85
+      },
       "./src/modules/docker/": {
         "branches": 88,
         "functions": 99,
@@ -345,6 +351,12 @@
         "functions": 88,
         "lines": 95,
         "statements": 95
+      },
+      "./src/modules/rotator/": {
+        "branches": 70,
+        "functions": 55,
+        "lines": 80,
+        "statements": 80
       },
       "./src/modules/search/": {
         "branches": 66,

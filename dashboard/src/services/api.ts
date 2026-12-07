@@ -81,17 +81,20 @@ export interface SessionStats {
   memoryUsage: { heapUsed: number; heapTotal: number; rss: number };
 }
 
-export type WebhookFilterOperator = 'is' | 'isNot' | 'contains' | 'equals';
+export type WebhookFilterOperator = 'is' | 'isNot' | 'contains' | 'equals' | 'startsWith' | 'endsWith';
 
 export interface WebhookFilterCondition {
   field: string;
   operator: WebhookFilterOperator;
+  /** For `text` fields a string[] is an any-of keyword list (matches when any keyword matches). */
   value: string | string[] | boolean;
   caseSensitive?: boolean;
 }
 
 export interface WebhookFilters {
   conditions: WebhookFilterCondition[];
+  /** How conditions combine. Defaults to 'and' (every applicable condition must match). */
+  logic?: 'and' | 'or';
 }
 
 export interface Webhook {
@@ -1872,14 +1875,29 @@ export interface ChainingConfig {
   yn?: ChainingYn;
 }
 
+export type AutomationResponseType = 'text' | 'poll';
+
 export interface AutomationRule {
   id: string;
   sessionId: string;
   name: string;
   enabled: boolean;
-  /** Webhook-filter conditions (AND); null/empty matches every inbound message. */
+  /** Webhook-filter conditions; null/empty matches every inbound message. */
   conditions: WebhookFilters | null;
   replyText: string;
+  /** How the rule answers: 'text' sends replyText (or the quick reply's text); 'poll' sends a poll. */
+  responseType: AutomationResponseType;
+  /** Poll question for responseType 'poll'. */
+  pollName: string | null;
+  /** Poll choices for responseType 'poll' (2–12). */
+  pollOptions: string[] | null;
+  pollAllowMultipleAnswers: boolean;
+  /** Fixed phone numbers the inbound message is forwarded to after the reply. */
+  forwardTo: string[] | null;
+  /** Rotator pool drawn once per forward, added to forwardTo. */
+  forwardRotatorId: string | null;
+  /** Quick reply (same session) supplying the reply text at send time. */
+  quickReplyId: string | null;
   chaining: ChainingConfig | null;
   cooldownSeconds: number;
   createdAt: string;
@@ -1888,7 +1906,22 @@ export interface AutomationRule {
 
 export interface AutomationRulePayload {
   name: string;
-  replyText: string;
+  /**
+   * Reply text. Optional on the wire: responseType 'text' requires replyText or quickReplyId;
+   * poll rules store ''. Send '' explicitly to clear a stored text on update.
+   */
+  replyText?: string;
+  responseType?: AutomationResponseType;
+  /** Send null to clear (text rules keep stored poll fields unless cleared). */
+  pollName?: string | null;
+  pollOptions?: string[] | null;
+  pollAllowMultipleAnswers?: boolean;
+  /** Send [] or null for no fixed forward recipients. */
+  forwardTo?: string[] | null;
+  /** Send null to clear. */
+  forwardRotatorId?: string | null;
+  /** Send null to clear. Poll rules must not carry one (backend 400). */
+  quickReplyId?: string | null;
   conditions?: WebhookFilters | null;
   cooldownSeconds?: number;
   enabled?: boolean;
@@ -1915,4 +1948,118 @@ export const automationApi = {
     }),
   delete: (sessionId: string, ruleId: string) =>
     request<void>(`/sessions/${sessionId}/automation-rules/${ruleId}`, { method: 'DELETE' }),
+};
+
+// =============================================================================
+// Rotator API (mirrors src/modules/rotator — Fonnte recipient rotator pools)
+// =============================================================================
+
+export type RotatorCycleMode = 'full' | 'partial';
+
+export interface RotatorEntry {
+  phone: string;
+  /** Relative share of picks (1–1000). */
+  weight: number;
+  label?: string;
+}
+
+export interface RotatorPool {
+  id: string;
+  name: string;
+  entries: RotatorEntry[];
+  /** full = smooth weighted round-robin cycle; partial = weighted random pick per draw. */
+  cycleMode: RotatorCycleMode;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RotatorPoolPayload {
+  name: string;
+  entries: RotatorEntry[];
+  cycleMode?: RotatorCycleMode;
+}
+
+/** PATCH body: partial; replacing entries restarts the rotation cycle. */
+export type RotatorPoolUpdate = Partial<RotatorPoolPayload>;
+
+export const rotatorsApi = {
+  list: () => request<RotatorPool[]>('/rotators'),
+  get: (id: string) => request<RotatorPool>(`/rotators/${id}`),
+  create: (data: RotatorPoolPayload) =>
+    request<RotatorPool>('/rotators', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: RotatorPoolUpdate) =>
+    request<RotatorPool>(`/rotators/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/rotators/${id}`, { method: 'DELETE' }),
+};
+
+// =============================================================================
+// Device Settings API (mirrors src/modules/device-settings — per-session settings + quick replies)
+// =============================================================================
+
+export type AutoreplyScope = 'personal' | 'group' | 'both';
+export type ResponseSource = 'autoreply' | 'spreadsheet' | 'flow' | 'ai';
+
+export interface SessionSettings {
+  sessionId: string;
+  autoread: boolean;
+  silentRead: boolean;
+  autoreplyScope: AutoreplyScope;
+  /** spreadsheet/flow/ai are reserved for the Fase 4 engines and currently no-op. */
+  responseSource: ResponseSource;
+  webhookOnConnect: boolean;
+  webhookOnStatus: boolean;
+  forwardAttachment: boolean;
+  autodelete: boolean;
+  inboxEnabled: boolean;
+  defaultReplyEnabled: boolean;
+  defaultReplyText: string | null;
+  ownerNotificationEnabled: boolean;
+  ownerPhone: string | null;
+}
+
+/** PATCH body: every field optional; defaultReplyText/ownerPhone accept null to clear. */
+export type SessionSettingsUpdate = Partial<Omit<SessionSettings, 'sessionId'>>;
+
+export interface QuickReply {
+  id: string;
+  sessionId: string;
+  label: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuickReplyPayload {
+  label: string;
+  text: string;
+}
+
+export type QuickReplyUpdate = Partial<QuickReplyPayload>;
+
+export const deviceSettingsApi = {
+  getSettings: (sessionId: string) => request<SessionSettings>(`/sessions/${sessionId}/settings`),
+  updateSettings: (sessionId: string, data: SessionSettingsUpdate) =>
+    request<SessionSettings>(`/sessions/${sessionId}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  listQuickReplies: (sessionId: string) => request<QuickReply[]>(`/sessions/${sessionId}/quick-replies`),
+  createQuickReply: (sessionId: string, data: QuickReplyPayload) =>
+    request<QuickReply>(`/sessions/${sessionId}/quick-replies`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateQuickReply: (sessionId: string, quickReplyId: string, data: QuickReplyUpdate) =>
+    request<QuickReply>(`/sessions/${sessionId}/quick-replies/${quickReplyId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteQuickReply: (sessionId: string, quickReplyId: string) =>
+    request<void>(`/sessions/${sessionId}/quick-replies/${quickReplyId}`, { method: 'DELETE' }),
 };

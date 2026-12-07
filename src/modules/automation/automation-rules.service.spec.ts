@@ -9,6 +9,12 @@ import { AutomationRulesService } from './automation-rules.service';
 import { AutomationRule } from './entities/automation-rule.entity';
 import { ConversationStateService } from '../conversation/conversation-state.service';
 import { ConversationState } from '../conversation/entities/conversation-state.entity';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
+import { SessionSettings } from '../device-settings/entities/session-settings.entity';
+import { QuickReply } from '../device-settings/entities/quick-reply.entity';
+import { RotatorService } from '../rotator/rotator.service';
+import { RotatorPool } from '../rotator/entities/rotator-pool.entity';
+import type { ActorContext } from '../auth/actor-context';
 import { Session, SessionStatus } from '../session/entities/session.entity';
 import type { MessageService } from '../message/message.service';
 import type { ModuleRef } from '@nestjs/core';
@@ -496,6 +502,464 @@ describe('AutomationRulesService', () => {
 
         const cleared = await chained.update('sessA', rule.id, { chaining: null });
         expect(cleared.chaining).toBeNull();
+      });
+    });
+  });
+
+  describe('Fase 3: poll/forward/quick-reply/default/owner + settings gates', () => {
+    let mainDs: DataSource;
+    let fase3: AutomationRulesService;
+    let settings: DeviceSettingsService;
+    let rotators: RotatorService;
+    let states: ConversationStateService;
+    let polls: Array<{
+      sessionId: string;
+      chatId: string;
+      name: string;
+      options: string[];
+      allowMultipleAnswers?: boolean;
+    }>;
+    let forwards: Array<{ sessionId: string; fromChatId: string; toChatId: string; messageId: string }>;
+    let forwardImpl: (() => Promise<unknown>) | null;
+
+    const actor: ActorContext = { ownerId: 'user-1', isAdmin: false, allowedSessions: null };
+    const otherActor: ActorContext = { ownerId: 'user-2', isAdmin: false, allowedSessions: null };
+    const adminActor: ActorContext = { ownerId: 'admin-1', isAdmin: true, allowedSessions: null };
+
+    const textsTo = (chatId: string): string[] => sends.filter(s => s.chatId === chatId).map(s => s.text);
+
+    beforeEach(async () => {
+      mainDs = new DataSource({
+        type: 'better-sqlite3',
+        database: ':memory:',
+        entities: [SessionSettings, QuickReply, RotatorPool, ConversationState],
+        synchronize: true,
+      });
+      await mainDs.initialize();
+      const sessionRepository = {
+        count: jest.fn(({ where }: { where: { id: string } }) =>
+          Promise.resolve(['sessA', 'sessB'].includes(where.id) ? 1 : 0),
+        ),
+      };
+      settings = new DeviceSettingsService(
+        mainDs.getRepository(SessionSettings),
+        mainDs.getRepository(QuickReply),
+        sessionRepository as never,
+      );
+      rotators = new RotatorService(mainDs.getRepository(RotatorPool));
+      states = new ConversationStateService(mainDs.getRepository(ConversationState));
+      polls = [];
+      forwards = [];
+      forwardImpl = null;
+      const messageStub = {
+        sendText: (sessionId: string, dto: { chatId: string; text: string }) => sendImpl(sessionId, dto),
+        sendPoll: (
+          sessionId: string,
+          dto: { chatId: string; name: string; options: string[]; allowMultipleAnswers?: boolean },
+        ) => {
+          polls.push({ sessionId, ...dto });
+          return Promise.resolve({});
+        },
+        forward: (sessionId: string, dto: { fromChatId: string; toChatId: string; messageId: string }) => {
+          forwards.push({ sessionId, ...dto });
+          return forwardImpl ? forwardImpl() : Promise.resolve({});
+        },
+      };
+      const submissionsStub = {
+        findTrigger: jest.fn().mockResolvedValue(null),
+        startFromInbound: jest.fn().mockResolvedValue(undefined),
+        handleAnswer: jest.fn().mockResolvedValue(undefined),
+      };
+      const fase3Ref = {
+        get: (token: { name?: string }) => (token?.name === 'SubmissionService' ? submissionsStub : messageStub),
+      } as unknown as ModuleRef;
+      fase3 = new AutomationRulesService(
+        ds.getRepository(AutomationRule),
+        fase3Ref,
+        undefined,
+        undefined,
+        states,
+        rotators,
+        settings,
+      );
+    });
+
+    afterEach(async () => {
+      await mainDs.destroy();
+    });
+
+    describe('keyword matching (multi-keyword, begin/end, OR)', () => {
+      it('a keyword list matches any keyword', async () => {
+        await fase3.create('sessA', {
+          name: 'harga',
+          replyText: 'info harga',
+          cooldownSeconds: 0,
+          conditions: { conditions: [{ field: 'body', operator: 'contains', value: ['harga', 'promo'] }] },
+        });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'ada promo hari ini?' }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: 'halo kak' }));
+        expect(textsTo('628111@c.us')).toEqual(['info harga']);
+      });
+
+      it('startsWith/endsWith anchor the keyword', async () => {
+        await fase3.create('sessA', {
+          name: 'begin',
+          replyText: 'begin-reply',
+          cooldownSeconds: 0,
+          conditions: { conditions: [{ field: 'body', operator: 'startsWith', value: 'halo' }] },
+        });
+        await fase3.create('sessA', {
+          name: 'end',
+          replyText: 'end-reply',
+          cooldownSeconds: 0,
+          conditions: { conditions: [{ field: 'body', operator: 'endsWith', value: 'makasih' }] },
+        });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'halo kak, tanya dong' }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: 'bilang halo dong' }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w3', body: 'oke makasih' }));
+        expect(textsTo('628111@c.us')).toEqual(['begin-reply', 'end-reply']);
+      });
+
+      it('logic "or" matches when any condition does', async () => {
+        await fase3.create('sessA', {
+          name: 'or',
+          replyText: 'or-reply',
+          cooldownSeconds: 0,
+          conditions: {
+            logic: 'or',
+            conditions: [
+              { field: 'body', operator: 'contains', value: 'invoice' },
+              { field: 'type', operator: 'is', value: ['image'] },
+            ],
+          },
+        });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'mana invoice saya' }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: '', type: 'image' }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w3', body: 'halo' }));
+        expect(textsTo('628111@c.us')).toEqual(['or-reply', 'or-reply']);
+      });
+    });
+
+    describe('settings gates', () => {
+      it('scope personal skips group chats, scope group skips personal chats', async () => {
+        await fase3.create('sessA', { name: 'all', replyText: 'ack', cooldownSeconds: 0 });
+        await settings.updateSettings('sessA', { autoreplyScope: 'personal' });
+        await fase3.evaluateInbound('sessA', inbound({ isGroup: true, chatId: '120@g.us' }));
+        expect(sends).toHaveLength(0);
+        await fase3.evaluateInbound('sessA', inbound());
+        expect(textsTo('628111@c.us')).toEqual(['ack']);
+
+        await settings.updateSettings('sessA', { autoreplyScope: 'group' });
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2' }));
+        expect(sends).toHaveLength(1);
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w3', isGroup: true, chatId: '120@g.us' }));
+        expect(textsTo('120@g.us')).toEqual(['ack']);
+      });
+
+      it('responseSource other than autoreply silences rules and the default reply', async () => {
+        await fase3.create('sessA', { name: 'all', replyText: 'ack', cooldownSeconds: 0 });
+        await settings.updateSettings('sessA', {
+          responseSource: 'ai',
+          defaultReplyEnabled: true,
+          defaultReplyText: 'default',
+        });
+        await fase3.evaluateInbound('sessA', inbound());
+        expect(sends).toHaveLength(0);
+      });
+
+      it('state consumption bypasses scope and responseSource gates', async () => {
+        await fase3.create('sessA', {
+          name: 'menu',
+          replyText: 'pilih:',
+          cooldownSeconds: 0,
+          conditions: { conditions: [{ field: 'body', operator: 'contains', value: 'menu' }] },
+          chaining: { choices: [{ label: 'Satu', replyText: 'jawaban satu' }] },
+        });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'menu' }));
+        expect(textsTo('628111@c.us')).toHaveLength(1);
+
+        // Flip both gates shut mid-conversation: the menu pick must still be consumed.
+        await settings.updateSettings('sessA', { autoreplyScope: 'group', responseSource: 'flow' });
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: '1' }));
+        expect(textsTo('628111@c.us')[1]).toBe('jawaban satu');
+      });
+    });
+
+    describe('default reply', () => {
+      it('fires when no rule matches (including zero rules), rendered, once per cooldown', async () => {
+        await settings.updateSettings('sessA', {
+          defaultReplyEnabled: true,
+          defaultReplyText: 'Halo {name}, admin segera membalas.',
+        });
+        await fase3.evaluateInbound('sessA', inbound({ contact: { pushName: 'Budi' } }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', contact: { pushName: 'Budi' } }));
+        expect(textsTo('628111@c.us')).toEqual(['Halo Budi, admin segera membalas.']);
+      });
+
+      it('stays silent when a rule matches or when disabled', async () => {
+        await fase3.create('sessA', { name: 'all', replyText: 'rule-reply', cooldownSeconds: 0 });
+        await settings.updateSettings('sessA', { defaultReplyEnabled: true, defaultReplyText: 'default' });
+        await fase3.evaluateInbound('sessA', inbound());
+        expect(textsTo('628111@c.us')).toEqual(['rule-reply']);
+
+        await settings.updateSettings('sessB', { defaultReplyEnabled: false });
+        await fase3.evaluateInbound('sessB', inbound());
+        expect(textsTo('628111@c.us')).toEqual(['rule-reply']);
+      });
+
+      it('a rule in cooldown still counts as matched (no default on top)', async () => {
+        await fase3.create('sessA', { name: 'all', replyText: 'rule-reply', cooldownSeconds: 300 });
+        await settings.updateSettings('sessA', { defaultReplyEnabled: true, defaultReplyText: 'default' });
+        await fase3.evaluateInbound('sessA', inbound());
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2' }));
+        expect(textsTo('628111@c.us')).toEqual(['rule-reply']);
+      });
+    });
+
+    describe('poll responses', () => {
+      it('sends a poll with substituted name/options and opens no menu', async () => {
+        await fase3.create('sessA', {
+          name: 'survei',
+          responseType: 'poll',
+          pollName: 'Puas, {name}?',
+          pollOptions: ['Puas', 'Kurang puas, {sender}'],
+          pollAllowMultipleAnswers: true,
+          cooldownSeconds: 0,
+        });
+        await fase3.evaluateInbound('sessA', inbound({ contact: { pushName: 'Budi' } }));
+        expect(polls).toEqual([
+          {
+            sessionId: 'sessA',
+            chatId: '628111@c.us',
+            name: 'Puas, Budi?',
+            options: ['Puas', 'Kurang puas, 628111'],
+            allowMultipleAnswers: true,
+          },
+        ]);
+        expect(sends).toHaveLength(0);
+        await expect(states.getActive('sessA', '628111')).resolves.toBeNull();
+      });
+
+      it('rejects poll misconfigurations (400)', async () => {
+        await expect(
+          fase3.create('sessA', { name: 'x', responseType: 'poll', pollOptions: ['a', 'b'] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          fase3.create('sessA', { name: 'x', responseType: 'poll', pollName: 'q', pollOptions: ['only'] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          fase3.create('sessA', {
+            name: 'x',
+            responseType: 'poll',
+            pollName: 'q',
+            pollOptions: Array.from({ length: 13 }, (_, i) => `opt-${i}`),
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          fase3.create('sessA', {
+            name: 'x',
+            responseType: 'poll',
+            pollName: 'q',
+            pollOptions: ['a', 'b'],
+            chaining: { choices: [{ label: 'Satu', replyText: '1' }] },
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        const qr = await settings.createQuickReply('sessA', 'Harga', 'x');
+        await expect(
+          fase3.create('sessA', {
+            name: 'x',
+            responseType: 'poll',
+            pollName: 'q',
+            pollOptions: ['a', 'b'],
+            quickReplyId: qr.id,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      });
+
+      it('switching a text rule to poll re-validates the merged configuration', async () => {
+        const rule = await fase3.create('sessA', { name: 'x', replyText: 'hi' });
+        await expect(fase3.update('sessA', rule.id, { responseType: 'poll' })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        const switched = await fase3.update('sessA', rule.id, {
+          responseType: 'poll',
+          pollName: 'q',
+          pollOptions: ['a', 'b'],
+        });
+        expect(switched.responseType).toBe('poll');
+        await expect(fase3.update('sessA', rule.id, { pollOptions: null })).rejects.toBeInstanceOf(BadRequestException);
+      });
+    });
+
+    describe('quick replies', () => {
+      it('resolves the quick reply text at send time and follows edits', async () => {
+        const qr = await settings.createQuickReply('sessA', 'Harga', 'Harga mulai 10rb, {name}');
+        await fase3.create('sessA', { name: 'harga', quickReplyId: qr.id, cooldownSeconds: 0 });
+        await fase3.evaluateInbound('sessA', inbound({ contact: { pushName: 'Budi' } }));
+        expect(textsTo('628111@c.us')).toEqual(['Harga mulai 10rb, Budi']);
+
+        await settings.updateQuickReply('sessA', qr.id, { text: 'Harga mulai 12rb' });
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2' }));
+        expect(textsTo('628111@c.us')[1]).toBe('Harga mulai 12rb');
+      });
+
+      it('falls back to replyText when the quick reply was deleted', async () => {
+        const qr = await settings.createQuickReply('sessA', 'Harga', 'dari quick reply');
+        await fase3.create('sessA', {
+          name: 'harga',
+          replyText: 'dari rule',
+          quickReplyId: qr.id,
+          cooldownSeconds: 0,
+        });
+        await settings.removeQuickReply('sessA', qr.id);
+        await fase3.evaluateInbound('sessA', inbound());
+        expect(textsTo('628111@c.us')).toEqual(['dari rule']);
+      });
+
+      it('rejects a quick reply from another session or a text rule with no text (400)', async () => {
+        const foreign = await settings.createQuickReply('sessB', 'Harga', 'x');
+        await expect(fase3.create('sessA', { name: 'x', quickReplyId: foreign.id })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        await expect(fase3.create('sessA', { name: 'x' })).rejects.toBeInstanceOf(BadRequestException);
+        await expect(fase3.create('sessA', { name: 'x', replyText: '   ' })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+      });
+    });
+
+    describe('forwarding', () => {
+      it('forwards a text summary to fixed recipients after the reply', async () => {
+        const rule = await fase3.create('sessA', {
+          name: 'fwd',
+          replyText: 'siap',
+          cooldownSeconds: 0,
+          forwardTo: ['0812-9999-0000', '6281299990000'], // same number twice → deduped
+        });
+        expect(rule.forwardTo).toEqual(['6281299990000']);
+
+        await fase3.evaluateInbound('sessA', inbound({ body: 'tanya stok', contact: { pushName: 'Budi' } }));
+        expect(textsTo('628111@c.us')).toEqual(['siap']);
+        expect(textsTo('6281299990000@c.us')).toEqual(['Pesan dari Budi (628111):\n\ntanya stok']);
+        expect(forwards).toHaveLength(0);
+      });
+
+      it('adds one rotator pick to the recipients', async () => {
+        const pool = await rotators.create(actor, {
+          name: 'CS',
+          entries: [{ phone: '081300000001' }, { phone: '081300000002' }],
+        });
+        await fase3.create(
+          'sessA',
+          { name: 'fwd', replyText: 'siap', cooldownSeconds: 0, forwardRotatorId: pool.id },
+          actor,
+        );
+        await fase3.evaluateInbound('sessA', inbound({ body: 'halo' }));
+        const forwardedTo = sends.filter(s => s.chatId !== '628111@c.us').map(s => s.chatId);
+        expect(forwardedTo).toEqual(['6281300000001@c.us']);
+      });
+
+      it('rejects a rotator pool owned by someone else (400), admin may reference any', async () => {
+        const pool = await rotators.create(actor, { name: 'CS', entries: [{ phone: '081300000001' }] });
+        await expect(
+          fase3.create('sessA', { name: 'x', replyText: 'hi', forwardRotatorId: pool.id }, otherActor),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          fase3.create('sessA', { name: 'x', replyText: 'hi', forwardRotatorId: 'missing' }, actor),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          fase3.create('sessA', { name: 'x', replyText: 'hi', forwardRotatorId: pool.id }, adminActor),
+        ).resolves.toBeDefined();
+        // Without an actor only existence is checked (internal/unit callers).
+        await expect(
+          fase3.create('sessA', { name: 'y', replyText: 'hi', forwardRotatorId: pool.id }),
+        ).resolves.toBeDefined();
+      });
+
+      it('forwards media via the engine when forwardAttachment is on, else the summary', async () => {
+        await settings.updateSettings('sessA', { forwardAttachment: true });
+        await fase3.create('sessA', {
+          name: 'fwd',
+          replyText: 'siap',
+          cooldownSeconds: 0,
+          forwardTo: ['081299990000'],
+        });
+        await fase3.evaluateInbound('sessA', inbound({ id: 'wamid.media', body: '', type: 'image', hasMedia: true }));
+        expect(forwards).toEqual([
+          { sessionId: 'sessA', fromChatId: '628111@c.us', toChatId: '6281299990000@c.us', messageId: 'wamid.media' },
+        ]);
+        expect(textsTo('6281299990000@c.us')).toEqual([]);
+      });
+
+      it('falls back to the text summary when the media forward fails', async () => {
+        await settings.updateSettings('sessA', { forwardAttachment: true });
+        forwardImpl = () => Promise.reject(new Error('engine cannot forward'));
+        await fase3.create('sessA', {
+          name: 'fwd',
+          replyText: 'siap',
+          cooldownSeconds: 0,
+          forwardTo: ['081299990000'],
+        });
+        await fase3.evaluateInbound('sessA', inbound({ id: 'wamid.media', body: '', type: 'image', hasMedia: true }));
+        expect(forwards).toHaveLength(1);
+        expect(textsTo('6281299990000@c.us')).toEqual(['Pesan dari 628111 (628111):\n\n(pesan media)']);
+      });
+
+      it('rejects invalid forward numbers (400) and treats [] as no forwarding', async () => {
+        await expect(
+          fase3.create('sessA', { name: 'x', replyText: 'hi', forwardTo: ['bukan-nomor'] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        const rule = await fase3.create('sessA', { name: 'x', replyText: 'hi', forwardTo: [] });
+        expect(rule.forwardTo).toBeNull();
+      });
+
+      it('does not forward when the reply itself failed', async () => {
+        await fase3.create('sessA', {
+          name: 'fwd',
+          replyText: 'siap',
+          cooldownSeconds: 0,
+          forwardTo: ['081299990000'],
+        });
+        sendImpl = () => Promise.reject(new Error('engine down'));
+        await fase3.evaluateInbound('sessA', inbound());
+        expect(sends).toHaveLength(0);
+      });
+    });
+
+    describe('owner notification', () => {
+      beforeEach(async () => {
+        await settings.updateSettings('sessA', { ownerNotificationEnabled: true, ownerPhone: '081299990000' });
+      });
+
+      it('notifies the owner once per cooldown window, body truncated', async () => {
+        await fase3.create('sessA', { name: 'all', replyText: 'ack', cooldownSeconds: 0 });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'x'.repeat(600), contact: { pushName: 'Budi' } }));
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: 'lagi' }));
+
+        const notes = textsTo('6281299990000@c.us');
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toBe(`Pesan masuk dari Budi (628111):\n\n${'x'.repeat(500)}`);
+        // The rule reply still went out both times.
+        expect(textsTo('628111@c.us')).toEqual(['ack', 'ack']);
+      });
+
+      it('never notifies the owner about their own messages', async () => {
+        await fase3.evaluateInbound('sessA', inbound({ from: '6281299990000@c.us', chatId: '6281299990000@c.us' }));
+        expect(textsTo('6281299990000@c.us')).toEqual([]);
+      });
+
+      it('does not notify for messages consumed by an active state', async () => {
+        await fase3.create('sessA', {
+          name: 'menu',
+          replyText: 'pilih:',
+          cooldownSeconds: 0,
+          conditions: { conditions: [{ field: 'body', operator: 'contains', value: 'menu' }] },
+          chaining: { choices: [{ label: 'Satu', replyText: 'satu' }] },
+        });
+        await fase3.evaluateInbound('sessA', inbound({ body: 'menu' }));
+        expect(textsTo('6281299990000@c.us')).toHaveLength(1);
+        await fase3.evaluateInbound('sessA', inbound({ id: 'w2', body: '1' }));
+        expect(textsTo('6281299990000@c.us')).toHaveLength(1); // menu pick consumed → no second note
       });
     });
   });

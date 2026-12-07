@@ -1,4 +1,5 @@
 import { evaluateFilters } from './filter-evaluator';
+import { collectFilterErrors } from './filter-validation';
 import { WebhookFilters } from './filter-types';
 
 const msg = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -141,6 +142,132 @@ describe('evaluateFilters', () => {
     // A message-family field carried on a (future) session event is ignored, not failed.
     const f = filters({ field: 'sender', operator: 'is', value: ['nobody@c.us'] });
     expect(evaluateFilters(f, 'session.status', msg())).toBe(true);
+  });
+
+  // ── Fonnte-parity text operators + multi-keyword + OR logic ────────
+
+  it('body startsWith/endsWith anchor the match (case-insensitive by default)', () => {
+    expect(
+      evaluateFilters(filters({ field: 'body', operator: 'startsWith', value: 'hello' }), 'message.received', msg()),
+    ).toBe(true);
+    expect(
+      evaluateFilters(filters({ field: 'body', operator: 'startsWith', value: 'world' }), 'message.received', msg()),
+    ).toBe(false);
+    expect(
+      evaluateFilters(filters({ field: 'body', operator: 'endsWith', value: 'WORLD' }), 'message.received', msg()),
+    ).toBe(true);
+    expect(
+      evaluateFilters(filters({ field: 'body', operator: 'endsWith', value: 'hello' }), 'message.received', msg()),
+    ).toBe(false);
+  });
+
+  it('startsWith/endsWith honour caseSensitive', () => {
+    expect(
+      evaluateFilters(
+        filters({ field: 'body', operator: 'startsWith', value: 'hello', caseSensitive: true }),
+        'message.received',
+        msg(),
+      ),
+    ).toBe(false);
+    expect(
+      evaluateFilters(
+        filters({ field: 'body', operator: 'startsWith', value: 'Hello', caseSensitive: true }),
+        'message.received',
+        msg(),
+      ),
+    ).toBe(true);
+    expect(
+      evaluateFilters(
+        filters({ field: 'body', operator: 'endsWith', value: 'world', caseSensitive: true }),
+        'message.received',
+        msg(),
+      ),
+    ).toBe(false);
+  });
+
+  it('a text keyword list matches when ANY keyword matches', () => {
+    const f = filters({ field: 'body', operator: 'contains', value: ['invoice', 'hello', 'promo'] });
+    expect(evaluateFilters(f, 'message.received', msg())).toBe(true);
+    expect(evaluateFilters(f, 'message.received', msg({ body: 'see you later' }))).toBe(false);
+
+    const begin = filters({ field: 'body', operator: 'startsWith', value: ['halo', 'hello'] });
+    expect(evaluateFilters(begin, 'message.received', msg())).toBe(true);
+    expect(evaluateFilters(begin, 'message.received', msg({ body: 'say hello' }))).toBe(false);
+  });
+
+  it('logic "or" passes when one applicable condition matches, and fails when none do', () => {
+    const f: WebhookFilters = {
+      logic: 'or',
+      conditions: [
+        { field: 'body', operator: 'contains', value: 'invoice' },
+        { field: 'type', operator: 'is', value: ['image'] },
+      ],
+    };
+    expect(evaluateFilters(f, 'message.received', msg({ body: 'your invoice is ready' }))).toBe(true);
+    expect(evaluateFilters(f, 'message.received', msg({ type: 'image' }))).toBe(true);
+    expect(evaluateFilters(f, 'message.received', msg())).toBe(false);
+    // The same set under AND (explicit or default) needs both.
+    expect(evaluateFilters({ ...f, logic: 'and' }, 'message.received', msg({ type: 'image' }))).toBe(false);
+    expect(evaluateFilters({ conditions: f.conditions }, 'message.received', msg({ type: 'image' }))).toBe(false);
+  });
+
+  it('logic "or" skips unknown-family conditions and passes when none apply', () => {
+    const f: WebhookFilters = {
+      logic: 'or',
+      conditions: [
+        { field: 'sender', operator: 'is', value: ['nobody@c.us'] },
+        { field: 'body', operator: 'contains', value: 'hello' },
+      ],
+    };
+    // On a session event neither field is registered: no applicable condition → pass,
+    // mirroring the AND skip rule rather than failing every cross-family webhook.
+    expect(evaluateFilters(f, 'session.status', msg())).toBe(true);
+    expect(evaluateFilters(f, 'message.received', msg())).toBe(true);
+    expect(evaluateFilters(f, 'message.received', msg({ body: 'bye' }))).toBe(false);
+  });
+
+  describe('collectFilterErrors (Fonnte-parity additions)', () => {
+    it('accepts the new operators, keyword lists, and logic', () => {
+      expect(
+        collectFilterErrors({
+          logic: 'or',
+          conditions: [
+            { field: 'body', operator: 'startsWith', value: ['halo', 'hello'] },
+            { field: 'body', operator: 'endsWith', value: 'makasih' },
+          ],
+        }),
+      ).toEqual([]);
+    });
+
+    it('rejects an unknown logic value', () => {
+      expect(collectFilterErrors({ logic: 'xor', conditions: [] })).toEqual(['filters.logic must be "and" or "or"']);
+    });
+
+    it('rejects empty/oversized/non-string keyword lists', () => {
+      expect(
+        collectFilterErrors({ conditions: [{ field: 'body', operator: 'contains', value: [] }] }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        collectFilterErrors({ conditions: [{ field: 'body', operator: 'contains', value: ['ok', ''] }] }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        collectFilterErrors({ conditions: [{ field: 'body', operator: 'contains', value: [42] }] }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        collectFilterErrors({
+          conditions: [{ field: 'body', operator: 'contains', value: Array.from({ length: 101 }, () => 'x') }],
+        }).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('still rejects text operators on non-text fields and vice versa', () => {
+      expect(
+        collectFilterErrors({ conditions: [{ field: 'sender', operator: 'startsWith', value: ['111'] }] }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        collectFilterErrors({ conditions: [{ field: 'body', operator: 'is', value: 'x' }] }).length,
+      ).toBeGreaterThan(0);
+    });
   });
 
   // ── WaId-aware id matching (engine-neutral) ───────────────────────

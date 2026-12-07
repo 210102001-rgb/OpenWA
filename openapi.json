@@ -1929,7 +1929,7 @@
             }
           },
           "400": {
-            "description": "Invalid rule (bad conditions, over-limit text)."
+            "description": "Invalid rule (bad conditions, poll without 2–12 options, poll with chaining/quick reply, unknown quick reply, unowned rotator pool, invalid forward number)."
           }
         },
         "summary": "Create an autoreply rule",
@@ -2089,6 +2089,464 @@
         "summary": "Delete an autoreply rule",
         "tags": [
           "automation"
+        ]
+      }
+    },
+    "/api/rotators": {
+      "get": {
+        "operationId": "RotatorController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Pools visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RotatorPoolResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List recipient rotator pools",
+        "tags": [
+          "rotators"
+        ]
+      },
+      "post": {
+        "operationId": "RotatorController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRotatorPoolDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pool created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatorPoolResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entries or duplicate pool name."
+          }
+        },
+        "summary": "Create a recipient rotator pool",
+        "tags": [
+          "rotators"
+        ]
+      }
+    },
+    "/api/rotators/{id}": {
+      "get": {
+        "operationId": "RotatorController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Rotator pool ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pool.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatorPoolResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool for this owner."
+          }
+        },
+        "summary": "Get one rotator pool",
+        "tags": [
+          "rotators"
+        ]
+      },
+      "patch": {
+        "operationId": "RotatorController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Rotator pool ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRotatorPoolDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated pool.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatorPoolResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool for this owner."
+          }
+        },
+        "summary": "Update a rotator pool (replacing entries restarts the cycle)",
+        "tags": [
+          "rotators"
+        ]
+      },
+      "delete": {
+        "operationId": "RotatorController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Rotator pool ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Pool deleted."
+          },
+          "404": {
+            "description": "No such pool for this owner."
+          }
+        },
+        "summary": "Delete a rotator pool",
+        "tags": [
+          "rotators"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/settings": {
+      "get": {
+        "operationId": "SessionSettingsController_getSettings",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such session."
+          }
+        },
+        "summary": "Get the device settings for a session (defaults when never configured)",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "operationId": "SessionSettingsController_updateSettings",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSessionSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid combination (e.g. default reply enabled without text)."
+          },
+          "404": {
+            "description": "No such session."
+          }
+        },
+        "summary": "Update the device settings for a session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/quick-replies": {
+      "get": {
+        "operationId": "QuickReplyController_list",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quick replies in creation order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuickReplyResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such session."
+          }
+        },
+        "summary": "List the session’s quick replies",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "operationId": "QuickReplyController_create",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuickReplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quick reply created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickReplyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Duplicate label or per-session limit reached."
+          },
+          "404": {
+            "description": "No such session."
+          }
+        },
+        "summary": "Create a quick reply",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{sessionId}/quick-replies/{quickReplyId}": {
+      "get": {
+        "operationId": "QuickReplyController_findOne",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quickReplyId",
+            "required": true,
+            "in": "path",
+            "description": "Quick reply ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The quick reply.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickReplyResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such quick reply in this session."
+          }
+        },
+        "summary": "Get one quick reply",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "operationId": "QuickReplyController_update",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quickReplyId",
+            "required": true,
+            "in": "path",
+            "description": "Quick reply ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQuickReplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated quick reply.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickReplyResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such quick reply in this session."
+          }
+        },
+        "summary": "Update a quick reply",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "delete": {
+        "operationId": "QuickReplyController_remove",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Session ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quickReplyId",
+            "required": true,
+            "in": "path",
+            "description": "Quick reply ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Quick reply deleted."
+          },
+          "404": {
+            "description": "No such quick reply in this session."
+          }
+        },
+        "summary": "Delete a quick reply",
+        "tags": [
+          "sessions"
         ]
       }
     },
@@ -11323,7 +11781,7 @@
           },
           "filters": {
             "type": "object",
-            "description": "Optional smart pre-filter. When set, every condition must match (AND) for the webhook to fire. Omit or null to fire on every subscribed event.",
+            "description": "Optional smart pre-filter. Conditions combine with AND by default (set logic: \"or\" for any-match). Text conditions (body) accept contains/equals/startsWith/endsWith and a keyword list value (string[]) that matches when any keyword does. Omit or null to fire on every subscribed event.",
             "example": {
               "conditions": [
                 {
@@ -11373,7 +11831,7 @@
           },
           "filters": {
             "type": "object",
-            "description": "Optional smart pre-filter. When set, every condition must match (AND) for the webhook to fire. Omit or null to fire on every subscribed event.",
+            "description": "Optional smart pre-filter. Conditions combine with AND by default (set logic: \"or\" for any-match). Text conditions (body) accept contains/equals/startsWith/endsWith and a keyword list value (string[]) that matches when any keyword does. Omit or null to fire on every subscribed event.",
             "example": {
               "conditions": [
                 {
@@ -11470,7 +11928,7 @@
           },
           "filters": {
             "type": "object",
-            "description": "Optional smart pre-filter. When set, every condition must match (AND) for the webhook to fire. Omit or null to fire on every subscribed event.",
+            "description": "Optional smart pre-filter. Conditions combine with AND by default (set logic: \"or\" for any-match). Text conditions (body) accept contains/equals/startsWith/endsWith and a keyword list value (string[]) that matches when any keyword does. Omit or null to fire on every subscribed event.",
             "example": {
               "conditions": [
                 {
@@ -11585,15 +12043,64 @@
             "example": "Greet new enquiries",
             "maxLength": 100
           },
+          "responseType": {
+            "type": "string",
+            "description": "How the rule answers: \"text\" sends replyText (or the quickReplyId text); \"poll\" sends a poll built from pollName/pollOptions. Poll rules cannot carry chaining or a quickReplyId.",
+            "enum": [
+              "text",
+              "poll"
+            ],
+            "default": "text"
+          },
           "replyText": {
             "type": "string",
-            "description": "Text sent back into the chat when the rule matches",
+            "description": "Text sent back into the chat when the rule matches. Required for responseType \"text\" unless quickReplyId supplies the text; supports {name}/{sender} and the chaining tokens.",
             "example": "Thanks for reaching out — we reply within the hour.",
             "maxLength": 4096
           },
+          "pollName": {
+            "type": "object",
+            "description": "Poll question for responseType \"poll\"; supports {name}/{sender}.",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "pollOptions": {
+            "description": "Poll choices for responseType \"poll\" (2–12, non-empty); supports {name}/{sender}.",
+            "minItems": 2,
+            "maxItems": 12,
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pollAllowMultipleAnswers": {
+            "type": "boolean",
+            "description": "Allow picking several poll choices",
+            "default": false
+          },
+          "forwardTo": {
+            "description": "Phone numbers the inbound message is forwarded to after the reply (normalized on save, max 20). Send [] or null for no fixed recipients.",
+            "maxItems": 20,
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forwardRotatorId": {
+            "type": "object",
+            "description": "Rotator pool drawn once per forward, added to forwardTo. The pool must belong to the calling key (admins may reference any pool). Send null to clear.",
+            "nullable": true
+          },
+          "quickReplyId": {
+            "type": "object",
+            "description": "Quick reply (same session) supplying the reply text at send time, so editing it changes future replies. A deleted quick reply falls back to replyText. Send null to clear.",
+            "nullable": true
+          },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). All conditions must match (AND). Omitted or empty means the rule matches every inbound message."
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message."
           },
           "cooldownSeconds": {
             "type": "number",
@@ -11619,8 +12126,7 @@
           }
         },
         "required": [
-          "name",
-          "replyText"
+          "name"
         ]
       },
       "AutomationRuleResponseDto": {
@@ -11640,11 +12146,53 @@
           },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). All conditions must match (AND). Omitted or empty means the rule matches every inbound message.",
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message.",
             "nullable": true
           },
           "replyText": {
             "type": "string"
+          },
+          "responseType": {
+            "type": "string",
+            "description": "How the rule answers: \"text\" sends replyText (or the quickReplyId text); \"poll\" sends a poll built from pollName/pollOptions. Poll rules cannot carry chaining or a quickReplyId.",
+            "enum": [
+              "text",
+              "poll"
+            ]
+          },
+          "pollName": {
+            "type": "object",
+            "description": "Poll question for responseType \"poll\"; supports {name}/{sender}.",
+            "nullable": true
+          },
+          "pollOptions": {
+            "description": "Poll choices for responseType \"poll\" (2–12, non-empty); supports {name}/{sender}.",
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pollAllowMultipleAnswers": {
+            "type": "boolean"
+          },
+          "forwardTo": {
+            "description": "Phone numbers the inbound message is forwarded to after the reply (normalized on save, max 20). Send [] or null for no fixed recipients.",
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forwardRotatorId": {
+            "type": "object",
+            "description": "Rotator pool drawn once per forward, added to forwardTo. The pool must belong to the calling key (admins may reference any pool). Send null to clear.",
+            "nullable": true
+          },
+          "quickReplyId": {
+            "type": "object",
+            "description": "Quick reply (same session) supplying the reply text at send time, so editing it changes future replies. A deleted quick reply falls back to replyText. Send null to clear.",
+            "nullable": true
           },
           "chaining": {
             "description": "Fonnte-style chaining menu: after this rule replies, the sender’s next message is read as a menu pick (number, label, ya/tidak, or menu/home/awal/0 to return to the start). The reply text may embed {choices}, {yn} and {home}; missing tokens are appended. {name}/{sender} are substituted.",
@@ -11674,6 +12222,8 @@
           "name",
           "enabled",
           "replyText",
+          "responseType",
+          "pollAllowMultipleAnswers",
           "cooldownSeconds",
           "createdAt",
           "updatedAt"
@@ -11687,14 +12237,61 @@
             "description": "Display name for the rule",
             "maxLength": 100
           },
+          "responseType": {
+            "type": "string",
+            "description": "How the rule answers: \"text\" sends replyText (or the quickReplyId text); \"poll\" sends a poll built from pollName/pollOptions. Poll rules cannot carry chaining or a quickReplyId.",
+            "enum": [
+              "text",
+              "poll"
+            ]
+          },
           "replyText": {
             "type": "string",
-            "description": "Text sent back into the chat when the rule matches",
+            "description": "Text sent back into the chat when the rule matches. Required for responseType \"text\" unless quickReplyId supplies the text; supports {name}/{sender} and the chaining tokens.",
             "maxLength": 4096
+          },
+          "pollName": {
+            "type": "object",
+            "description": "Poll question for responseType \"poll\"; supports {name}/{sender}. Send null to clear.",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "pollOptions": {
+            "description": "Poll choices for responseType \"poll\" (2–12, non-empty); supports {name}/{sender}. Send null to clear.",
+            "minItems": 2,
+            "maxItems": 12,
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pollAllowMultipleAnswers": {
+            "type": "boolean",
+            "description": "Allow picking several poll choices"
+          },
+          "forwardTo": {
+            "description": "Phone numbers the inbound message is forwarded to after the reply (normalized on save, max 20). Send [] or null for no fixed recipients.",
+            "maxItems": 20,
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forwardRotatorId": {
+            "type": "object",
+            "description": "Rotator pool drawn once per forward, added to forwardTo. The pool must belong to the calling key (admins may reference any pool). Send null to clear.",
+            "nullable": true
+          },
+          "quickReplyId": {
+            "type": "object",
+            "description": "Quick reply (same session) supplying the reply text at send time, so editing it changes future replies. A deleted quick reply falls back to replyText. Send null to clear.",
+            "nullable": true
           },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). All conditions must match (AND). Omitted or empty means the rule matches every inbound message."
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message."
           },
           "cooldownSeconds": {
             "type": "number",
@@ -11715,6 +12312,377 @@
                 "$ref": "#/components/schemas/ChainingConfigDto"
               }
             ]
+          }
+        }
+      },
+      "RotatorEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone",
+          "weight"
+        ]
+      },
+      "RotatorPoolResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RotatorEntryResponseDto"
+            }
+          },
+          "cycleMode": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "entries",
+          "cycleMode",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "RotatorEntryDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Recipient phone number (normalized to international digits)",
+            "example": "081234567890"
+          },
+          "weight": {
+            "type": "number",
+            "description": "Relative share of picks",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "label": {
+            "type": "string",
+            "description": "Display label for the entry",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "CreateRotatorPoolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pool name (unique per owner)",
+            "example": "CS rotation",
+            "maxLength": 100
+          },
+          "entries": {
+            "description": "Weighted recipient entries",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RotatorEntryDto"
+            }
+          },
+          "cycleMode": {
+            "type": "string",
+            "description": "full = smooth weighted round-robin cycle (exact proportions per cycle); partial = weighted random pick per draw",
+            "enum": [
+              "full",
+              "partial"
+            ],
+            "default": "full"
+          }
+        },
+        "required": [
+          "name",
+          "entries"
+        ]
+      },
+      "UpdateRotatorPoolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pool name (unique per owner)",
+            "maxLength": 100
+          },
+          "entries": {
+            "description": "Weighted recipient entries (replacing them restarts the rotation cycle)",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RotatorEntryDto"
+            }
+          },
+          "cycleMode": {
+            "type": "string",
+            "description": "Rotation cycle mode",
+            "enum": [
+              "full",
+              "partial"
+            ]
+          }
+        }
+      },
+      "SessionSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "autoread": {
+            "type": "boolean"
+          },
+          "silentRead": {
+            "type": "boolean"
+          },
+          "autoreplyScope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "group",
+              "both"
+            ]
+          },
+          "responseSource": {
+            "type": "string",
+            "enum": [
+              "autoreply",
+              "spreadsheet",
+              "flow",
+              "ai"
+            ]
+          },
+          "webhookOnConnect": {
+            "type": "boolean"
+          },
+          "webhookOnStatus": {
+            "type": "boolean"
+          },
+          "forwardAttachment": {
+            "type": "boolean"
+          },
+          "autodelete": {
+            "type": "boolean"
+          },
+          "inboxEnabled": {
+            "type": "boolean"
+          },
+          "defaultReplyEnabled": {
+            "type": "boolean"
+          },
+          "defaultReplyText": {
+            "type": "object",
+            "nullable": true
+          },
+          "ownerNotificationEnabled": {
+            "type": "boolean"
+          },
+          "ownerPhone": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "sessionId",
+          "autoread",
+          "silentRead",
+          "autoreplyScope",
+          "responseSource",
+          "webhookOnConnect",
+          "webhookOnStatus",
+          "forwardAttachment",
+          "autodelete",
+          "inboxEnabled",
+          "defaultReplyEnabled",
+          "defaultReplyText",
+          "ownerNotificationEnabled",
+          "ownerPhone"
+        ]
+      },
+      "UpdateSessionSettingsDto": {
+        "type": "object",
+        "properties": {
+          "autoread": {
+            "type": "boolean",
+            "description": "Mark incoming messages as read automatically",
+            "default": false
+          },
+          "silentRead": {
+            "type": "boolean",
+            "description": "Read silently: process messages without sending read receipts (blue ticks)",
+            "default": false
+          },
+          "autoreplyScope": {
+            "type": "string",
+            "description": "Which chats autoreply answers",
+            "enum": [
+              "personal",
+              "group",
+              "both"
+            ],
+            "default": "both"
+          },
+          "responseSource": {
+            "type": "string",
+            "description": "Automated response source. spreadsheet/flow/ai are reserved for the Fase 4 engines and currently no-op",
+            "enum": [
+              "autoreply",
+              "spreadsheet",
+              "flow",
+              "ai"
+            ],
+            "default": "autoreply"
+          },
+          "webhookOnConnect": {
+            "type": "boolean",
+            "description": "Fire the session.authenticated webhook on connect",
+            "default": true
+          },
+          "webhookOnStatus": {
+            "type": "boolean",
+            "description": "Fire session.status webhooks on status changes",
+            "default": true
+          },
+          "forwardAttachment": {
+            "type": "boolean",
+            "description": "Include media when autoreply forwards a message (off = text only)",
+            "default": false
+          },
+          "autodelete": {
+            "type": "boolean",
+            "description": "Delete each incoming message for-me after handling",
+            "default": false
+          },
+          "inboxEnabled": {
+            "type": "boolean",
+            "description": "Persist incoming messages to local history (off still processes autoreply/webhooks)",
+            "default": true
+          },
+          "defaultReplyEnabled": {
+            "type": "boolean",
+            "description": "Send defaultReplyText when no autoreply rule matches",
+            "default": false
+          },
+          "defaultReplyText": {
+            "type": "object",
+            "description": "Fallback reply text; supports {name} and {sender}. Required when defaultReplyEnabled is true",
+            "maxLength": 4096,
+            "nullable": true
+          },
+          "ownerNotificationEnabled": {
+            "type": "boolean",
+            "description": "Notify ownerPhone about incoming chats that reach the autoreply stage",
+            "default": false
+          },
+          "ownerPhone": {
+            "type": "object",
+            "description": "Owner phone for notifications (normalized on save). Required when ownerNotificationEnabled is true",
+            "example": "081234567890",
+            "maxLength": 32,
+            "nullable": true
+          }
+        }
+      },
+      "QuickReplyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "label",
+          "text",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateQuickReplyDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Display label (unique per session)",
+            "example": "Harga",
+            "maxLength": 100
+          },
+          "text": {
+            "type": "string",
+            "description": "Reply body; supports {name}/{sender} and chaining placeholders",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ]
+      },
+      "UpdateQuickReplyDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Display label (unique per session)",
+            "maxLength": 100
+          },
+          "text": {
+            "type": "string",
+            "description": "Reply body",
+            "maxLength": 4096
           }
         }
       },

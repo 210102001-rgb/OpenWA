@@ -13,7 +13,7 @@ import {
   MAX_VALUES_PER_CONDITION,
 } from './filter-types';
 
-const OPERATORS: FilterOperator[] = ['is', 'isNot', 'contains', 'equals'];
+const OPERATORS: FilterOperator[] = ['is', 'isNot', 'contains', 'equals', 'startsWith', 'endsWith'];
 
 function validateCondition(condition: unknown, index: number): string | null {
   const where = `conditions[${index}]`;
@@ -40,8 +40,21 @@ function validateCondition(condition: unknown, index: number): string | null {
       return null;
 
     case 'text': {
-      if (typeof value !== 'string') return `${where}.value must be a string for "${field}"`;
-      if (value.length > MAX_TEXT_VALUE_LENGTH) return `${where}.value exceeds ${MAX_TEXT_VALUE_LENGTH} chars`;
+      // One keyword as a string, or an any-of keyword list as string[].
+      const keywords = typeof value === 'string' ? [value] : value;
+      if (!Array.isArray(keywords)) return `${where}.value must be a string or string[] for "${field}"`;
+      if (keywords.length === 0) return `${where}.value must not be an empty array for "${field}"`;
+      if (keywords.length > MAX_VALUES_PER_CONDITION) {
+        return `${where}.value exceeds ${MAX_VALUES_PER_CONDITION} entries`;
+      }
+      for (const keyword of keywords) {
+        if (typeof keyword !== 'string' || keyword.length === 0) {
+          return `${where}.value entries must be non-empty strings`;
+        }
+        if (keyword.length > MAX_TEXT_VALUE_LENGTH) {
+          return `${where}.value exceeds ${MAX_TEXT_VALUE_LENGTH} chars`;
+        }
+      }
       return null;
     }
 
@@ -72,11 +85,14 @@ function validateCondition(condition: unknown, index: number): string | null {
 export function collectFilterErrors(value: unknown): string[] {
   if (value === null || value === undefined) return [];
   if (typeof value !== 'object') return ['filters must be an object'];
-  const conditions = (value as Record<string, unknown>).conditions;
+  const { conditions, logic } = value as Record<string, unknown>;
   if (!Array.isArray(conditions)) return ['filters.conditions must be an array'];
   if (conditions.length > MAX_CONDITIONS) return [`filters.conditions exceeds ${MAX_CONDITIONS} entries`];
 
   const errors: string[] = [];
+  if (logic !== undefined && logic !== 'and' && logic !== 'or') {
+    errors.push('filters.logic must be "and" or "or"');
+  }
   conditions.forEach((condition, index) => {
     const error = validateCondition(condition, index);
     if (error) errors.push(error);

@@ -16,6 +16,8 @@ import { resolveFeatureFlags } from '../../config/feature-flags';
 import { StatusStoreService } from '../status-store/status-store.service';
 import { ChatMediaArchiveService } from '../chat-media/chat-media-archive.service';
 import { AutomationRulesService } from '../automation/automation-rules.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
+import { SessionSettings, defaultSessionSettings } from '../device-settings/entities/session-settings.entity';
 import { buildIncomingStatus } from '../status-store/incoming-status';
 import type { StatusUpdate } from '../status-store/entities/status-update.entity';
 import {
@@ -109,6 +111,10 @@ export class MessageProjector {
     // Optional for the same reason. Absent simply means no autoreply rules are evaluated.
     @Optional()
     private readonly automationRules?: AutomationRulesService,
+    // Optional for the same reason. Absent means every session runs on the default device
+    // settings (no autoread/autodelete, inbox on) — exactly the pre-Fase-3 behaviour.
+    @Optional()
+    private readonly deviceSettings?: DeviceSettingsService,
   ) {
     this.mutationProjector = new MessageMutationProjector(
       this.messageRepository,
@@ -233,7 +239,7 @@ export class MessageProjector {
 
     const outcome = await this.persistInboundMessage(id, engine, incoming);
     if (!outcome) return;
-    this.dispatchInboundMessage(id, finalMessage, outcome);
+    void this.dispatchInboundMessage(id, finalMessage, outcome);
   }
 
   /**
@@ -305,8 +311,26 @@ export class MessageProjector {
   }
 
   /** Fan an accepted inbound message out: `message:persisted` plugin hook, webhook, websocket emit. */
-  private dispatchInboundMessage(id: string, finalMessage: InboundMessageData, outcome: InboundPersistOutcome): void {
+  private async dispatchInboundMessage(
+    id: string,
+    finalMessage: InboundMessageData,
+    outcome: InboundPersistOutcome,
+  ): Promise<void> {
     const { dbMessage, persisted } = outcome;
+    // Device settings are read once per dispatch and fail open to the defaults: a settings
+    // outage must never change the receive path's behaviour beyond losing the opt-ins.
+    const settings = await this.loadSettings(id);
+    const chatId = typeof finalMessage.chatId === 'string' ? finalMessage.chatId : dbMessage.chatId;
+
+    // Autoread: mark the chat read (blue ticks) unless silentRead asks for no receipts —
+    // the engines have no per-message receipt suppression, so silent means simply not
+    // calling sendSeen (see the SessionSettings entity note). Fire-and-forget.
+    if (settings.autoread && !settings.silentRead && chatId) {
+      const engine = this.engines.get(id);
+      if (engine) {
+        void engine.sendSeen?.(chatId)?.catch(() => undefined);
+      }
+    }
     // Fire-and-forget: a plugin handler must never break the receive path. Both engine adapters
     // (wwjs `message` and Baileys `upsert`) converge on this persist, so one emit covers inbound.
     // The built-in FTS search provider is DB-synced and does NOT consume this; it exists for
@@ -328,7 +352,10 @@ export class MessageProjector {
       // Fire-and-forget for the same reason as the hook above: the receive path must not wait on
       // storage. Gated on `persisted` because the archive updates the row by id, and on a failed
       // insert there is no row to point at the file. A no-op unless archiving is enabled.
-      void this.chatMediaArchive?.archive(dbMessage).catch(() => undefined);
+      // inboxEnabled=false stores nothing, so there is nothing to archive either.
+      if (settings.inboxEnabled) {
+        void this.chatMediaArchive?.archive(dbMessage).catch(() => undefined);
+      }
     }
 
     // Dispatch to webhooks with potentially modified message
@@ -338,6 +365,36 @@ export class MessageProjector {
     void this.automationRules?.evaluateInbound(id, finalMessage).catch(() => undefined);
     // Emit real-time event to WebSocket clients
     this.eventsGateway.emitMessage(id, finalMessage);
+
+    // Post-dispatch device-settings effects, all fire-and-forget.
+    if (settings.inboxEnabled === false && persisted && dbMessage.id !== undefined) {
+      // Process-but-don't-store: the row only existed to serve as the at-most-once dedup
+      // oracle during dispatch. Deleting it reopens a narrow re-fire window (an engine
+      // re-delivery after this delete would dispatch again) — the honest tradeoff of
+      // keeping no history; the insert oracle still covers the concurrent burst.
+      void this.messageRepository.delete(dbMessage.id).catch(() => undefined);
+    }
+    if (settings.autodelete && chatId) {
+      const waMessageId = dbMessage.waMessageId ?? finalMessage.id;
+      const engine = this.engines.get(id);
+      if (engine && waMessageId) {
+        void engine.deleteMessage?.(chatId, waMessageId, false)?.catch(() => undefined);
+      }
+    }
+  }
+
+  /** Session device settings, fail-open to the defaults (see dispatchInboundMessage). */
+  private async loadSettings(id: string): Promise<SessionSettings> {
+    if (!this.deviceSettings) return defaultSessionSettings(id);
+    try {
+      return await this.deviceSettings.getSettings(id);
+    } catch (error) {
+      this.logger.warn('Session settings lookup failed; using defaults', {
+        sessionId: id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return defaultSessionSettings(id);
+    }
   }
 
   /** Engine callback body, lifted out of initializeEngine so the wiring table stays readable. */

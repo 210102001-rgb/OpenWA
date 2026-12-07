@@ -20,7 +20,9 @@ import { IsHeaderMap } from './is-header-map.validator';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 
 const FILTERS_API_DESCRIPTION =
-  'Optional smart pre-filter. When set, every condition must match (AND) for the webhook to fire. Omit or null to fire on every subscribed event.';
+  'Optional smart pre-filter. Conditions combine with AND by default (set logic: "or" for any-match). ' +
+  'Text conditions (body) accept contains/equals/startsWith/endsWith and a keyword list value (string[]) that ' +
+  'matches when any keyword does. Omit or null to fire on every subscribed event.';
 const FILTERS_API_EXAMPLE = {
   conditions: [
     { field: 'sender', operator: 'is', value: ['1234567890@c.us'] },

@@ -24,6 +24,7 @@ const Phonebook = lazy(() => import('./pages/Phonebook').then(m => ({ default: m
 const Autoreply = lazy(() => import('./pages/Autoreply').then(m => ({ default: m.Autoreply })));
 const Submission = lazy(() => import('./pages/Submission').then(m => ({ default: m.Submission })));
 const FollowUp = lazy(() => import('./pages/FollowUp').then(m => ({ default: m.FollowUp })));
+const Rotator = lazy(() => import('./pages/Rotator').then(m => ({ default: m.Rotator })));
 const MessagesHistory = lazy(() => import('./pages/MessagesHistory').then(m => ({ default: m.MessagesHistory })));
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
@@ -158,6 +159,7 @@ function AppContent() {
               <Route path="autoreply" element={<Autoreply />} />
               <Route path="submission" element={<Submission />} />
               <Route path="follow-up" element={<FollowUp />} />
+              <Route path="rotator" element={<Rotator />} />
               <Route path="message-tester" element={<Navigate to="/send" replace />} />
               <Route path="message-history" element={<MessagesHistory />} />
               <Route path="invoices" element={<Invoices />} />

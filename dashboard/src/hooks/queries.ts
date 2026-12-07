@@ -17,6 +17,8 @@ import {
   submissionApi,
   followUpApi,
   automationApi,
+  rotatorsApi,
+  deviceSettingsApi,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -33,6 +35,11 @@ import {
   type FollowUpUpdatePayload,
   type AutomationRulePayload,
   type AutomationRuleUpdate,
+  type RotatorPoolPayload,
+  type RotatorPoolUpdate,
+  type SessionSettingsUpdate,
+  type QuickReplyPayload,
+  type QuickReplyUpdate,
 } from '../services/api';
 
 // ── Query Keys ────────────────────────────────────────────────────────
@@ -68,6 +75,9 @@ export const queryKeys = {
     ['submissions', formId, 'responses', { page, limit }] as const,
   followUps: (status?: FollowUpStatus) => ['followUps', status ?? 'all'] as const,
   automationRules: (sessionId: string) => ['sessions', sessionId, 'automationRules'] as const,
+  rotators: ['rotators'] as const,
+  deviceSettings: (sessionId: string) => ['sessions', sessionId, 'deviceSettings'] as const,
+  quickReplies: (sessionId: string) => ['sessions', sessionId, 'quickReplies'] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -863,5 +873,110 @@ export function useDeleteAutomationRuleMutation() {
     mutationFn: (params: { sessionId: string; ruleId: string }) =>
       automationApi.delete(params.sessionId, params.ruleId),
     onSuccess: (_data, params) => invalidateAutomationRules(queryClient, params.sessionId),
+  });
+}
+
+// ── Rotator Pool Queries ──────────────────────────────────────────────
+
+export function useRotatorsQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.rotators,
+    queryFn: rotatorsApi.list,
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+function invalidateRotators(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.rotators });
+}
+
+export function useCreateRotatorMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: RotatorPoolPayload) => rotatorsApi.create(data),
+    onSuccess: () => invalidateRotators(queryClient),
+  });
+}
+
+export function useUpdateRotatorMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { id: string; data: RotatorPoolUpdate }) => rotatorsApi.update(params.id, params.data),
+    onSuccess: () => invalidateRotators(queryClient),
+  });
+}
+
+export function useDeleteRotatorMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => rotatorsApi.delete(id),
+    onSuccess: () => invalidateRotators(queryClient),
+  });
+}
+
+// ── Device Settings Queries ───────────────────────────────────────────
+
+export function useDeviceSettingsQuery(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.deviceSettings(sessionId),
+    queryFn: () => deviceSettingsApi.getSettings(sessionId),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+export function useUpdateDeviceSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; data: SessionSettingsUpdate }) =>
+      deviceSettingsApi.updateSettings(params.sessionId, params.data),
+    onSuccess: (settings, params) => {
+      // Seed the cache with the server's normalized row so every reader (Autoreply default-reply
+      // section, Sessions device-settings modal) agrees without a refetch round-trip.
+      queryClient.setQueryData(queryKeys.deviceSettings(params.sessionId), settings);
+    },
+  });
+}
+
+// ── Quick Reply Queries ───────────────────────────────────────────────
+
+export function useQuickRepliesQuery(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.quickReplies(sessionId),
+    queryFn: () => deviceSettingsApi.listQuickReplies(sessionId),
+    enabled: enabled && !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+function invalidateQuickReplies(queryClient: ReturnType<typeof useQueryClient>, sessionId: string) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.quickReplies(sessionId) });
+}
+
+export function useCreateQuickReplyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; data: QuickReplyPayload }) =>
+      deviceSettingsApi.createQuickReply(params.sessionId, params.data),
+    onSuccess: (_data, params) => invalidateQuickReplies(queryClient, params.sessionId),
+  });
+}
+
+export function useUpdateQuickReplyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; quickReplyId: string; data: QuickReplyUpdate }) =>
+      deviceSettingsApi.updateQuickReply(params.sessionId, params.quickReplyId, params.data),
+    onSuccess: (_data, params) => invalidateQuickReplies(queryClient, params.sessionId),
+  });
+}
+
+export function useDeleteQuickReplyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; quickReplyId: string }) =>
+      deviceSettingsApi.deleteQuickReply(params.sessionId, params.quickReplyId),
+    onSuccess: (_data, params) => invalidateQuickReplies(queryClient, params.sessionId),
   });
 }
