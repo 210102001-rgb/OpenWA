@@ -10629,6 +10629,605 @@
           "submissions"
         ]
       }
+    },
+    "/api/ai/config": {
+      "get": {
+        "operationId": "AiController_getConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Config view (configured=false until first save).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConfigResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get the caller’s AI provider config (key never returned; apiKeySet + last4 only)",
+        "tags": [
+          "ai"
+        ]
+      },
+      "put": {
+        "operationId": "AiController_upsertConfig",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertAiConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved config view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConfigResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid baseUrl (incl. SSRF-blocked), model, or rotator reference."
+          }
+        },
+        "summary": "Create or update the caller’s AI provider config (partial upsert)",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/presets": {
+      "get": {
+        "operationId": "AiController_presets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Presets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiPresetDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Provider presets (baseUrl + model only; the key is always the owner’s)",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/test": {
+      "post": {
+        "operationId": "AiController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer, retrieved chunks, and fallback reason. The run is usage-logged with isTest=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTestResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Run one question through the AI pipeline without sending WhatsApp",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/knowledge": {
+      "get": {
+        "operationId": "AiController_listKnowledge",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeEntryResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the caller’s knowledge entries, newest first",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "operationId": "AiController_createKnowledge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKnowledgeEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Entry created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeEntryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Add a knowledge entry",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/knowledge/import": {
+      "post": {
+        "operationId": "AiController_importKnowledge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKnowledgeEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Entry created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeEntryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Import raw knowledge text (e.g. pasted .txt/.md content) as an entry",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/knowledge/search": {
+      "post": {
+        "operationId": "AiController_searchKnowledge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchKnowledgeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ranked chunks with scores.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchKnowledgeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Preview retrieval: ranked chunks for a query",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/knowledge/{id}": {
+      "get": {
+        "operationId": "AiController_findKnowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Entry ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeEntryResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry visible to the caller."
+          }
+        },
+        "summary": "Get one knowledge entry",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "AiController_updateKnowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Entry ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateKnowledgeEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeEntryResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry visible to the caller."
+          }
+        },
+        "summary": "Update a knowledge entry",
+        "tags": [
+          "ai"
+        ]
+      },
+      "delete": {
+        "operationId": "AiController_removeKnowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Entry ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Entry deleted."
+          },
+          "404": {
+            "description": "No such entry visible to the caller."
+          }
+        },
+        "summary": "Delete a knowledge entry",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/logs": {
+      "get": {
+        "operationId": "AiController_listLogs",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size 1–200 (default 50)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Rows to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logs page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageLogListDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List AI usage logs for the caller, newest first",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/flows": {
+      "get": {
+        "operationId": "FlowController_list",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": false,
+            "in": "query",
+            "description": "Only flows listening on this session",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Flows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlowResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List flows visible to the caller, in trigger order",
+        "tags": [
+          "flows"
+        ]
+      },
+      "post": {
+        "operationId": "FlowController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFlowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Flow created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid definition, session, rotator pool, or submission form reference."
+          },
+          "403": {
+            "description": "Session outside this key’s scope."
+          }
+        },
+        "summary": "Create a flow (node graph validated as a whole)",
+        "tags": [
+          "flows"
+        ]
+      }
+    },
+    "/api/flows/{id}": {
+      "get": {
+        "operationId": "FlowController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Flow ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The flow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such flow visible to the caller."
+          }
+        },
+        "summary": "Get one flow",
+        "tags": [
+          "flows"
+        ]
+      },
+      "patch": {
+        "operationId": "FlowController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Flow ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFlowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated flow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid definition or reference."
+          },
+          "404": {
+            "description": "No such flow visible to the caller."
+          }
+        },
+        "summary": "Update a flow (including enable/disable via enabled)",
+        "tags": [
+          "flows"
+        ]
+      },
+      "delete": {
+        "operationId": "FlowController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Flow ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Flow deleted."
+          },
+          "404": {
+            "description": "No such flow visible to the caller."
+          }
+        },
+        "summary": "Delete a flow and its in-flight runs",
+        "tags": [
+          "flows"
+        ]
+      }
+    },
+    "/api/flows/{id}/simulate": {
+      "post": {
+        "operationId": "FlowController_simulate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Flow ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateFlowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Step transcript, final variables, and run status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateFlowResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such flow visible to the caller."
+          }
+        },
+        "summary": "Dry-run a flow against pretend messages (no WhatsApp send, no real state)",
+        "tags": [
+          "flows"
+        ]
+      }
     }
   },
   "info": {
@@ -16519,6 +17118,870 @@
         "required": [
           "data",
           "total"
+        ]
+      },
+      "AiConfigResponseDto": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "False until the owner saves a provider config"
+          },
+          "baseUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "apiKeySet": {
+            "type": "boolean",
+            "description": "Whether a provider key is stored (the key itself is never returned)"
+          },
+          "apiKeyLast4": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last 4 characters of the stored key"
+          },
+          "temperature": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxTokens": {
+            "type": "number",
+            "nullable": true
+          },
+          "systemPrompt": {
+            "type": "string",
+            "nullable": true
+          },
+          "fallbackText": {
+            "type": "string"
+          },
+          "forwardOnFallback": {
+            "type": "string",
+            "enum": [
+              "none",
+              "owner",
+              "rotator"
+            ]
+          },
+          "forwardRotatorId": {
+            "type": "string",
+            "nullable": true
+          },
+          "historyWindow": {
+            "type": "number"
+          },
+          "timeoutMs": {
+            "type": "number"
+          },
+          "minScore": {
+            "type": "number"
+          },
+          "topK": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "configured",
+          "apiKeySet",
+          "fallbackText",
+          "forwardOnFallback",
+          "historyWindow",
+          "timeoutMs",
+          "minScore",
+          "topK",
+          "enabled"
+        ]
+      },
+      "UpsertAiConfigDto": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "description": "OpenAI-compatible base URL (http/https; SSRF-guarded). Required on first save.",
+            "example": "https://omniroute.124-156-206-95.sslip.io/v1",
+            "maxLength": 2048
+          },
+          "model": {
+            "type": "string",
+            "description": "Model name. Required on first save.",
+            "example": "hermes-best",
+            "maxLength": 200
+          },
+          "apiKey": {
+            "type": "object",
+            "description": "Provider API key (write-only: stored, never returned). Send null to clear.",
+            "writeOnly": true,
+            "nullable": true,
+            "maxLength": 512
+          },
+          "temperature": {
+            "type": "object",
+            "description": "Sampling temperature 0–2",
+            "minimum": 0,
+            "maximum": 2,
+            "nullable": true
+          },
+          "maxTokens": {
+            "type": "object",
+            "description": "Completion token cap",
+            "minimum": 1,
+            "maximum": 32768,
+            "nullable": true
+          },
+          "systemPrompt": {
+            "type": "object",
+            "description": "Extra owner instruction prepended to the built-in knowledge-only system prompt",
+            "maxLength": 4000,
+            "nullable": true
+          },
+          "fallbackText": {
+            "type": "string",
+            "description": "Reply sent when the AI cannot answer",
+            "maxLength": 4096
+          },
+          "forwardOnFallback": {
+            "type": "string",
+            "description": "Where a fallback summary is forwarded",
+            "enum": [
+              "none",
+              "owner",
+              "rotator"
+            ],
+            "default": "none"
+          },
+          "forwardRotatorId": {
+            "type": "object",
+            "description": "Rotator pool for forwardOnFallback=rotator; send null to clear",
+            "nullable": true
+          },
+          "historyWindow": {
+            "type": "number",
+            "description": "Recent chat messages sent as history",
+            "default": 10,
+            "minimum": 0,
+            "maximum": 50
+          },
+          "timeoutMs": {
+            "type": "number",
+            "description": "Provider call deadline in ms",
+            "default": 30000,
+            "minimum": 1000,
+            "maximum": 120000
+          },
+          "minScore": {
+            "type": "number",
+            "description": "Minimum retrieval score (0–1) for the best knowledge chunk",
+            "default": 0.2,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "topK": {
+            "type": "number",
+            "description": "Knowledge chunks handed to the provider",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 10
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the AI pipeline answers at all",
+            "default": true
+          }
+        }
+      },
+      "AiPresetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "baseUrl",
+          "model"
+        ]
+      },
+      "AiTestHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ]
+      },
+      "AiTestDto": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Question to run through the AI pipeline (no WhatsApp send)",
+            "maxLength": 4000
+          },
+          "history": {
+            "description": "Prior conversation turns",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiTestHistoryItemDto"
+            }
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "KnowledgeChunkDto": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "description": "Retrieval score 0–1"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Chunk text (truncated for display)"
+          }
+        },
+        "required": [
+          "entryId",
+          "title",
+          "score",
+          "excerpt"
+        ]
+      },
+      "AiTestResponseDto": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeChunkDto"
+            }
+          },
+          "fallbackReason": {
+            "type": "string",
+            "enum": [
+              "none",
+              "no_knowledge",
+              "provider_error",
+              "timeout",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "answer",
+          "chunks",
+          "fallbackReason"
+        ]
+      },
+      "KnowledgeEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "tags",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateKnowledgeEntryDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Entry title",
+            "maxLength": 200
+          },
+          "content": {
+            "type": "string",
+            "description": "Knowledge text (chunked at retrieval time)",
+            "maxLength": 200000
+          },
+          "tags": {
+            "description": "Free-form tags",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ]
+      },
+      "SearchKnowledgeDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Question or keywords to retrieve against",
+            "maxLength": 2000
+          },
+          "topK": {
+            "type": "number",
+            "description": "Chunks to return",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "SearchKnowledgeResponseDto": {
+        "type": "object",
+        "properties": {
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeChunkDto"
+            }
+          }
+        },
+        "required": [
+          "chunks"
+        ]
+      },
+      "UpdateKnowledgeEntryDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Entry title",
+            "maxLength": 200
+          },
+          "content": {
+            "type": "string",
+            "description": "Knowledge text",
+            "maxLength": 200000
+          },
+          "tags": {
+            "description": "Free-form tags",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AiUsageLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "chatId": {
+            "type": "string",
+            "nullable": true
+          },
+          "latencyMs": {
+            "type": "number"
+          },
+          "promptTokens": {
+            "type": "number",
+            "nullable": true
+          },
+          "completionTokens": {
+            "type": "number",
+            "nullable": true
+          },
+          "retrievedCount": {
+            "type": "number"
+          },
+          "fallbackReason": {
+            "type": "string",
+            "enum": [
+              "none",
+              "no_knowledge",
+              "provider_error",
+              "timeout",
+              "disabled"
+            ]
+          },
+          "isTest": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "latencyMs",
+          "retrievedCount",
+          "fallbackReason",
+          "isTest",
+          "createdAt"
+        ]
+      },
+      "AiUsageLogListDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiUsageLogDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total"
+        ]
+      },
+      "FlowNodePositionDto": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "FlowNodeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique node id within the definition",
+            "maxLength": 100
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "start",
+              "send_text",
+              "send_poll",
+              "wait_reply",
+              "condition",
+              "delay",
+              "set_variable",
+              "forward",
+              "ai_reply",
+              "start_submission",
+              "end"
+            ]
+          },
+          "position": {
+            "description": "Canvas position (stored, not executed)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlowNodePositionDto"
+              }
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Per-type data bag, validated as a whole on save. start: {anyMessage?, filters?}; send_text: {text}; send_poll: {name, options[2–12], allowMultipleAnswers?}; wait_reply: {variable, timeoutMinutes?}; condition: {kind: variable|keyword|poll_choice, variable?, operator?, value?, filters?, caseSensitive?}; delay: {seconds}; set_variable: {variable, value}; forward: {recipients?, rotatorPoolId?}; ai_reply: {questionVariable?, outputVariable?}; start_submission: {formId}; end: {}",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ]
+      },
+      "FlowEdgeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "source": {
+            "type": "string",
+            "description": "Source node id"
+          },
+          "target": {
+            "type": "string",
+            "description": "Target node id"
+          },
+          "sourceHandle": {
+            "type": "string",
+            "description": "Branch handle: 'true'/'false' from condition, 'timeout' from wait_reply, absent/'default' otherwise",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target"
+        ]
+      },
+      "FlowDefinitionDto": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowNodeDto"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowEdgeDto"
+            }
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ]
+      },
+      "FlowResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "exitKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exitMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinitionDto"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "name",
+          "enabled",
+          "priority",
+          "exitKeywords",
+          "definition",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateFlowDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session (device) the flow listens on"
+          },
+          "name": {
+            "type": "string",
+            "description": "Flow name",
+            "example": "Menu utama",
+            "maxLength": 100
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the flow trigger is active",
+            "default": true
+          },
+          "priority": {
+            "type": "number",
+            "description": "Trigger order within the session (lower first, creation order breaks ties)",
+            "default": 0,
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "exitKeywords": {
+            "description": "Words that end an in-flight run (case-insensitive exact match)",
+            "default": [
+              "batal",
+              "menu"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exitMessage": {
+            "type": "object",
+            "description": "Message sent when a sender exits via an exit keyword",
+            "maxLength": 4096,
+            "nullable": true
+          },
+          "definition": {
+            "description": "Node graph; validated as a whole on save",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlowDefinitionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessionId",
+          "name",
+          "definition"
+        ]
+      },
+      "UpdateFlowDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session (device) the flow listens on"
+          },
+          "name": {
+            "type": "string",
+            "description": "Flow name",
+            "maxLength": 100
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable/disable the flow trigger"
+          },
+          "priority": {
+            "type": "number",
+            "description": "Trigger order within the session",
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "exitKeywords": {
+            "description": "Words that end an in-flight run",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exitMessage": {
+            "type": "object",
+            "description": "Exit message; send null to clear",
+            "nullable": true,
+            "maxLength": 4096
+          },
+          "definition": {
+            "description": "Node graph; validated as a whole on save",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlowDefinitionDto"
+              }
+            ]
+          }
+        }
+      },
+      "SimulateFlowMessageDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "user"
+            ],
+            "default": "user"
+          },
+          "text": {
+            "type": "string",
+            "description": "Pretend user message text",
+            "maxLength": 4000
+          },
+          "pollChoice": {
+            "type": "string",
+            "description": "Pretend poll choice carried by this message",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "from",
+          "text"
+        ]
+      },
+      "SimulateFlowDto": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "description": "Pretend user messages in order; the first must match the start trigger",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimulateFlowMessageDto"
+            }
+          },
+          "senderName": {
+            "type": "string",
+            "description": "Pretend sender name (the {name} variable)",
+            "maxLength": 100
+          },
+          "senderPhone": {
+            "type": "string",
+            "description": "Pretend sender phone (the {sender} variable)",
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "messages"
+        ]
+      },
+      "FlowStepDto": {
+        "type": "object",
+        "properties": {
+          "nodeId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "type",
+          "action",
+          "detail"
+        ]
+      },
+      "SimulateFlowResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "waiting",
+              "not_triggered",
+              "loop_guard",
+              "submission"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowStepDto"
+            }
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "waitingNodeId": {
+            "type": "string",
+            "description": "Node the run is parked on when status is waiting"
+          }
+        },
+        "required": [
+          "status",
+          "steps",
+          "variables"
         ]
       }
     }

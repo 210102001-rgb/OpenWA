@@ -7,9 +7,13 @@ import { ConversationContext, ConversationKind, ConversationState } from './enti
 export const CHAINING_TTL_MS = 30 * 60 * 1000;
 /** Inactivity window for a submission form (forms take longer to fill than menus). */
 export const SUBMISSION_TTL_MS = 60 * 60 * 1000;
+/** Inactivity window for a flow run (a flow may wait on a reply for hours). */
+export const FLOW_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function ttlForKind(kind: ConversationKind): number {
-  return kind === 'submission' ? SUBMISSION_TTL_MS : CHAINING_TTL_MS;
+  if (kind === 'submission') return SUBMISSION_TTL_MS;
+  if (kind === 'flow') return FLOW_TTL_MS;
+  return CHAINING_TTL_MS;
 }
 
 /**
@@ -36,7 +40,10 @@ export class ConversationStateService {
     return state;
   }
 
-  /** Start (or replace) a conversation for this sender. */
+  /**
+   * Start (or replace) a conversation for this sender. `expiresAtOverride` lets a flow
+   * parked on a multi-day wait outlive the plain inactivity TTL (see progress()).
+   */
   async start(
     sessionId: string,
     senderPhone: string,
@@ -44,8 +51,9 @@ export class ConversationStateService {
     refId: string,
     context: ConversationContext,
     now: Date = new Date(),
+    expiresAtOverride?: Date,
   ): Promise<ConversationState> {
-    const expiresAt = new Date(now.getTime() + ttlForKind(kind));
+    const expiresAt = expiresAtOverride ?? new Date(now.getTime() + ttlForKind(kind));
     const existing = await this.stateRepository.findOne({ where: { sessionId, senderPhone } });
     if (existing) {
       existing.kind = kind;
@@ -60,16 +68,25 @@ export class ConversationStateService {
     );
   }
 
-  /** Persist progress (step/context) and push the expiry out by the kind's TTL. */
+  /**
+   * Persist progress (step/context) and push the expiry out by the kind's TTL. A flow
+   * parked on a long wait/delay passes an explicit `expiresAt` so the state outlives its
+   * own deadline instead of expiring at the plain inactivity TTL.
+   */
   async progress(
     state: ConversationState,
-    patch: { stepIndex?: number; context?: ConversationContext },
+    patch: { stepIndex?: number; context?: ConversationContext; expiresAt?: Date },
     now: Date = new Date(),
   ): Promise<ConversationState> {
     if (patch.stepIndex !== undefined) state.stepIndex = patch.stepIndex;
     if (patch.context !== undefined) state.context = patch.context;
-    state.expiresAt = new Date(now.getTime() + ttlForKind(state.kind));
+    state.expiresAt = patch.expiresAt ?? new Date(now.getTime() + ttlForKind(state.kind));
     return this.stateRepository.save(state);
+  }
+
+  /** Every live state of one kind (the flow scheduler scans these for due waits/delays). */
+  async listByKind(kind: ConversationKind): Promise<ConversationState[]> {
+    return this.stateRepository.find({ where: { kind }, order: { expiresAt: 'ASC', id: 'ASC' } });
   }
 
   async clear(sessionId: string, senderPhone: string): Promise<void> {

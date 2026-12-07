@@ -119,6 +119,32 @@ const ALLOWLIST = new Map<string, string>([
     'follow-up.controller.ts :: runNow',
     'owner-scoped + session-fenced lookup ⇒ 404 outside; sends only to the row session',
   ],
+  // Flows are the same owner-scoped, session-bound resource class as submission forms:
+  // lookups filter by ownerId AND the key session fence (out-of-scope ⇒ 404), creation
+  // rejects an out-of-fence sessionId with 403, and simulation runs the caller's own
+  // flow in-memory without touching WhatsApp or real conversation state.
+  ['flow.controller.ts :: list', 'owner-scoped rows, session-fence filtered'],
+  ['flow.controller.ts :: create', 'session must exist and sit inside the key session fence (403 outside)'],
+  ['flow.controller.ts :: findOne', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['flow.controller.ts :: update', 'owner-scoped + session-fenced lookup ⇒ 404 outside; session moves re-fenced'],
+  ['flow.controller.ts :: remove', 'owner-scoped + session-fenced lookup ⇒ 404 outside'],
+  ['flow.controller.ts :: simulate', 'owner-scoped + session-fenced lookup ⇒ 404 outside; dry-run sends nothing'],
+  // AI config/knowledge/logs are owner-scoped account resources with no session
+  // dimension of their own: every query filters by the key's ownerId (admin unscoped,
+  // misses ⇒ 404). The test endpoint runs only the caller's own pipeline (no WhatsApp
+  // send, usage log flagged isTest) and presets are static data.
+  ['ai.controller.ts :: getConfig', 'returns only the calling key owner config (key never serialized)'],
+  ['ai.controller.ts :: upsertConfig', 'writes a config owned by the calling key only'],
+  ['ai.controller.ts :: presets', 'static preset list; no resource access'],
+  ['ai.controller.ts :: test', 'runs the caller owner pipeline only; no WhatsApp send'],
+  ['ai.controller.ts :: listKnowledge', 'owner-scoped rows only; no session resource touched'],
+  ['ai.controller.ts :: createKnowledge', 'writes a row owned by the calling key only'],
+  ['ai.controller.ts :: importKnowledge', 'writes a row owned by the calling key only'],
+  ['ai.controller.ts :: searchKnowledge', 'retrieves over the caller owner entries only'],
+  ['ai.controller.ts :: findKnowledge', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['ai.controller.ts :: updateKnowledge', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['ai.controller.ts :: removeKnowledge', 'owner-scoped lookup ⇒ 404 outside the owner'],
+  ['ai.controller.ts :: listLogs', 'owner-scoped rows only; no session resource touched'],
 ]);
 
 /**

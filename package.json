@@ -244,6 +244,12 @@
         "lines": 94,
         "statements": 93
       },
+      "./src/modules/ai/": {
+        "branches": 45,
+        "functions": 60,
+        "lines": 75,
+        "statements": 73
+      },
       "./src/modules/audit/": {
         "branches": 59,
         "functions": 45,
@@ -291,6 +297,12 @@
         "functions": 84,
         "lines": 81,
         "statements": 80
+      },
+      "./src/modules/flow/": {
+        "branches": 55,
+        "functions": 65,
+        "lines": 70,
+        "statements": 68
       },
       "./src/modules/group/": {
         "branches": 64,

@@ -377,6 +377,25 @@ export class SubmissionService {
     return { stateId: state.id, formId: form.id, senderPhone: phone, questionCount: form.questions.length };
   }
 
+  /**
+   * Start a form by id for the flow engine's start_submission node. The form must belong
+   * to the run's session; a missing or foreign form returns false so the flow can end
+   * quietly instead of failing the chat. Like the API start, this is explicit intent, so
+   * a form whose keyword trigger is disabled still starts. Starting replaces the sender's
+   * conversation state with the submission state (one in-flight conversation per sender),
+   * which is what ends the calling flow.
+   */
+  async startById(
+    formId: string,
+    sessionId: string,
+    sender: { senderPhone: string; senderName: string | null; chatId: string },
+  ): Promise<boolean> {
+    const form = await this.formRepository.findOne({ where: { id: formId } });
+    if (!form || form.sessionId !== sessionId) return false;
+    await this.startFromInbound(form, sender);
+    return true;
+  }
+
   /** Consume one message as the answer to the state's current question. Never throws. */
   async handleAnswer(state: ConversationState, body: string, senderName: string | null): Promise<void> {
     try {
