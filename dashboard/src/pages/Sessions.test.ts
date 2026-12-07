@@ -148,6 +148,51 @@ function installFetchStub(): void {
       return Promise.resolve(jsonResponse({ ...base, status: 'disconnected', engineLoaded: false }));
     }
 
+    // Device-settings modal endpoints (Fase 3).
+    const settingsMatch = path.match(/^\/api\/sessions\/([^/]+)\/settings$/);
+    if (settingsMatch && method === 'GET') {
+      return Promise.resolve(
+        jsonResponse({
+          sessionId: settingsMatch[1],
+          autoread: false,
+          silentRead: false,
+          autoreplyScope: 'both',
+          responseSource: 'autoreply',
+          webhookOnConnect: true,
+          webhookOnStatus: true,
+          forwardAttachment: false,
+          autodelete: false,
+          inboxEnabled: true,
+          defaultReplyEnabled: false,
+          defaultReplyText: null,
+          ownerNotificationEnabled: false,
+          ownerPhone: null,
+        }),
+      );
+    }
+    if (settingsMatch && method === 'PATCH') {
+      return Promise.resolve(jsonResponse({ sessionId: settingsMatch[1], ...(body as object) }));
+    }
+
+    const quickRepliesMatch = path.match(/^\/api\/sessions\/([^/]+)\/quick-replies$/);
+    if (quickRepliesMatch && method === 'GET') {
+      return Promise.resolve(jsonResponse([]));
+    }
+    if (quickRepliesMatch && method === 'POST') {
+      return Promise.resolve(
+        jsonResponse(
+          {
+            id: 'qr-new',
+            sessionId: quickRepliesMatch[1],
+            ...(body as object),
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+          201,
+        ),
+      );
+    }
+
     return Promise.resolve(jsonResponse({ message: `unstubbed ${method} ${path}` }, 404));
   };
 }
@@ -329,4 +374,44 @@ test('an unrestricted session shows no restriction row', async () => {
   const card = (await screen.findByText('stale-engine')).closest('.session-card') as HTMLElement;
 
   assert.equal(within(card).queryByText('Restriction'), null);
+});
+
+test('device settings modal PATCHes toggles and adds a quick reply through its own endpoint', async () => {
+  const { screen, fireEvent, waitFor, within } = rtl;
+  resetFetchCalls();
+  renderSessions();
+
+  const card = (await screen.findByText('stale-engine')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Device settings' }));
+
+  const dialog = await screen.findByRole('dialog');
+  const autoread = await within(dialog).findByLabelText('Auto-read messages');
+  assert.equal((autoread as HTMLInputElement).checked, false);
+  fireEvent.click(autoread);
+
+  // A Fase 4 response source warns that it does not reply yet.
+  fireEvent.change(within(dialog).getByLabelText('Response source'), { target: { value: 'ai' } });
+  await within(dialog).findByText(/Fase 4 engine/);
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save settings' }));
+
+  await waitFor(() => {
+    const call = findFetchCall('PATCH', '/api/sessions/sess-stale-1/settings');
+    assert.ok(call, 'expected PATCH settings');
+    const body = call!.body as Record<string, unknown>;
+    assert.equal(body.autoread, true);
+    assert.equal(body.responseSource, 'ai');
+    assert.equal(body.defaultReplyText, null);
+    assert.equal(body.ownerPhone, null);
+  });
+
+  fireEvent.change(within(dialog).getByLabelText('Label'), { target: { value: 'Harga' } });
+  fireEvent.change(within(dialog).getByLabelText('Text'), { target: { value: 'Harga mulai 10rb' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add quick reply' }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/sessions/sess-stale-1/quick-replies');
+    assert.ok(call, 'expected POST quick-replies');
+    assert.deepEqual(call!.body, { label: 'Harga', text: 'Harga mulai 10rb' });
+  });
 });

@@ -5,21 +5,46 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildChainingPayload,
+  buildConditionsFromForm,
+  buildDeviceSettingsPayload,
   buildFollowUpCreatePayload,
+  buildPollPayload,
+  buildRotatorPayload,
   buildSendFollowUp,
   buildSubmissionCreatePayload,
   buildSubmissionUpdatePayload,
   chainingBadge,
   chainingFormFromConfig,
+  conditionsFormFromFilters,
+  conditionsSummary,
+  deviceSettingsFormFromSettings,
   emptyChainingForm,
+  emptyConditionRow,
+  emptyConditionsForm,
+  emptyPollForm,
+  emptyRotatorForm,
   emptySubmissionForm,
   followUpDuePreview,
+  forwardTextFromNumbers,
   keywordToConditions,
   parseAdminNumbers,
+  parseForwardNumbers,
+  parseKeywords,
+  pollFormFromRule,
   renderChainingPreview,
+  rotatorFormFromPool,
   ruleKeyword,
+  senderTextFromValues,
+  senderValuesFromText,
   validateChainingForm,
+  validateConditionsForm,
+  validateDefaultReply,
+  validateDeviceSettingsForm,
   validateFollowUpForm,
+  validateForwardNumbers,
+  validatePollForm,
+  validateQuickReplyForm,
+  validateRotatorForm,
   validateSendFollowUp,
   validateSubmissionForm,
   type SubmissionFormState,
@@ -208,6 +233,231 @@ test('keyword conditions round-trip and preserve non-body conditions', () => {
   });
   assert.equal(ruleKeyword({ conditions: null }), null);
   assert.equal(ruleKeyword({ conditions: { conditions: [{ field: 'isGroup', operator: 'is', value: true }] } }), null);
+});
+
+test('keyword logics cover Begin/End and any-of lists', () => {
+  assert.deepEqual(parseKeywords(' harga | promo || diskon '), ['harga', 'promo', 'diskon']);
+  assert.deepEqual(keywordToConditions('halo|hello', 'begin'), {
+    conditions: [{ field: 'body', operator: 'startsWith', value: ['halo', 'hello'], caseSensitive: false }],
+  });
+  assert.deepEqual(ruleKeyword({ conditions: keywordToConditions('halo|hello', 'begin') }), {
+    keyword: 'halo|hello',
+    logic: 'begin',
+  });
+  assert.deepEqual(ruleKeyword({ conditions: keywordToConditions('makasih', 'end') }), {
+    keyword: 'makasih',
+    logic: 'end',
+  });
+  // Stored logic survives a keyword edit.
+  assert.deepEqual(keywordToConditions('baru', 'contains', { logic: 'or', conditions: [] }), {
+    conditions: [{ field: 'body', operator: 'contains', value: 'baru', caseSensitive: false }],
+    logic: 'or',
+  });
+});
+
+test('condition builder round-trips representable rows and preserves the rest', () => {
+  const filters = {
+    logic: 'or' as const,
+    conditions: [
+      { field: 'body', operator: 'startsWith' as const, value: ['halo', 'hello'], caseSensitive: true },
+      { field: 'sender', operator: 'isNot' as const, value: ['6281234567890@c.us', '120363@g.us'] },
+      { field: 'type', operator: 'is' as const, value: ['image'] },
+      { field: 'isGroup', operator: 'is' as const, value: false },
+      { field: 'hasMedia', operator: 'is' as const, value: true },
+      // Not representable by the builder: kept verbatim.
+      { field: 'recipient', operator: 'is' as const, value: ['628999@c.us'] },
+      { field: 'fromMe', operator: 'is' as const, value: false },
+      { field: 'mentions', operator: 'is' as const, value: ['628111@c.us'] },
+      { field: 'type', operator: 'is' as const, value: ['image', 'video'] },
+    ],
+  };
+  const form = conditionsFormFromFilters(filters);
+  assert.equal(form.logic, 'or');
+  assert.equal(form.rows.length, 5);
+  assert.equal(form.preserved.length, 4);
+  assert.equal(form.rows[0].keyword, 'halo|hello');
+  assert.equal(form.rows[0].caseSensitive, true);
+  assert.equal(form.rows[1].senderText, '6281234567890, 120363@g.us');
+
+  // Round-trip: rows re-emit first, preserved conditions follow verbatim, logic stays 'or'.
+  assert.deepEqual(buildConditionsFromForm(form), filters);
+  assert.equal(validateConditionsForm(form), null);
+
+  // Empty form matches everything.
+  assert.equal(buildConditionsFromForm(emptyConditionsForm()), null);
+  assert.deepEqual(conditionsFormFromFilters(null), emptyConditionsForm());
+
+  // AND is the backend default and stays off the wire.
+  const andForm = { ...emptyConditionsForm(), rows: [{ ...emptyConditionRow('isGroup'), boolValue: true }] };
+  assert.deepEqual(buildConditionsFromForm(andForm), {
+    conditions: [{ field: 'isGroup', operator: 'is', value: true }],
+  });
+});
+
+test('condition builder validation names the offending row', () => {
+  const blankBody = { ...emptyConditionsForm(), rows: [emptyConditionRow('body')] };
+  assert.deepEqual(validateConditionsForm(blankBody), { key: 'conditionKeyword', row: 1 });
+
+  const longKeyword = {
+    ...emptyConditionsForm(),
+    rows: [{ ...emptyConditionRow('body'), keyword: 'x'.repeat(1001) }],
+  };
+  assert.deepEqual(validateConditionsForm(longKeyword), { key: 'conditionKeyword', row: 1 });
+
+  const badSender = {
+    ...emptyConditionsForm(),
+    rows: [
+      { ...emptyConditionRow('body'), keyword: 'harga' },
+      { ...emptyConditionRow('sender'), senderText: 'bukan-nomor' },
+    ],
+  };
+  assert.deepEqual(validateConditionsForm(badSender), { key: 'conditionSender', row: 2 });
+
+  const tooMany = {
+    ...emptyConditionsForm(),
+    rows: Array.from({ length: 21 }, () => ({ ...emptyConditionRow('body'), keyword: 'x' })),
+  };
+  assert.deepEqual(validateConditionsForm(tooMany), { key: 'conditionsTooMany' });
+
+  assert.deepEqual(senderValuesFromText('0812-3456-7890, 120363@g.us'), ['081234567890@c.us', '120363@g.us']);
+  assert.equal(senderTextFromValues(['081234567890@c.us', '120363@g.us']), '081234567890, 120363@g.us');
+});
+
+test('conditionsSummary reports the body keyword plus extra conditions', () => {
+  assert.deepEqual(conditionsSummary(null), { body: null, extra: 0, logic: 'and', total: 0 });
+  const summary = conditionsSummary({
+    logic: 'or',
+    conditions: [
+      { field: 'body', operator: 'endsWith', value: 'makasih' },
+      { field: 'isGroup', operator: 'is', value: true },
+    ],
+  });
+  assert.deepEqual(summary, { body: { keyword: 'makasih', logic: 'end' }, extra: 1, logic: 'or', total: 2 });
+});
+
+test('poll form validation mirrors the backend 2–12 option bounds', () => {
+  assert.equal(validatePollForm(emptyPollForm())?.key, 'pollName');
+  assert.equal(
+    validatePollForm({ name: 'Pilih?', options: ['Satu', ''], allowMultipleAnswers: false })?.key,
+    'pollOptions',
+  );
+  assert.equal(
+    validatePollForm({
+      name: 'Pilih?',
+      options: Array.from({ length: 13 }, (_, i) => `O${i}`),
+      allowMultipleAnswers: false,
+    })?.key,
+    'pollOptions',
+  );
+  const valid = { name: ' Paket? ', options: [' Reguler ', 'Premium', ''], allowMultipleAnswers: true };
+  assert.equal(validatePollForm(valid), null);
+  assert.deepEqual(buildPollPayload(valid), {
+    pollName: 'Paket?',
+    pollOptions: ['Reguler', 'Premium'],
+    pollAllowMultipleAnswers: true,
+  });
+  assert.deepEqual(
+    pollFormFromRule({ pollName: null, pollOptions: null, pollAllowMultipleAnswers: false }),
+    emptyPollForm(),
+  );
+});
+
+test('forward numbers parse, validate and round-trip', () => {
+  assert.deepEqual(parseForwardNumbers('081234567890\n0813, 0814'), ['081234567890', '0813', '0814']);
+  assert.equal(forwardTextFromNumbers(['0812', '0813']), '0812\n0813');
+  assert.equal(forwardTextFromNumbers(null), '');
+  assert.equal(validateForwardNumbers([]), null);
+  assert.equal(validateForwardNumbers(['081234567890']), null);
+  assert.equal(validateForwardNumbers(['bukan'])?.key, 'forwardNumber');
+  assert.equal(validateForwardNumbers(Array.from({ length: 21 }, () => '081234567890'))?.key, 'forwardTooMany');
+});
+
+test('rotator form validation and payload mirror the backend bounds', () => {
+  assert.equal(validateRotatorForm(emptyRotatorForm())?.key, 'name');
+  const named = { ...emptyRotatorForm(), name: 'CS rotation' };
+  assert.equal(validateRotatorForm(named)?.key, 'entries');
+
+  const badPhone = { ...named, entries: [{ phone: 'bukan', weight: '1', label: '' }] };
+  assert.deepEqual(validateRotatorForm(badPhone), { key: 'entryPhone', entry: 1 });
+
+  const badWeight = { ...named, entries: [{ phone: '081234567890', weight: '0', label: '' }] };
+  assert.deepEqual(validateRotatorForm(badWeight), { key: 'entryWeight', entry: 1 });
+
+  const valid = {
+    name: ' CS rotation ',
+    cycleMode: 'partial' as const,
+    entries: [
+      { phone: '081234567890', weight: '2', label: 'CS A' },
+      { phone: '081298765432', weight: '1', label: '' },
+      { phone: '', weight: '1', label: '' },
+    ],
+  };
+  assert.equal(validateRotatorForm(valid), null);
+  assert.deepEqual(buildRotatorPayload(valid), {
+    name: 'CS rotation',
+    cycleMode: 'partial',
+    entries: [
+      { phone: '081234567890', weight: 2, label: 'CS A' },
+      { phone: '081298765432', weight: 1 },
+    ],
+  });
+
+  const hydrated = rotatorFormFromPool({
+    id: 'pool-1',
+    name: 'CS rotation',
+    cycleMode: 'full',
+    entries: [{ phone: '6281234567890', weight: 3 }],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+  assert.deepEqual(hydrated.entries, [{ phone: '6281234567890', weight: '3', label: '' }]);
+});
+
+test('device settings form validates default reply and owner phone, payload null-clears blanks', () => {
+  const settings = {
+    sessionId: 'sess-1',
+    autoread: true,
+    silentRead: false,
+    autoreplyScope: 'both' as const,
+    responseSource: 'autoreply' as const,
+    webhookOnConnect: true,
+    webhookOnStatus: true,
+    forwardAttachment: false,
+    autodelete: false,
+    inboxEnabled: true,
+    defaultReplyEnabled: false,
+    defaultReplyText: null,
+    ownerNotificationEnabled: false,
+    ownerPhone: null,
+  };
+  const form = deviceSettingsFormFromSettings(settings);
+  assert.equal(form.defaultReplyText, '');
+  assert.equal(validateDeviceSettingsForm(form), null);
+  assert.deepEqual(buildDeviceSettingsPayload(form), {
+    autoread: true,
+    silentRead: false,
+    autoreplyScope: 'both',
+    responseSource: 'autoreply',
+    webhookOnConnect: true,
+    webhookOnStatus: true,
+    forwardAttachment: false,
+    autodelete: false,
+    inboxEnabled: true,
+    defaultReplyEnabled: false,
+    defaultReplyText: null,
+    ownerNotificationEnabled: false,
+    ownerPhone: null,
+  });
+
+  assert.equal(validateDeviceSettingsForm({ ...form, defaultReplyEnabled: true })?.key, 'defaultReplyText');
+  assert.equal(validateDeviceSettingsForm({ ...form, ownerNotificationEnabled: true })?.key, 'ownerPhone');
+  assert.equal(validateDeviceSettingsForm({ ...form, ownerPhone: 'bukan' })?.key, 'ownerPhone');
+  assert.equal(validateDefaultReply(true, '  ')?.key, 'defaultReplyText');
+  assert.equal(validateDefaultReply(false, ''), null);
+
+  assert.equal(validateQuickReplyForm('', 'Halo')?.key, 'label');
+  assert.equal(validateQuickReplyForm('Harga', ' ')?.key, 'text');
+  assert.equal(validateQuickReplyForm('Harga', 'Halo {name}'), null);
 });
 
 test('chaining validation requires actions, rejects self-targets and empty menus', () => {

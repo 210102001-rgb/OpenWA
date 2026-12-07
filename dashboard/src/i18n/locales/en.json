@@ -71,7 +71,8 @@
     "packages": "Packages",
     "submission": "Submission",
     "followUp": "Follow Up",
-    "autoreply": "Autoreply"
+    "autoreply": "Autoreply",
+    "rotator": "Rotator"
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -225,7 +226,8 @@
       "unlink": "Unlink",
       "delete": "Delete",
       "killStuck": "Kill Stuck",
-      "order": "Order"
+      "order": "Order",
+      "deviceSettings": "Device settings"
     },
     "toasts": {
       "readyTitle": "Session Ready",
@@ -362,7 +364,9 @@
         "is": "is",
         "isNot": "is not",
         "contains": "contains",
-        "equals": "equals"
+        "equals": "equals",
+        "endsWith": "ends with",
+        "startsWith": "begins with"
       }
     },
     "columns": {
@@ -1606,15 +1610,225 @@
     },
     "errors": {
       "name": "Name is required (max 100 characters)",
-      "reply": "Reply message is required",
+      "reply": "Reply message is required (or pick a quick reply)",
       "cooldown": "Cooldown must be between 0 and 86400 seconds",
       "chainingEmpty": "Add at least one choice or enable the Ya/Tidak prompt",
       "chainingChoices": "At most 12 choices",
       "chainingChoiceLabel": "Every choice needs a label (max 100 characters)",
       "chainingChoiceAction": "Every choice needs a reply text or a target rule",
       "chainingSelfTarget": "A rule cannot target itself",
-      "chainingYn": "Configure at least one Ya/Tidak side (reply text or target rule)"
+      "chainingYn": "Configure at least one Ya/Tidak side (reply text or target rule)",
+      "conditionKeyword": "Condition {{row}}: keyword is required (max 1000 characters each)",
+      "conditionSender": "Condition {{row}}: enter valid sender numbers or IDs",
+      "conditionType": "Condition {{row}}: pick a message type",
+      "conditionsTooMany": "At most 20 conditions",
+      "defaultReplyText": "Default reply text is required when enabled",
+      "forwardNumber": "Forward numbers must be valid phone numbers",
+      "forwardTooMany": "At most 20 forward numbers",
+      "pollName": "Poll question is required (max 100 characters)",
+      "pollOptions": "Poll needs 2–12 non-empty options (max 100 characters each)"
     },
-    "edit": "Edit"
+    "edit": "Edit",
+    "begin": "Begin",
+    "conditions": {
+      "addCondition": "Add condition",
+      "caseSensitive": "Case sensitive",
+      "field": "Field",
+      "fields": {
+        "body": "Message body",
+        "hasMedia": "Has media",
+        "isGroup": "Group chat",
+        "sender": "Sender",
+        "type": "Message type"
+      },
+      "hint": "No conditions = the rule replies to every incoming message. Keywords separated by | match any of them.",
+      "is": "is",
+      "isNot": "is not",
+      "keywordPlaceholder": "e.g. harga|promo",
+      "logic": "Combine conditions",
+      "logicAnd": "AND (all)",
+      "logicOr": "OR (any)",
+      "no": "No",
+      "operator": "Operator",
+      "preservedNote": "{{count}} additional condition(s) set via API are preserved as-is.",
+      "removeCondition": "Remove condition",
+      "senderHint": "Numbers or WhatsApp IDs, separated by commas.",
+      "senderPlaceholder": "e.g. 081234567890, 081298765432",
+      "title": "Match conditions",
+      "yes": "Yes"
+    },
+    "conditionsCount": "{{count}} condition(s)",
+    "defaultReply": {
+      "enabled": "Enable default reply",
+      "hint": "Sent when no rule matches this device. Saved separately from rules.",
+      "save": "Save default reply",
+      "saveFailed": "Save failed: {{message}}",
+      "saved": "Saved",
+      "text": "Default reply text",
+      "textPlaceholder": "Halo {name}, pesanmu sudah kami terima.",
+      "title": "Default reply"
+    },
+    "end": "End",
+    "forward": {
+      "hint": "After replying, the incoming message is forwarded to these numbers and/or one pick from the rotator pool.",
+      "numbers": "Forward to numbers",
+      "numbersPlaceholder": "One number per line, or separated by commas",
+      "rotator": "Rotator pool",
+      "rotatorNone": "None",
+      "title": "Forward message"
+    },
+    "forwardBadge": "Forward",
+    "logicOr": "OR",
+    "match": "Match",
+    "moreConditions": "+{{count}} more",
+    "poll": {
+      "addOption": "Add option",
+      "chainingNote": "Poll rules cannot carry a chaining menu — saving this rule as a poll removes any menu it had.",
+      "hint": "2–12 options. {name} and {sender} work in the question and options.",
+      "multiple": "Allow multiple answers",
+      "name": "Poll question",
+      "namePlaceholder": "e.g. Pilih paket untuk {name}",
+      "optionLabel": "Option {{number}}",
+      "optionPlaceholder": "Option {{number}}",
+      "options": "Options",
+      "previewTitle": "Poll preview",
+      "removeOption": "Remove option"
+    },
+    "pollBadge": "Poll",
+    "quickReply": {
+      "hint": "When a quick reply is picked, its text is sent and the reply text below becomes the fallback (used if the quick reply is deleted). Manage quick replies in Sessions → Device settings.",
+      "label": "Quick reply",
+      "none": "None — use the reply text below"
+    },
+    "quickReplyBadge": "Quick reply",
+    "responseType": {
+      "label": "Response type",
+      "poll": "Poll",
+      "text": "Text"
+    }
+  },
+  "rotator": {
+    "actions": "Actions",
+    "create": "Create Pool",
+    "createTitle": "Create Rotator Pool",
+    "cycleFull": "Full cycle",
+    "cycleFullHint": "Smooth weighted round-robin: exact proportions per cycle.",
+    "cycleMode": "Cycle mode",
+    "cyclePartial": "Partial (random)",
+    "cyclePartialHint": "Weighted random pick on every draw.",
+    "deleteConfirm": "Delete pool “{{name}}”? Rules forwarding through it keep their fixed numbers.",
+    "deleteTitle": "Delete Pool",
+    "edit": "Edit",
+    "editTitle": "Edit Rotator Pool",
+    "empty": "No rotator pools yet",
+    "emptyHint": "Create a pool, then pick it in an Autoreply rule's Forward section.",
+    "entries": "Entries",
+    "entriesCount": "{{count}} entry",
+    "entriesCount_other": "{{count}} entries",
+    "errors": {
+      "entries": "Add at least one entry (max 100)",
+      "entryLabel": "Entry {{entry}}: label is too long (max 100 characters)",
+      "entryPhone": "Entry {{entry}}: enter a valid phone number",
+      "entryWeight": "Entry {{entry}}: weight must be an integer between 1 and 1000",
+      "name": "Name is required (max 100 characters)"
+    },
+    "form": {
+      "addEntry": "Add entry",
+      "entriesHint": "Weight is each number's relative share of picks (1–1000).",
+      "label": "Label",
+      "labelPlaceholder": "e.g. CS A",
+      "namePlaceholder": "e.g. CS rotation",
+      "phone": "Phone",
+      "phonePlaceholder": "e.g. 081234567890",
+      "removeEntry": "Remove entry",
+      "weight": "Weight"
+    },
+    "name": "Name",
+    "newPool": "New Pool",
+    "saveChanges": "Save changes",
+    "subtitle": "Recipient pools that share forwarded messages across numbers",
+    "title": "Rotator",
+    "toasts": {
+      "actionFailed": "Action failed: {{message}}",
+      "created": "Pool created",
+      "deleted": "Pool deleted",
+      "updated": "Pool updated"
+    },
+    "updated": "Updated"
+  },
+  "deviceSettings": {
+    "autodelete": "Auto-delete incoming",
+    "autodeleteHint": "Delete each incoming message for-me after handling.",
+    "autoread": "Auto-read messages",
+    "autoreadHint": "Mark incoming messages as read automatically.",
+    "autoreplyScope": "Autoreply scope",
+    "defaultReply": {
+      "enabled": "Enable default reply",
+      "hint": "Sent when no autoreply rule matches. Same setting as Autoreply → Default reply.",
+      "text": "Default reply text",
+      "title": "Default reply"
+    },
+    "errors": {
+      "defaultReplyText": "Default reply text is required when enabled",
+      "ownerPhone": "Enter a valid owner number"
+    },
+    "forwardAttachment": "Forward attachments",
+    "forwardAttachmentHint": "Include media when autoreply forwards a message (off = text only).",
+    "inboxEnabled": "Save to inbox history",
+    "inboxEnabledHint": "Persist incoming messages to local history. Off still processes autoreply and webhooks.",
+    "ownerNotification": "Notify owner",
+    "ownerNotificationHint": "Notify the owner number about incoming chats that reach autoreply.",
+    "ownerPhone": "Owner number",
+    "ownerPhonePlaceholder": "e.g. 081234567890",
+    "quickReplies": {
+      "add": "Add quick reply",
+      "cancelEdit": "Cancel edit",
+      "edit": "Edit",
+      "empty": "No quick replies yet",
+      "errors": {
+        "label": "Label is required (max 100 characters)",
+        "text": "Text is required"
+      },
+      "hint": "Reusable reply texts for Autoreply rules. Saved immediately, separately from the settings above.",
+      "label": "Label",
+      "labelPlaceholder": "e.g. Harga",
+      "save": "Save quick reply",
+      "text": "Text",
+      "textPlaceholder": "Halo {name}, harga mulai 10rb.",
+      "title": "Quick replies",
+      "toasts": {
+        "created": "Quick reply added",
+        "deleted": "Quick reply deleted",
+        "updated": "Quick reply updated"
+      }
+    },
+    "responseSource": "Response source",
+    "save": "Save settings",
+    "scopeBoth": "Personal + groups",
+    "scopeGroup": "Group chats",
+    "scopePersonal": "Personal chats",
+    "sections": {
+      "autoreply": "Autoreply",
+      "messages": "Messages",
+      "owner": "Owner notifications",
+      "reading": "Reading",
+      "webhooks": "Webhooks"
+    },
+    "silentRead": "Silent read",
+    "silentReadHint": "Process messages without sending read receipts (blue ticks).",
+    "sourceAi": "AI",
+    "sourceAutoreply": "Autoreply rules",
+    "sourceFase4Note": "Fase 4 engine — currently does not reply. Autoreply rules stay in charge until it ships.",
+    "sourceFlow": "Flow",
+    "sourceSpreadsheet": "Spreadsheet",
+    "title": "Device settings: {{name}}",
+    "toasts": {
+      "actionFailed": "Action failed: {{message}}",
+      "saved": "Device settings saved"
+    },
+    "webhookOnConnect": "Webhook on connect",
+    "webhookOnConnectHint": "Fire the session.authenticated webhook when the device connects.",
+    "webhookOnStatus": "Webhook on status change",
+    "webhookOnStatusHint": "Fire session.status webhooks on status changes."
   }
 }

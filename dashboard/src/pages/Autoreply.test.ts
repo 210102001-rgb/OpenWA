@@ -1,8 +1,10 @@
 // Render smoke tests for the Autoreply page (same jsdom + recorded-fetch harness as
-// Send.test.ts). The cases pin: keyword/all-messages + chaining badges, the exact
-// create payload (conditions + chaining) built by the chaining editor with its live
-// preview, disabling chaining on edit sending chaining:null while preserving
-// non-body conditions, and validation blocking an action-less choice.
+// Send.test.ts). The cases pin: match/poll/forward + chaining badges, the exact
+// create payload (multi-condition builder + chaining) built by the editors with
+// their live preview, poll creation (chaining forced null), quick-reply + forward
+// creation, disabling chaining on edit sending chaining:null while preserving
+// conditions, the default-reply section PATCHing device settings separately, and
+// validation blocking an action-less choice.
 import '../test-helpers/register-hooks.ts';
 import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,6 +37,13 @@ const RULE_MENU = {
     ],
   },
   replyText: 'Halo {name}, pilih menu:',
+  responseType: 'text',
+  pollName: null,
+  pollOptions: null,
+  pollAllowMultipleAnswers: false,
+  forwardTo: null,
+  forwardRotatorId: null,
+  quickReplyId: null,
   chaining: {
     choices: [
       { label: 'Info harga', replyText: 'Harga 10rb' },
@@ -54,10 +63,76 @@ const RULE_BAYAR = {
   enabled: true,
   conditions: null,
   replyText: 'Transfer ke BCA 123',
+  responseType: 'text',
+  pollName: null,
+  pollOptions: null,
+  pollAllowMultipleAnswers: false,
+  forwardTo: null,
+  forwardRotatorId: null,
+  quickReplyId: null,
   chaining: null,
   cooldownSeconds: 0,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const RULE_POLL = {
+  id: 'rule-poll',
+  sessionId: 'sess-1',
+  name: 'Survei paket',
+  enabled: true,
+  conditions: { conditions: [{ field: 'body', operator: 'contains', value: 'survei', caseSensitive: false }] },
+  replyText: '',
+  responseType: 'poll',
+  pollName: 'Pilih paket',
+  pollOptions: ['Reguler', 'Premium'],
+  pollAllowMultipleAnswers: false,
+  forwardTo: ['6281234567890'],
+  forwardRotatorId: null,
+  quickReplyId: null,
+  chaining: null,
+  cooldownSeconds: 60,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const QUICK_REPLIES = [
+  {
+    id: 'qr-1',
+    sessionId: 'sess-1',
+    label: 'Harga',
+    text: 'Harga mulai 10rb',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+const ROTATORS = [
+  {
+    id: 'pool-1',
+    name: 'CS rotation',
+    entries: [{ phone: '6281234567890', weight: 1 }],
+    cycleMode: 'full',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+const DEVICE_SETTINGS = {
+  sessionId: 'sess-1',
+  autoread: false,
+  silentRead: false,
+  autoreplyScope: 'both',
+  responseSource: 'autoreply',
+  webhookOnConnect: true,
+  webhookOnStatus: true,
+  forwardAttachment: false,
+  autodelete: false,
+  inboxEnabled: true,
+  defaultReplyEnabled: false,
+  defaultReplyText: null,
+  ownerNotificationEnabled: false,
+  ownerPhone: null,
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -103,7 +178,23 @@ function installFetchStub(): void {
     if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
 
     if (method === 'GET' && pathname === '/api/sessions/sess-1/automation-rules') {
-      return Promise.resolve(jsonResponse([RULE_MENU, RULE_BAYAR]));
+      return Promise.resolve(jsonResponse([RULE_MENU, RULE_BAYAR, RULE_POLL]));
+    }
+
+    if (method === 'GET' && pathname === '/api/sessions/sess-1/quick-replies') {
+      return Promise.resolve(jsonResponse(QUICK_REPLIES));
+    }
+
+    if (method === 'GET' && pathname === '/api/rotators') {
+      return Promise.resolve(jsonResponse(ROTATORS));
+    }
+
+    if (method === 'GET' && pathname === '/api/sessions/sess-1/settings') {
+      return Promise.resolve(jsonResponse(DEVICE_SETTINGS));
+    }
+
+    if (method === 'PATCH' && pathname === '/api/sessions/sess-1/settings') {
+      return Promise.resolve(jsonResponse({ ...DEVICE_SETTINGS, ...(body as object) }));
     }
 
     if (method === 'POST' && pathname === '/api/sessions/sess-1/automation-rules') {
@@ -175,7 +266,7 @@ function renderAutoreply(): { container: HTMLElement } {
   );
 }
 
-test('renders keyword logic, all-messages and chaining badges', async () => {
+test('renders match logic, all-messages, poll/forward and chaining badges', async () => {
   const { screen, within } = rtl;
   resetFetchCalls();
   renderAutoreply();
@@ -184,12 +275,19 @@ test('renders keyword logic, all-messages and chaining badges', async () => {
   const menuRow = menuCell.closest('tr') as HTMLElement;
   assert.ok(within(menuRow).getByText('menu'));
   assert.ok(within(menuRow).getByText('Exact'));
+  assert.ok(within(menuRow).getByText('+1 more'));
   assert.ok(within(menuRow).getByText('2 choice(s) + Ya/Tidak'));
 
   const bayarCell = await screen.findByText('Bayar');
   const bayarRow = bayarCell.closest('tr') as HTMLElement;
   assert.ok(within(bayarRow).getByText('All messages'));
   assert.ok(within(bayarRow).getByText('—'));
+
+  const pollCell = await screen.findByText('Survei paket');
+  const pollRow = pollCell.closest('tr') as HTMLElement;
+  assert.ok(within(pollRow).getByText('Poll'));
+  assert.ok(within(pollRow).getByText('Pilih paket'));
+  assert.ok(within(pollRow).getByText('Forward'));
 });
 
 test('creating a rule with chaining posts conditions + chaining and previews the menu', async () => {
@@ -201,7 +299,8 @@ test('creating a rule with chaining posts conditions + chaining and previews the
   fireEvent.click(screen.getByRole('button', { name: /New Rule/ }));
 
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Promo' } });
-  fireEvent.change(screen.getByLabelText('Keyword'), { target: { value: 'promo' } });
+  fireEvent.click(screen.getByRole('button', { name: /Add condition/ }));
+  fireEvent.change(screen.getByLabelText('Keyword 1'), { target: { value: 'promo' } });
   fireEvent.change(screen.getByLabelText('Reply message'), { target: { value: 'Halo {name}, pilih:' } });
 
   fireEvent.click(screen.getByLabelText('Enable chaining menu'));
@@ -229,7 +328,14 @@ test('creating a rule with chaining posts conditions + chaining and previews the
     assert.ok(call, 'expected POST automation-rules');
     assert.deepEqual(call!.body, {
       name: 'Promo',
+      responseType: 'text',
       replyText: 'Halo {name}, pilih:',
+      pollName: null,
+      pollOptions: null,
+      pollAllowMultipleAnswers: false,
+      forwardTo: [],
+      forwardRotatorId: null,
+      quickReplyId: null,
       conditions: {
         conditions: [{ field: 'body', operator: 'contains', value: 'promo', caseSensitive: false }],
       },
@@ -290,4 +396,94 @@ test('a choice without reply or target blocks saving with a validation error', a
 
   await screen.findByText('Every choice needs a reply text or a target rule');
   assert.equal(findFetchCall('POST', '/api/sessions/sess-1/automation-rules'), undefined);
+});
+
+test('creating a poll rule posts the poll config with chaining forced null', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderAutoreply();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /New Rule/ }));
+
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Survei' } });
+  fireEvent.click(screen.getByRole('button', { name: /Add condition/ }));
+  fireEvent.change(screen.getByLabelText('Keyword 1'), { target: { value: 'survei' } });
+
+  fireEvent.click(screen.getByLabelText('Poll'));
+  // The chaining editor is replaced by the poll note (backend rejects poll + chaining).
+  await screen.findByText(/Poll rules cannot carry a chaining menu/);
+  fireEvent.change(screen.getByLabelText('Poll question'), { target: { value: 'Pilih paket' } });
+  fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Reguler' } });
+  fireEvent.change(screen.getByLabelText('Option 2'), { target: { value: 'Premium' } });
+  fireEvent.click(screen.getByLabelText('Allow multiple answers'));
+
+  fireEvent.click(screen.getByRole('button', { name: /^Create Rule$/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/sessions/sess-1/automation-rules');
+    assert.ok(call, 'expected POST automation-rules');
+    const body = call!.body as Record<string, unknown>;
+    assert.equal(body.responseType, 'poll');
+    assert.equal(body.pollName, 'Pilih paket');
+    assert.deepEqual(body.pollOptions, ['Reguler', 'Premium']);
+    assert.equal(body.pollAllowMultipleAnswers, true);
+    assert.equal(body.chaining, null);
+    assert.equal(body.quickReplyId, null);
+    assert.deepEqual(body.conditions, {
+      conditions: [{ field: 'body', operator: 'contains', value: 'survei', caseSensitive: false }],
+    });
+  });
+});
+
+test('a quick reply covers an empty reply text and forwarding rides along', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderAutoreply();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /New Rule/ }));
+
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Harga cepat' } });
+  fireEvent.change(screen.getByLabelText('Quick reply'), { target: { value: 'qr-1' } });
+  fireEvent.change(screen.getByLabelText('Forward to numbers'), {
+    target: { value: '081234567890\n081298765432' },
+  });
+  fireEvent.change(screen.getByLabelText('Rotator pool'), { target: { value: 'pool-1' } });
+
+  fireEvent.click(screen.getByRole('button', { name: /^Create Rule$/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/sessions/sess-1/automation-rules');
+    assert.ok(call, 'expected POST automation-rules');
+    const body = call!.body as Record<string, unknown>;
+    assert.equal(body.quickReplyId, 'qr-1');
+    assert.equal(body.replyText, '');
+    assert.deepEqual(body.forwardTo, ['081234567890', '081298765432']);
+    assert.equal(body.forwardRotatorId, 'pool-1');
+    assert.equal(body.conditions, null);
+  });
+});
+
+test('the default-reply section PATCHes device settings separately from rules', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderAutoreply();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(await screen.findByLabelText('Enable default reply'));
+  fireEvent.change(screen.getByLabelText('Default reply text'), {
+    target: { value: 'Halo {name}, pesanmu sudah kami terima.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Save default reply/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('PATCH', '/api/sessions/sess-1/settings');
+    assert.ok(call, 'expected PATCH settings');
+    assert.deepEqual(call!.body, {
+      defaultReplyEnabled: true,
+      defaultReplyText: 'Halo {name}, pesanmu sudah kami terima.',
+    });
+  });
+  await screen.findByText('Saved');
 });

@@ -260,7 +260,8 @@
   gap: 1rem;
 }
 
-.autoreply-page .ar-chaining {
+.autoreply-page .ar-chaining,
+.autoreply-page .ar-section {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -268,6 +269,94 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-light);
+}
+
+.autoreply-page .ar-section > .ar-field-label {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.autoreply-page .ar-cond-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+  min-width: 0;
+}
+
+.autoreply-page .ar-grid.cond-head {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.autoreply-page .ar-grid.cond-pair {
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.autoreply-page .ar-grid.poll-option {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.autoreply-page .ar-cond-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.autoreply-page .ar-badge.poll {
+  background: var(--primary-soft);
+  color: var(--primary);
+  margin-bottom: 0.375rem;
+}
+
+.autoreply-page .ar-badge.forward {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.autoreply-page .ar-badge.quick {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.autoreply-page .ar-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+}
+
+.autoreply-page .ar-badge-row:empty {
+  display: none;
+}
+
+.autoreply-page .ar-default-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.autoreply-page .ar-status {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.autoreply-page .ar-status.saved {
+  color: #059669;
+}
+
+.autoreply-page .ar-status.error {
+  color: var(--error);
 }
 
 .autoreply-page .ar-chaining-head {
@@ -358,8 +447,13 @@
   }
 
   .autoreply-page .ar-grid.two,
-  .autoreply-page .ar-grid.side {
+  .autoreply-page .ar-grid.side,
+  .autoreply-page .ar-grid.cond-pair {
     grid-template-columns: 1fr;
+  }
+
+  .autoreply-page .ar-chaining-head {
+    flex-wrap: wrap;
   }
 
   .autoreply-page .ar-grid.choice {

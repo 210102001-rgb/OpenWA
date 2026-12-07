@@ -28,6 +28,7 @@ import {
   MessagesSquare,
   ClipboardCheck,
   Timer,
+  Shuffle,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -53,6 +54,7 @@ const allNavItems = [
   { to: '/autoreply', icon: MessagesSquare, key: 'autoreply' as const, adminOnly: false, scopedHidden: false },
   { to: '/submission', icon: ClipboardCheck, key: 'submission' as const, adminOnly: false, scopedHidden: false },
   { to: '/follow-up', icon: Timer, key: 'followUp' as const, adminOnly: false, scopedHidden: false },
+  { to: '/rotator', icon: Shuffle, key: 'rotator' as const, adminOnly: false, scopedHidden: false },
   { to: '/message-history', icon: History, key: 'messageHistory' as const, adminOnly: false, scopedHidden: false },
   { to: '/invoices', icon: Receipt, key: 'invoices' as const, adminOnly: false, scopedHidden: false },
   { to: '/packages', icon: Package, key: 'packages' as const, adminOnly: true, scopedHidden: true },

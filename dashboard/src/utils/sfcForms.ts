@@ -7,12 +7,20 @@
 
 import type {
   AutomationRule,
+  AutoreplyScope,
   ChainingConfig,
   FollowUpCreatePayload,
+  ResponseSource,
+  RotatorCycleMode,
+  RotatorPool,
+  RotatorPoolPayload,
+  SessionSettings,
+  SessionSettingsUpdate,
   SubmissionFormPayload,
   SubmissionFormUpdate,
   SubmissionMatchLogic,
   SubmissionQuestion,
+  WebhookFilterCondition,
   WebhookFilters,
 } from '../services/api';
 import { isPlausiblePhone } from './sendTargets.ts';
@@ -27,6 +35,16 @@ export const MAX_CHAINING_CHOICES = 12;
 export const AUTOMATION_COOLDOWN_MAX_SECONDS = 86_400;
 export const FOLLOW_UP_DELAY_HOURS_MIN = 0.01;
 export const FOLLOW_UP_DELAY_HOURS_MAX = 8760;
+export const AUTOMATION_POLL_MIN_OPTIONS = 2;
+export const AUTOMATION_POLL_MAX_OPTIONS = 12;
+export const AUTOMATION_POLL_NAME_MAX_LENGTH = 100;
+export const AUTOMATION_POLL_OPTION_MAX_LENGTH = 100;
+export const AUTOMATION_FORWARD_MAX_RECIPIENTS = 20;
+export const ROTATOR_MAX_ENTRIES = 100;
+export const ROTATOR_MAX_WEIGHT = 1000;
+export const MAX_FILTER_CONDITIONS = 20;
+export const MAX_KEYWORDS_PER_CONDITION = 100;
+export const MAX_TEXT_VALUE_LENGTH = 1000;
 
 // ── Submission form ───────────────────────────────────────────────────────────
 
@@ -253,28 +271,62 @@ export function buildSendFollowUp(state: SendFollowUpState): { delayHours: numbe
 
 // ── Autoreply keyword ↔ conditions ────────────────────────────────────────────
 
-export type KeywordLogic = 'exact' | 'contains';
+/** Fonnte match logics for a body keyword: Exact / Contains / Begin / End. */
+export type KeywordLogic = 'exact' | 'contains' | 'begin' | 'end';
 
 export interface RuleKeyword {
+  /** Keywords joined with '|' when the stored condition is an any-of list. */
   keyword: string;
   logic: KeywordLogic;
 }
 
+const KEYWORD_LOGIC_TO_OPERATOR: Record<KeywordLogic, WebhookFilterCondition['operator']> = {
+  exact: 'equals',
+  contains: 'contains',
+  begin: 'startsWith',
+  end: 'endsWith',
+};
+
+const OPERATOR_TO_KEYWORD_LOGIC: Partial<Record<WebhookFilterCondition['operator'], KeywordLogic>> = {
+  equals: 'exact',
+  contains: 'contains',
+  startsWith: 'begin',
+  endsWith: 'end',
+};
+
+/** Split a keyword field (`harga|promo|diskon`) into its any-of keywords. */
+export function parseKeywords(text: string): string[] {
+  return text
+    .split('|')
+    .map(keyword => keyword.trim())
+    .filter(Boolean);
+}
+
 /**
  * The keyword a rule's conditions express: the first `body` text condition (equals → Exact,
- * contains → Contains). Null when the rule has no body condition (matches every message).
+ * contains → Contains, startsWith → Begin, endsWith → End; a keyword list joins with '|').
+ * Null when the rule has no representable body condition (matches every message).
  */
 export function ruleKeyword(rule: Pick<AutomationRule, 'conditions'>): RuleKeyword | null {
   const condition = rule.conditions?.conditions.find(entry => entry.field === 'body');
-  if (!condition || typeof condition.value !== 'string') return null;
-  return { keyword: condition.value, logic: condition.operator === 'equals' ? 'exact' : 'contains' };
+  if (!condition) return null;
+  const logic = OPERATOR_TO_KEYWORD_LOGIC[condition.operator];
+  if (!logic) return null;
+  if (typeof condition.value === 'string') {
+    return condition.value ? { keyword: condition.value, logic } : null;
+  }
+  if (Array.isArray(condition.value) && condition.value.length > 0) {
+    return { keyword: condition.value.join('|'), logic };
+  }
+  return null;
 }
 
 /**
  * Build the conditions for a keyword edit without destroying conditions the dashboard does not
  * edit (sender/isGroup/… set via API): the first body condition is replaced by the form's
- * keyword (or removed when the keyword is empty); every other condition is preserved.
- * Returns null when nothing remains (match every inbound message).
+ * keyword (or removed when the keyword is empty); every other condition and the combine logic
+ * are preserved. A '|' keyword becomes an any-of list. Returns null when nothing remains
+ * (match every inbound message).
  */
 export function keywordToConditions(
   keyword: string,
@@ -282,14 +334,483 @@ export function keywordToConditions(
   existing?: WebhookFilters | null,
 ): WebhookFilters | null {
   const preserved = (existing?.conditions ?? []).filter(entry => entry.field !== 'body');
-  const trimmed = keyword.trim();
-  if (!trimmed) return preserved.length > 0 ? { conditions: preserved } : null;
+  const keywords = parseKeywords(keyword);
+  const logicField = existing?.logic ? { logic: existing.logic } : {};
+  if (keywords.length === 0) return preserved.length > 0 ? { conditions: preserved, ...logicField } : null;
   return {
     conditions: [
-      { field: 'body', operator: logic === 'exact' ? 'equals' : 'contains', value: trimmed, caseSensitive: false },
+      {
+        field: 'body',
+        operator: KEYWORD_LOGIC_TO_OPERATOR[logic],
+        value: keywords.length > 1 ? keywords : keywords[0],
+        caseSensitive: false,
+      },
       ...preserved,
     ],
+    ...logicField,
   };
+}
+
+// ── Autoreply multi-condition builder ─────────────────────────────────────────
+
+/** Condition fields the builder can edit; anything else rides along in `preserved`. */
+export type ConditionField = 'body' | 'sender' | 'type' | 'isGroup' | 'hasMedia';
+
+export const CONDITION_FIELDS: ConditionField[] = ['body', 'sender', 'type', 'isGroup', 'hasMedia'];
+
+/** Message types the backend filter enum accepts (mirrors filter-types MESSAGE_TYPES — no 'poll'). */
+export const CONDITION_MESSAGE_TYPES = [
+  'text',
+  'image',
+  'video',
+  'audio',
+  'voice',
+  'document',
+  'sticker',
+  'location',
+  'contact',
+  'call',
+  'revoked',
+  'masked',
+  'unknown',
+] as const;
+
+export interface ConditionRowForm {
+  field: ConditionField;
+  /** body: match logic (Exact/Contains/Begin/End). */
+  bodyOperator: KeywordLogic;
+  /** body: keywords separated by '|' (any-of when more than one). */
+  keyword: string;
+  /** body: case-sensitive matching. */
+  caseSensitive: boolean;
+  /** sender: is / is not. */
+  senderOperator: 'is' | 'isNot';
+  /** sender: numbers or WhatsApp IDs separated by commas/newlines. */
+  senderText: string;
+  /** type: is / is not. */
+  typeOperator: 'is' | 'isNot';
+  /** type: the single enum value the row matches. */
+  typeValue: string;
+  /** isGroup/hasMedia: the boolean the row requires. */
+  boolValue: boolean;
+}
+
+export interface ConditionsFormState {
+  /** How all conditions (rows + preserved) combine. */
+  logic: 'and' | 'or';
+  rows: ConditionRowForm[];
+  /**
+   * Conditions the builder cannot represent (recipient, fromMe, mentions, multi-value type,
+   * unknown shapes set via API). Kept verbatim and re-emitted on save so an edit never
+   * silently drops them.
+   */
+  preserved: WebhookFilterCondition[];
+}
+
+export function emptyConditionRow(field: ConditionField = 'body'): ConditionRowForm {
+  return {
+    field,
+    bodyOperator: 'contains',
+    keyword: '',
+    caseSensitive: false,
+    senderOperator: 'is',
+    senderText: '',
+    typeOperator: 'is',
+    typeValue: 'text',
+    boolValue: true,
+  };
+}
+
+export function emptyConditionsForm(): ConditionsFormState {
+  return { logic: 'and', rows: [], preserved: [] };
+}
+
+/** Sender entries as edited: bare numbers normalize to `<digits>@c.us`, full IDs pass through. */
+export function senderValuesFromText(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      if (part.includes('@')) return part.toLowerCase();
+      const digits = part.replace(/[^0-9]/g, '');
+      return digits ? `${digits}@c.us` : part;
+    });
+}
+
+/** Stored sender values as edited text: `<digits>@c.us` shows as the bare number again. */
+export function senderTextFromValues(values: string[]): string {
+  return values.map(value => (value.endsWith('@c.us') ? value.slice(0, -'@c.us'.length) : value)).join(', ');
+}
+
+function conditionToRow(condition: WebhookFilterCondition): ConditionRowForm | null {
+  const base = emptyConditionRow('body');
+  switch (condition.field) {
+    case 'body': {
+      const logic = OPERATOR_TO_KEYWORD_LOGIC[condition.operator];
+      if (!logic) return null;
+      const keywords =
+        typeof condition.value === 'string'
+          ? condition.value
+            ? [condition.value]
+            : []
+          : Array.isArray(condition.value) && condition.value.every(entry => typeof entry === 'string' && entry)
+            ? condition.value
+            : [];
+      if (keywords.length === 0) return null;
+      return {
+        ...base,
+        field: 'body',
+        bodyOperator: logic,
+        keyword: keywords.join('|'),
+        caseSensitive: condition.caseSensitive ?? false,
+      };
+    }
+    case 'sender': {
+      if (condition.operator !== 'is' && condition.operator !== 'isNot') return null;
+      if (!Array.isArray(condition.value) || condition.value.length === 0) return null;
+      if (!condition.value.every(entry => typeof entry === 'string' && entry)) return null;
+      return {
+        ...base,
+        field: 'sender',
+        senderOperator: condition.operator,
+        senderText: senderTextFromValues(condition.value),
+      };
+    }
+    case 'type': {
+      if (condition.operator !== 'is' && condition.operator !== 'isNot') return null;
+      if (!Array.isArray(condition.value) || condition.value.length !== 1) return null;
+      if (!(CONDITION_MESSAGE_TYPES as readonly string[]).includes(condition.value[0])) return null;
+      return { ...base, field: 'type', typeOperator: condition.operator, typeValue: condition.value[0] };
+    }
+    case 'isGroup':
+    case 'hasMedia': {
+      if (condition.operator !== 'is' || typeof condition.value !== 'boolean') return null;
+      return { ...base, field: condition.field, boolValue: condition.value };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Hydrate the builder from stored filters, partitioning representable rows from preserved ones. */
+export function conditionsFormFromFilters(filters?: WebhookFilters | null): ConditionsFormState {
+  const form: ConditionsFormState = {
+    logic: filters?.logic === 'or' ? 'or' : 'and',
+    rows: [],
+    preserved: [],
+  };
+  for (const condition of filters?.conditions ?? []) {
+    const row = conditionToRow(condition);
+    if (row) form.rows.push(row);
+    else form.preserved.push(condition);
+  }
+  return form;
+}
+
+function rowToCondition(row: ConditionRowForm): WebhookFilterCondition | null {
+  switch (row.field) {
+    case 'body': {
+      const keywords = parseKeywords(row.keyword);
+      if (keywords.length === 0) return null;
+      return {
+        field: 'body',
+        operator: KEYWORD_LOGIC_TO_OPERATOR[row.bodyOperator],
+        value: keywords.length > 1 ? keywords : keywords[0],
+        caseSensitive: row.caseSensitive,
+      };
+    }
+    case 'sender': {
+      const values = senderValuesFromText(row.senderText);
+      if (values.length === 0) return null;
+      return { field: 'sender', operator: row.senderOperator, value: values };
+    }
+    case 'type':
+      return { field: 'type', operator: row.typeOperator, value: [row.typeValue] };
+    case 'isGroup':
+    case 'hasMedia':
+      return { field: row.field, operator: 'is', value: row.boolValue };
+  }
+}
+
+/**
+ * The `conditions` value for create/update: builder rows first, preserved conditions after.
+ * `logic` is emitted only for 'or' (the backend defaults to AND). Null when nothing remains
+ * (match every inbound message).
+ */
+export function buildConditionsFromForm(form: ConditionsFormState): WebhookFilters | null {
+  const conditions = [
+    ...form.rows.map(rowToCondition).filter((condition): condition is WebhookFilterCondition => condition !== null),
+    ...form.preserved,
+  ];
+  if (conditions.length === 0) return null;
+  return { conditions, ...(form.logic === 'or' ? { logic: 'or' as const } : {}) };
+}
+
+/**
+ * Validate the builder. Returns an i18n key suffix under `autoreply.errors` (with the 1-based
+ * row number for row failures), or null. Zero rows is valid: the rule matches every message.
+ */
+export function validateConditionsForm(form: ConditionsFormState): { key: string; row?: number } | null {
+  if (form.rows.length + form.preserved.length > MAX_FILTER_CONDITIONS) return { key: 'conditionsTooMany' };
+  for (let index = 0; index < form.rows.length; index += 1) {
+    const row = form.rows[index];
+    if (row.field === 'body') {
+      const keywords = parseKeywords(row.keyword);
+      if (
+        keywords.length === 0 ||
+        keywords.length > MAX_KEYWORDS_PER_CONDITION ||
+        keywords.some(keyword => keyword.length > MAX_TEXT_VALUE_LENGTH)
+      ) {
+        return { key: 'conditionKeyword', row: index + 1 };
+      }
+    } else if (row.field === 'sender') {
+      const values = senderValuesFromText(row.senderText);
+      const plausible = (value: string) =>
+        value.includes('@') ? value.split('@')[0].length > 0 : isPlausiblePhone(value);
+      if (values.length === 0 || values.some(value => !plausible(value))) {
+        return { key: 'conditionSender', row: index + 1 };
+      }
+    } else if (row.field === 'type') {
+      if (!(CONDITION_MESSAGE_TYPES as readonly string[]).includes(row.typeValue)) {
+        return { key: 'conditionType', row: index + 1 };
+      }
+    }
+  }
+  return null;
+}
+
+export interface ConditionsSummary {
+  /** The first body keyword, when the rule has one. */
+  body: RuleKeyword | null;
+  /** Conditions beyond the body keyword (sender/type/… rows + preserved). */
+  extra: number;
+  logic: 'and' | 'or';
+  total: number;
+}
+
+/** Compact match summary for the rules table. */
+export function conditionsSummary(filters?: WebhookFilters | null): ConditionsSummary {
+  const total = filters?.conditions.length ?? 0;
+  const body = ruleKeyword({ conditions: filters ?? null });
+  return { body, extra: total - (body ? 1 : 0), logic: filters?.logic === 'or' ? 'or' : 'and', total };
+}
+
+// ── Autoreply poll response ───────────────────────────────────────────────────
+
+export interface PollFormState {
+  name: string;
+  /** Options as edited; blank rows are dropped on save. */
+  options: string[];
+  allowMultipleAnswers: boolean;
+}
+
+export function emptyPollForm(): PollFormState {
+  return { name: '', options: ['', ''], allowMultipleAnswers: false };
+}
+
+export function pollFormFromRule(
+  rule: Pick<AutomationRule, 'pollName' | 'pollOptions' | 'pollAllowMultipleAnswers'>,
+): PollFormState {
+  return {
+    name: rule.pollName ?? '',
+    options: rule.pollOptions && rule.pollOptions.length > 0 ? [...rule.pollOptions] : ['', ''],
+    allowMultipleAnswers: rule.pollAllowMultipleAnswers,
+  };
+}
+
+/** Validation key suffix under `autoreply.errors`, or null (mirrors the backend poll bounds). */
+export function validatePollForm(form: PollFormState): { key: string } | null {
+  if (!form.name.trim() || form.name.trim().length > AUTOMATION_POLL_NAME_MAX_LENGTH) return { key: 'pollName' };
+  const options = form.options.map(option => option.trim()).filter(Boolean);
+  if (
+    options.length < AUTOMATION_POLL_MIN_OPTIONS ||
+    options.length > AUTOMATION_POLL_MAX_OPTIONS ||
+    options.some(option => option.length > AUTOMATION_POLL_OPTION_MAX_LENGTH)
+  ) {
+    return { key: 'pollOptions' };
+  }
+  return null;
+}
+
+export function buildPollPayload(form: PollFormState): {
+  pollName: string;
+  pollOptions: string[];
+  pollAllowMultipleAnswers: boolean;
+} {
+  return {
+    pollName: form.name.trim(),
+    pollOptions: form.options.map(option => option.trim()).filter(Boolean),
+    pollAllowMultipleAnswers: form.allowMultipleAnswers,
+  };
+}
+
+// ── Autoreply forwarding ──────────────────────────────────────────────────────
+
+/** Split the forward textarea (comma / newline separated) into phone strings. */
+export function parseForwardNumbers(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map(part => part.trim())
+    .filter(Boolean);
+}
+
+export function forwardTextFromNumbers(numbers: string[] | null | undefined): string {
+  return (numbers ?? []).join('\n');
+}
+
+/** Validation key suffix under `autoreply.errors`, or null (backend normalizes + dedupes). */
+export function validateForwardNumbers(numbers: string[]): { key: string } | null {
+  if (numbers.length > AUTOMATION_FORWARD_MAX_RECIPIENTS) return { key: 'forwardTooMany' };
+  if (numbers.some(phone => !isPlausiblePhone(phone))) return { key: 'forwardNumber' };
+  return null;
+}
+
+// ── Rotator pools ─────────────────────────────────────────────────────────────
+
+export interface RotatorEntryForm {
+  phone: string;
+  /** Weight as typed (integer 1–1000). */
+  weight: string;
+  label: string;
+}
+
+export interface RotatorFormState {
+  name: string;
+  cycleMode: RotatorCycleMode;
+  entries: RotatorEntryForm[];
+}
+
+export function emptyRotatorEntry(): RotatorEntryForm {
+  return { phone: '', weight: '1', label: '' };
+}
+
+export function emptyRotatorForm(): RotatorFormState {
+  return { name: '', cycleMode: 'full', entries: [emptyRotatorEntry()] };
+}
+
+export function rotatorFormFromPool(pool: RotatorPool): RotatorFormState {
+  return {
+    name: pool.name,
+    cycleMode: pool.cycleMode,
+    entries:
+      pool.entries.length > 0
+        ? pool.entries.map(entry => ({ phone: entry.phone, weight: String(entry.weight), label: entry.label ?? '' }))
+        : [emptyRotatorEntry()],
+  };
+}
+
+/**
+ * Validate the rotator editor. Returns an i18n key suffix under `rotator.errors` (with the
+ * 1-based entry number for entry failures), or null. Fully blank entry rows are dropped.
+ */
+export function validateRotatorForm(form: RotatorFormState): { key: string; entry?: number } | null {
+  if (!form.name.trim() || form.name.trim().length > 100) return { key: 'name' };
+  const entries = form.entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.phone.trim() !== '' || entry.label.trim() !== '');
+  if (entries.length < 1 || entries.length > ROTATOR_MAX_ENTRIES) return { key: 'entries' };
+  for (const { entry, index } of entries) {
+    if (!isPlausiblePhone(entry.phone)) return { key: 'entryPhone', entry: index + 1 };
+    const weight = Number(entry.weight);
+    if (!Number.isInteger(weight) || weight < 1 || weight > ROTATOR_MAX_WEIGHT) {
+      return { key: 'entryWeight', entry: index + 1 };
+    }
+    if (entry.label.trim().length > 100) return { key: 'entryLabel', entry: index + 1 };
+  }
+  return null;
+}
+
+export function buildRotatorPayload(form: RotatorFormState): RotatorPoolPayload {
+  return {
+    name: form.name.trim(),
+    cycleMode: form.cycleMode,
+    entries: form.entries
+      .filter(entry => entry.phone.trim() !== '')
+      .map(entry => ({
+        phone: entry.phone.trim(),
+        weight: Number(entry.weight),
+        ...(entry.label.trim() ? { label: entry.label.trim() } : {}),
+      })),
+  };
+}
+
+// ── Device settings + quick replies ───────────────────────────────────────────
+
+export interface DeviceSettingsFormState {
+  autoread: boolean;
+  silentRead: boolean;
+  autoreplyScope: AutoreplyScope;
+  responseSource: ResponseSource;
+  webhookOnConnect: boolean;
+  webhookOnStatus: boolean;
+  forwardAttachment: boolean;
+  autodelete: boolean;
+  inboxEnabled: boolean;
+  defaultReplyEnabled: boolean;
+  defaultReplyText: string;
+  ownerNotificationEnabled: boolean;
+  ownerPhone: string;
+}
+
+export function deviceSettingsFormFromSettings(settings: SessionSettings): DeviceSettingsFormState {
+  return {
+    autoread: settings.autoread,
+    silentRead: settings.silentRead,
+    autoreplyScope: settings.autoreplyScope,
+    responseSource: settings.responseSource,
+    webhookOnConnect: settings.webhookOnConnect,
+    webhookOnStatus: settings.webhookOnStatus,
+    forwardAttachment: settings.forwardAttachment,
+    autodelete: settings.autodelete,
+    inboxEnabled: settings.inboxEnabled,
+    defaultReplyEnabled: settings.defaultReplyEnabled,
+    defaultReplyText: settings.defaultReplyText ?? '',
+    ownerNotificationEnabled: settings.ownerNotificationEnabled,
+    ownerPhone: settings.ownerPhone ?? '',
+  };
+}
+
+/** The default-reply rule shared by the Autoreply section and the device-settings modal. */
+export function validateDefaultReply(enabled: boolean, text: string): { key: string } | null {
+  if (text.length > MESSAGE_TEXT_MAX_LENGTH) return { key: 'defaultReplyText' };
+  if (enabled && !text.trim()) return { key: 'defaultReplyText' };
+  return null;
+}
+
+/** Validation key suffix under `deviceSettings.errors`, or null. */
+export function validateDeviceSettingsForm(form: DeviceSettingsFormState): { key: string } | null {
+  const defaultReplyError = validateDefaultReply(form.defaultReplyEnabled, form.defaultReplyText);
+  if (defaultReplyError) return defaultReplyError;
+  if (form.ownerPhone.trim() && !isPlausiblePhone(form.ownerPhone)) return { key: 'ownerPhone' };
+  if (form.ownerNotificationEnabled && !form.ownerPhone.trim()) return { key: 'ownerPhone' };
+  return null;
+}
+
+/** Full PATCH payload: blank text/phone become explicit nulls so clearing the field clears it. */
+export function buildDeviceSettingsPayload(form: DeviceSettingsFormState): SessionSettingsUpdate {
+  return {
+    autoread: form.autoread,
+    silentRead: form.silentRead,
+    autoreplyScope: form.autoreplyScope,
+    responseSource: form.responseSource,
+    webhookOnConnect: form.webhookOnConnect,
+    webhookOnStatus: form.webhookOnStatus,
+    forwardAttachment: form.forwardAttachment,
+    autodelete: form.autodelete,
+    inboxEnabled: form.inboxEnabled,
+    defaultReplyEnabled: form.defaultReplyEnabled,
+    defaultReplyText: form.defaultReplyText.trim() ? form.defaultReplyText : null,
+    ownerNotificationEnabled: form.ownerNotificationEnabled,
+    ownerPhone: form.ownerPhone.trim() ? form.ownerPhone.trim() : null,
+  };
+}
+
+/** Validation key suffix under `deviceSettings.quickReplies.errors`, or null. */
+export function validateQuickReplyForm(label: string, text: string): { key: string } | null {
+  if (!label.trim() || label.trim().length > 100) return { key: 'label' };
+  if (!text.trim() || text.length > MESSAGE_TEXT_MAX_LENGTH) return { key: 'text' };
+  return null;
 }
 
 // ── Chaining editor ───────────────────────────────────────────────────────────

@@ -39,7 +39,7 @@ const MESSAGE_TYPES = [
 const MESSAGE_FIELDS: FieldDescriptor[] = [
   { field: 'sender', kind: 'id', operators: ['is', 'isNot'] },
   { field: 'recipient', kind: 'id', operators: ['is', 'isNot'] },
-  { field: 'body', kind: 'text', operators: ['contains', 'equals'] },
+  { field: 'body', kind: 'text', operators: ['contains', 'equals', 'startsWith', 'endsWith'] },
   { field: 'type', kind: 'enum', operators: ['is', 'isNot'], enumValues: MESSAGE_TYPES },
   { field: 'isGroup', kind: 'boolean', operators: ['is'] },
   { field: 'fromMe', kind: 'boolean', operators: ['is'] },
@@ -162,20 +162,32 @@ interface FilterBuilderProps {
 export function FilterBuilder({ filters, onChange, contacts }: FilterBuilderProps) {
   const { t } = useTranslation();
   const conditions = filters?.conditions ?? [];
+  // Raw text drafts for `text` rows: a keyword list edits as `a|b|c`, and the separators/spaces
+  // being typed must survive the round-trip through the parsed value (string | string[]).
+  const [textDrafts, setTextDrafts] = useState<Record<number, string>>({});
 
-  const emit = (next: WebhookFilterCondition[]) => onChange(next.length ? { conditions: next } : null);
+  // Preserve a stored `logic: 'or'` (settable via API) instead of silently resetting it to AND.
+  const emit = (next: WebhookFilterCondition[]) =>
+    onChange(next.length ? { conditions: next, ...(filters?.logic ? { logic: filters.logic } : {}) } : null);
 
   const updateAt = (index: number, patch: Partial<WebhookFilterCondition>) =>
     emit(conditions.map((c, i) => (i === index ? { ...c, ...patch } : c)));
 
   const addCondition = () => {
     const def = MESSAGE_FIELDS[0];
+    setTextDrafts({});
     emit([...conditions, { field: def.field, operator: def.operators[0], value: defaultValueFor(def.kind) }]);
   };
 
   const changeField = (index: number, field: string) => {
     const def = descriptorFor(field);
+    setTextDrafts({});
     updateAt(index, { field, operator: def.operators[0], value: defaultValueFor(def.kind), caseSensitive: undefined });
+  };
+
+  const removeAt = (index: number) => {
+    setTextDrafts({});
+    emit(conditions.filter((_, i) => i !== index));
   };
 
   return (
@@ -245,9 +257,20 @@ export function FilterBuilder({ filters, onChange, contacts }: FilterBuilderProp
                 <div className="filter-text">
                   <input
                     type="text"
-                    value={typeof condition.value === 'string' ? condition.value : ''}
+                    // A keyword list (string[]) edits as `a|b|c` — any-of semantics, same as Autoreply.
+                    value={
+                      textDrafts[index] ??
+                      (Array.isArray(condition.value) ? condition.value.join('|') : String(condition.value ?? ''))
+                    }
                     placeholder={t('webhooks.filters.textPlaceholder')}
-                    onChange={e => updateAt(index, { value: e.target.value })}
+                    onChange={e => {
+                      setTextDrafts(drafts => ({ ...drafts, [index]: e.target.value }));
+                      const keywords = e.target.value
+                        .split('|')
+                        .map(keyword => keyword.trim())
+                        .filter(Boolean);
+                      updateAt(index, { value: keywords.length > 1 ? keywords : (keywords[0] ?? '') });
+                    }}
                   />
                   <label className="filter-case">
                     <input
@@ -276,7 +299,7 @@ export function FilterBuilder({ filters, onChange, contacts }: FilterBuilderProp
               type="button"
               className="filter-remove"
               title={t('webhooks.filters.removeCondition')}
-              onClick={() => emit(conditions.filter((_, i) => i !== index))}
+              onClick={() => removeAt(index)}
             >
               <X size={16} />
             </button>

@@ -1,0 +1,243 @@
+.modal.device-settings-modal {
+  max-width: 760px;
+}
+
+.ds-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ds-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+.ds-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-light);
+}
+
+.ds-section > h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.ds-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+}
+
+.ds-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ds-toggle-label {
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ds-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding-top: 0.125rem;
+}
+
+.ds-toggle input {
+  width: auto;
+  accent-color: var(--primary);
+}
+
+.ds-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.ds-field > label {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ds-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.ds-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ds-body input,
+.ds-body select,
+.ds-body textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.ds-body input,
+.ds-body select {
+  padding: 0.75rem 0.875rem;
+}
+
+.ds-body textarea {
+  padding: 0.875rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ds-body input:focus,
+.ds-body select:focus,
+.ds-body textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.ds-body input:disabled,
+.ds-body select:disabled,
+.ds-body textarea:disabled {
+  opacity: 0.65;
+}
+
+.ds-toggle input {
+  width: auto;
+  padding: 0;
+}
+
+.ds-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ds-alert.error {
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--error);
+}
+
+.ds-status {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ds-status.saved {
+  color: #059669;
+}
+
+.ds-quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ds-quick-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+}
+
+.ds-quick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ds-quick-label {
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ds-quick-preview {
+  display: block;
+  max-width: 380px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-quick-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--bg-white);
+}
+
+.ds-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ds-inline-actions .btn-secondary,
+.ds-inline-actions .btn-danger,
+.ds-inline-actions .btn-primary {
+  min-height: 34px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .ds-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .ds-quick-row {
+    flex-direction: column;
+  }
+
+  .ds-quick-preview {
+    max-width: 100%;
+  }
+}
