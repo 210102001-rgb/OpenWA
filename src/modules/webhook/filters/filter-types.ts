@@ -1,7 +1,10 @@
 /**
  * Smart webhook filters: an optional, additive pre-filter layer applied to webhook
  * triggers. A webhook with no filters behaves exactly as before. When filters are
- * present, every condition must match (logical AND) for the webhook to fire.
+ * present, conditions combine with logical AND by default (`logic: 'or'` switches to
+ * any-match). A `text` condition's value may be a keyword list — it matches when ANY
+ * keyword matches — which is how the Fonnte-style autoreply multi-keyword rules ride
+ * this same engine.
  *
  * The design is intentionally event-family aware so it can grow beyond messages:
  * fields are registered per family (`message`, later `session`/`group`). A condition
@@ -9,7 +12,7 @@
  * subscribed to several families behaves sanely without per-event filter sets.
  */
 
-export type FilterOperator = 'is' | 'isNot' | 'contains' | 'equals';
+export type FilterOperator = 'is' | 'isNot' | 'contains' | 'equals' | 'startsWith' | 'endsWith';
 
 /** Value shape a field resolves to, which decides how operators are applied. */
 export type FieldKind = 'id' | 'idArray' | 'text' | 'enum' | 'boolean';
@@ -17,13 +20,20 @@ export type FieldKind = 'id' | 'idArray' | 'text' | 'enum' | 'boolean';
 export interface WebhookFilterCondition {
   field: string;
   operator: FilterOperator;
+  /**
+   * For `text` fields a string[] is an any-of keyword list: the condition matches
+   * when at least one keyword satisfies the operator. Other kinds keep their
+   * existing shapes (id/idArray/enum arrays, boolean).
+   */
   value: string | string[] | boolean;
-  /** Only meaningful for `text` fields (`contains`/`equals`). Defaults to false. */
+  /** Only meaningful for `text` fields. Defaults to false. */
   caseSensitive?: boolean;
 }
 
 export interface WebhookFilters {
   conditions: WebhookFilterCondition[];
+  /** How conditions combine. Defaults to 'and' (every applicable condition must match). */
+  logic?: 'and' | 'or';
 }
 
 export interface FieldDefinition {
@@ -57,7 +67,7 @@ export const MAX_VALUES_PER_CONDITION = 100;
 export const MAX_TEXT_VALUE_LENGTH = 1000;
 
 const ID_OPERATORS: FilterOperator[] = ['is', 'isNot'];
-const TEXT_OPERATORS: FilterOperator[] = ['contains', 'equals'];
+const TEXT_OPERATORS: FilterOperator[] = ['contains', 'equals', 'startsWith', 'endsWith'];
 const ENUM_OPERATORS: FilterOperator[] = ['is', 'isNot'];
 const BOOLEAN_OPERATORS: FilterOperator[] = ['is'];
 

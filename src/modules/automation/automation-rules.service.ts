@@ -12,8 +12,16 @@ import { ConversationStateService } from '../conversation/conversation-state.ser
 import { ChainingContext, ConversationState } from '../conversation/entities/conversation-state.entity';
 import { resolveSenderPhone, senderDisplayName } from '../conversation/sender-identity';
 import type { SubmissionService } from '../submission/submission.service';
-import { AutomationRule } from './entities/automation-rule.entity';
+import { ActorContext } from '../auth/actor-context';
+import { normalizePhone } from '../phonebook/phone.util';
+import { RotatorService } from '../rotator/rotator.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
+import { SessionSettings, defaultSessionSettings } from '../device-settings/entities/session-settings.entity';
+import { AutomationResponseType, AutomationRule } from './entities/automation-rule.entity';
 import {
+  AUTOMATION_FORWARD_MAX_RECIPIENTS,
+  AUTOMATION_POLL_MAX_OPTIONS,
+  AUTOMATION_POLL_MIN_OPTIONS,
   ChainingConfigDto,
   ChainingYnSideDto,
   CreateAutomationRuleDto,
@@ -40,6 +48,28 @@ const COOLDOWN_SWEEP_THRESHOLD = 10_000;
  */
 const MAX_MESSAGE_AGE_SECONDS = 300;
 
+/** Quiet period per chat for the settings default reply (no rule matched). */
+const DEFAULT_REPLY_COOLDOWN_SECONDS = 60;
+
+/** Quiet period per chat for owner notifications — an owner must not be spammed per message. */
+const OWNER_NOTIFICATION_COOLDOWN_SECONDS = 300;
+
+/** Longest inbound body quoted into an owner notification. */
+const OWNER_NOTIFICATION_BODY_MAX_CHARS = 500;
+
+/** The rule fields whose combination must validate as a whole (create and merged update). */
+interface RuleConfigCandidate {
+  responseType: AutomationResponseType;
+  replyText: string;
+  pollName: string | null;
+  pollOptions: string[] | null;
+  pollAllowMultipleAnswers: boolean;
+  forwardTo: string[] | null;
+  forwardRotatorId: string | null;
+  quickReplyId: string | null;
+  chaining: ChainingConfig | null;
+}
+
 /**
  * Single-message autoreply rules plus the Fonnte multi-step layer: evaluated on every inbound
  * message in a fixed order —
@@ -48,7 +78,13 @@ const MAX_MESSAGE_AGE_SECONDS = 300;
  *   2. an active chaining state consumes it as a menu pick;
  *   3. keyword triggers: submission forms first (a form keyword is an explicit opt-in flow a
  *      catch-all rule must not shadow), then automation rules in creation order (first match);
- *   4. no match → nothing.
+ *   4. no match → the settings default reply, when enabled.
+ *
+ * Device settings gate steps 3–4 (never state consumption): `responseSource` must be
+ * 'autoreply' and the chat kind must fall inside `autoreplyScope`. A matched rule answers
+ * with text (its own or a quick reply's) or a poll, then forwards the inbound message to
+ * its fixed recipients plus one rotator pick. Owner notifications fire for messages that
+ * reach step 3 unconsumed.
  *
  * The reply is sent via `MessageService.sendText`, which the module graph cannot inject directly:
  * `MessageModule` imports `SessionModule`, and this module is imported BY `SessionModule` (the
@@ -79,9 +115,15 @@ export class AutomationRulesService {
     private readonly configService?: ConfigService,
     @Optional()
     private readonly conversationState?: ConversationStateService,
+    // Optional so pre-Fase-3 unit wirings keep constructing: absent means default settings
+    // and no rotator picks (the module graph always provides both).
+    @Optional()
+    private readonly rotatorService?: RotatorService,
+    @Optional()
+    private readonly deviceSettings?: DeviceSettingsService,
   ) {}
 
-  async create(sessionId: string, dto: CreateAutomationRuleDto): Promise<AutomationRule> {
+  async create(sessionId: string, dto: CreateAutomationRuleDto, actor?: ActorContext): Promise<AutomationRule> {
     // Per-session cap, the same shape (and softness) the webhook fan-out cap has: every inbound
     // message is evaluated against every rule of its session, so an unbounded count turns each
     // message into unbounded work. A concurrent create can race the count — the cap bounds
@@ -96,14 +138,28 @@ export class AutomationRulesService {
       }
     }
     const chaining = dto.chaining ? await this.validateChaining(sessionId, dto.chaining) : null;
+    const config = await this.validateRuleConfig(
+      sessionId,
+      {
+        responseType: dto.responseType ?? 'text',
+        replyText: dto.replyText ?? '',
+        pollName: dto.pollName ?? null,
+        pollOptions: dto.pollOptions ?? null,
+        pollAllowMultipleAnswers: dto.pollAllowMultipleAnswers ?? false,
+        forwardTo: dto.forwardTo ?? null,
+        forwardRotatorId: dto.forwardRotatorId ?? null,
+        quickReplyId: dto.quickReplyId ?? null,
+        chaining,
+      },
+      actor,
+    );
     const rule = this.ruleRepository.create({
       sessionId,
       name: dto.name,
-      replyText: dto.replyText,
       conditions: dto.conditions ?? null,
-      chaining,
       cooldownSeconds: dto.cooldownSeconds ?? 60,
       enabled: dto.enabled ?? true,
+      ...config,
     });
     return this.ruleRepository.save(rule);
   }
@@ -122,17 +178,147 @@ export class AutomationRulesService {
     return rule;
   }
 
-  async update(sessionId: string, id: string, dto: UpdateAutomationRuleDto): Promise<AutomationRule> {
+  async update(
+    sessionId: string,
+    id: string,
+    dto: UpdateAutomationRuleDto,
+    actor?: ActorContext,
+  ): Promise<AutomationRule> {
     const rule = await this.findOne(sessionId, id);
     if (dto.name !== undefined) rule.name = dto.name;
-    if (dto.replyText !== undefined) rule.replyText = dto.replyText;
     if (dto.conditions !== undefined) rule.conditions = dto.conditions;
     if (dto.cooldownSeconds !== undefined) rule.cooldownSeconds = dto.cooldownSeconds;
     if (dto.enabled !== undefined) rule.enabled = dto.enabled;
-    if (dto.chaining !== undefined) {
-      rule.chaining = dto.chaining ? await this.validateChaining(sessionId, dto.chaining, id) : null;
-    }
+    // The response configuration validates as a merged whole: switching responseType (or
+    // clearing one half of a pair) re-checks the combination the rule would end up with,
+    // so a partial patch cannot strand a poll without options or a text rule with no text.
+    const chaining =
+      dto.chaining !== undefined
+        ? dto.chaining
+          ? await this.validateChaining(sessionId, dto.chaining, id)
+          : null
+        : rule.chaining;
+    const config = await this.validateRuleConfig(
+      sessionId,
+      {
+        responseType: dto.responseType ?? rule.responseType,
+        replyText: dto.replyText ?? rule.replyText,
+        pollName: dto.pollName !== undefined ? dto.pollName : rule.pollName,
+        pollOptions: dto.pollOptions !== undefined ? dto.pollOptions : rule.pollOptions,
+        pollAllowMultipleAnswers: dto.pollAllowMultipleAnswers ?? rule.pollAllowMultipleAnswers,
+        forwardTo: dto.forwardTo !== undefined ? dto.forwardTo : rule.forwardTo,
+        forwardRotatorId: dto.forwardRotatorId !== undefined ? dto.forwardRotatorId : rule.forwardRotatorId,
+        quickReplyId: dto.quickReplyId !== undefined ? dto.quickReplyId : rule.quickReplyId,
+        chaining,
+      },
+      actor,
+    );
+    Object.assign(rule, config);
     return this.ruleRepository.save(rule);
+  }
+
+  /**
+   * Semantic validation of the response configuration beyond DTO shape checks. Returns the
+   * normalized config to persist (trimmed poll fields, normalized/deduped forward numbers).
+   * Cross-resource references (quick reply in this session, rotator pool owned by the actor)
+   * are 400s, not 404s: the rule write is what is invalid. Without an actor (internal/unit
+   * callers) the rotator check degrades to existence only.
+   */
+  private async validateRuleConfig(
+    sessionId: string,
+    candidate: RuleConfigCandidate,
+    actor?: ActorContext,
+  ): Promise<RuleConfigCandidate> {
+    const config: RuleConfigCandidate = { ...candidate };
+
+    if (config.responseType === 'poll') {
+      const pollName = config.pollName?.trim() ?? '';
+      if (!pollName) {
+        throw new BadRequestException('pollName is required when responseType is "poll"');
+      }
+      config.pollName = pollName;
+      const options = (config.pollOptions ?? []).map(option => option.trim());
+      if (options.length < AUTOMATION_POLL_MIN_OPTIONS || options.length > AUTOMATION_POLL_MAX_OPTIONS) {
+        throw new BadRequestException(
+          `pollOptions must hold ${AUTOMATION_POLL_MIN_OPTIONS}–${AUTOMATION_POLL_MAX_OPTIONS} entries when responseType is "poll"`,
+        );
+      }
+      if (options.some(option => option.length === 0)) {
+        throw new BadRequestException('pollOptions entries must not be empty');
+      }
+      config.pollOptions = options;
+      if (config.chaining) {
+        throw new BadRequestException('A poll rule cannot carry a chaining menu');
+      }
+      if (config.quickReplyId) {
+        throw new BadRequestException('A poll rule cannot reference a quick reply');
+      }
+    } else {
+      if (!config.replyText.trim() && !config.quickReplyId) {
+        throw new BadRequestException('replyText or quickReplyId is required when responseType is "text"');
+      }
+      if (config.quickReplyId) {
+        const text = this.deviceSettings
+          ? await this.deviceSettings.resolveQuickReplyText(sessionId, config.quickReplyId)
+          : null;
+        if (text === null) {
+          throw new BadRequestException(`quickReplyId '${config.quickReplyId}' not found in this session`);
+        }
+      }
+      // Poll fields ride along untouched on a text rule (switching back to poll re-validates).
+      config.pollName = config.pollName?.trim() || null;
+      config.pollOptions = config.pollOptions?.map(option => option.trim()) ?? null;
+    }
+
+    config.forwardTo = this.normalizeForwardTo(config.forwardTo);
+
+    if (config.forwardRotatorId) {
+      await this.assertRotatorReference(config.forwardRotatorId, actor);
+    }
+
+    return config;
+  }
+
+  private normalizeForwardTo(forwardTo: string[] | null): string[] | null {
+    if (!forwardTo || forwardTo.length === 0) return null;
+    if (forwardTo.length > AUTOMATION_FORWARD_MAX_RECIPIENTS) {
+      throw new BadRequestException(`forwardTo may contain at most ${AUTOMATION_FORWARD_MAX_RECIPIENTS} recipients`);
+    }
+    const seen = new Set<string>();
+    const normalized: string[] = [];
+    for (const [index, entry] of forwardTo.entries()) {
+      let phone: string;
+      try {
+        phone = normalizePhone(entry);
+      } catch {
+        throw new BadRequestException(`forwardTo[${index}] '${entry}' is not a valid phone number`);
+      }
+      if (!seen.has(phone)) {
+        seen.add(phone);
+        normalized.push(phone);
+      }
+    }
+    return normalized.length > 0 ? normalized : null;
+  }
+
+  private async assertRotatorReference(forwardRotatorId: string, actor?: ActorContext): Promise<void> {
+    if (!this.rotatorService) {
+      throw new BadRequestException(`forwardRotatorId '${forwardRotatorId}' cannot be verified`);
+    }
+    if (!actor) {
+      if (!(await this.rotatorService.exists(forwardRotatorId))) {
+        throw new BadRequestException(`forwardRotatorId '${forwardRotatorId}' not found`);
+      }
+      return;
+    }
+    try {
+      await this.rotatorService.findOne(actor, forwardRotatorId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new BadRequestException(`forwardRotatorId '${forwardRotatorId}' not found for this owner`);
+      }
+      throw error;
+    }
   }
 
   async remove(sessionId: string, id: string): Promise<void> {
@@ -228,10 +414,13 @@ export class AutomationRulesService {
     const resolveLid = (jid: string): string | null => this.lidMappingStore?.getCached(userPart(jid)) ?? null;
     const senderPhone = resolveSenderPhone(message, resolveLid);
     const senderName = senderDisplayName(message);
+    const settings = await this.loadSettings(sessionId);
 
     try {
       // (1)+(2) An in-flight conversation consumes the message before any keyword matching.
       // Each phase is fail-open on its own: a broken state store must not silence rules.
+      // State consumption is deliberately NOT gated by the device settings below: a form or
+      // menu already in flight must keep answering even if the scope/source changed mid-chat.
       if (senderPhone && this.conversationState) {
         try {
           const state = await this.conversationState.getActive(sessionId, senderPhone);
@@ -251,6 +440,20 @@ export class AutomationRulesService {
           });
         }
       }
+
+      // The message reached the trigger/rule stage unconsumed: notify the owner (independent
+      // of the autoreply gates — the owner wants to know a chat arrived whoever answers it).
+      await this.notifyOwner(sessionId, settings, { chatId, senderPhone, senderName, body });
+
+      // Device-settings gates for everything automated that FOLLOWS: a non-autoreply response
+      // source (Fase 4 engines) or an out-of-scope chat kind silences triggers, rules, and
+      // the default reply alike.
+      const isGroup = message.isGroup === true;
+      const inScope =
+        settings.autoreplyScope === 'both' ||
+        (settings.autoreplyScope === 'group' && isGroup) ||
+        (settings.autoreplyScope === 'personal' && !isGroup);
+      if (settings.responseSource !== 'autoreply' || !inScope) return;
 
       // (3a) Submission form triggers.
       if (senderPhone) {
@@ -272,7 +475,22 @@ export class AutomationRulesService {
       }
 
       // (3b) Automation rules, first match wins.
-      await this.evaluateRules(sessionId, message, resolveLid, { chatId, senderPhone, senderName });
+      const matched = await this.evaluateRules(
+        sessionId,
+        message,
+        resolveLid,
+        {
+          chatId,
+          senderPhone,
+          senderName,
+        },
+        settings,
+      );
+
+      // (4) No rule matched: the settings default reply, when enabled.
+      if (!matched) {
+        await this.sendDefaultReply(sessionId, settings, { chatId, senderPhone, senderName });
+      }
     } catch (error) {
       this.logger.warn('Inbound automation evaluation failed', {
         sessionId,
@@ -282,13 +500,18 @@ export class AutomationRulesService {
     }
   }
 
-  /** The legacy rule path: first matching enabled rule replies (and opens its menu, if any). */
+  /**
+   * The rule path: first matching enabled rule replies (and opens its menu, if any).
+   * Returns true when a rule matched — even if its cooldown or a failed send suppressed
+   * the reply — so the caller knows the default reply must stay silent.
+   */
   private async evaluateRules(
     sessionId: string,
     message: Record<string, unknown>,
     resolveLid: (jid: string) => string | null,
     sender: { chatId: string; senderPhone: string | null; senderName: string | null },
-  ): Promise<void> {
+    settings: SessionSettings,
+  ): Promise<boolean> {
     let rules: AutomationRule[];
     try {
       rules = await this.ruleRepository.find({
@@ -300,17 +523,17 @@ export class AutomationRulesService {
         sessionId,
         error: error instanceof Error ? error.message : String(error),
       });
-      return;
+      return false;
     }
-    if (rules.length === 0) return;
+    if (rules.length === 0) return false;
 
     // First match wins: one inbound message never produces more than one automated reply, and rule
     // order (creation order) is the tiebreak the operator can reason about.
     const rule = rules.find(candidate =>
       evaluateFilters(candidate.conditions, 'message.received', message, resolveLid),
     );
-    if (!rule) return;
-    if (this.inCooldown(rule, sender.chatId)) return;
+    if (!rule) return false;
+    if (this.inCooldown(rule, sender.chatId)) return true;
     // Enter the cooldown BEFORE the send: a burst of matching messages must collapse to one reply
     // even while the first send is still in flight.
     this.enterCooldown(rule, sender.chatId);
@@ -319,13 +542,19 @@ export class AutomationRulesService {
       name: sender.senderName ?? sender.senderPhone ?? '',
       sender: sender.senderPhone ?? '',
     };
-    const text = renderChainingReply(rule.replyText, rule.chaining, variables, false);
-    const sent = await this.sendReply(sessionId, sender.chatId, text, rule.id);
-    if (!sent) return;
+    const sent =
+      rule.responseType === 'poll'
+        ? await this.sendPollReply(sessionId, sender.chatId, rule, variables)
+        : await this.sendTextRuleReply(sessionId, sender.chatId, rule, variables);
+    if (!sent) return true;
     this.logger.log('Automation rule replied', { sessionId, ruleId: rule.id, chatId: sender.chatId });
 
-    // A chaining rule opens its menu only once the menu text actually went out.
-    if (sent && sender.senderPhone && this.conversationState && hasChaining(rule.chaining)) {
+    // Forwarding rides a successful reply; its own failures never undo the reply.
+    await this.forwardInbound(sessionId, rule, message, settings, sender, variables);
+
+    // A chaining rule opens its menu only once the menu text actually went out — and only
+    // text rules chain (a poll rule cannot carry a menu; validation enforces it).
+    if (rule.responseType === 'text' && sender.senderPhone && this.conversationState && hasChaining(rule.chaining)) {
       const context: ChainingContext = {
         chatId: sender.chatId,
         rootRuleId: rule.id,
@@ -333,6 +562,207 @@ export class AutomationRulesService {
         senderName: sender.senderName ?? undefined,
       };
       await this.conversationState.start(sessionId, sender.senderPhone, 'chaining', rule.id, context);
+    }
+    return true;
+  }
+
+  /** The text a rule answers with: its quick reply's current text when referenced, else its own. */
+  private async resolveRuleText(sessionId: string, rule: AutomationRule): Promise<string> {
+    if (!rule.quickReplyId || !this.deviceSettings) return rule.replyText;
+    try {
+      // Dangling reference (quick reply deleted after the rule was written): fall back to
+      // the rule's stored replyText instead of failing the reply.
+      return (await this.deviceSettings.resolveQuickReplyText(sessionId, rule.quickReplyId)) ?? rule.replyText;
+    } catch (error) {
+      this.logger.warn('Quick reply lookup failed; using the rule replyText', {
+        sessionId,
+        ruleId: rule.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return rule.replyText;
+    }
+  }
+
+  /** Text rule reply: the quick reply's current text when referenced, else the rule's own. */
+  private async sendTextRuleReply(
+    sessionId: string,
+    chatId: string,
+    rule: AutomationRule,
+    variables: { name: string; sender: string },
+  ): Promise<boolean> {
+    const text = renderChainingReply(await this.resolveRuleText(sessionId, rule), rule.chaining, variables, false);
+    if (!text) {
+      this.logger.warn('Automation rule has no reply text to send', { sessionId, ruleId: rule.id, chatId });
+      return false;
+    }
+    return this.sendReply(sessionId, chatId, text, rule.id);
+  }
+
+  /** Poll rule reply: {name}/{sender} substituted into the question and every choice. */
+  private async sendPollReply(
+    sessionId: string,
+    chatId: string,
+    rule: AutomationRule,
+    variables: { name: string; sender: string },
+  ): Promise<boolean> {
+    const name = rule.pollName ? renderChainingReply(rule.pollName, null, variables, false) : '';
+    const options = (rule.pollOptions ?? []).map(option => renderChainingReply(option, null, variables, false));
+    if (!name || options.length < AUTOMATION_POLL_MIN_OPTIONS || options.some(option => !option)) {
+      // Write-time validation makes this unreachable for API-written rules; a hand-edited row
+      // must degrade to silence, never to a malformed poll send.
+      this.logger.warn('Automation poll rule is missing its poll configuration', {
+        sessionId,
+        ruleId: rule.id,
+        chatId,
+      });
+      return false;
+    }
+    try {
+      const messageService = this.resolveMessageService();
+      if (!messageService) return false;
+      await messageService.sendPoll(sessionId, {
+        chatId,
+        name,
+        options,
+        allowMultipleAnswers: rule.pollAllowMultipleAnswers,
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn('Automation rule poll failed', {
+        sessionId,
+        ruleId: rule.id,
+        chatId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Forward the inbound message to the rule's fixed recipients plus one rotator pick.
+   * Media goes through the engine forward when the settings allow attachments and the
+   * message carries media; any failure degrades that recipient to a text summary.
+   */
+  private async forwardInbound(
+    sessionId: string,
+    rule: AutomationRule,
+    message: Record<string, unknown>,
+    settings: SessionSettings,
+    sender: { chatId: string; senderPhone: string | null; senderName: string | null },
+    variables: { name: string; sender: string },
+  ): Promise<void> {
+    const recipients = [...(rule.forwardTo ?? [])];
+    if (rule.forwardRotatorId && this.rotatorService) {
+      try {
+        const pick = await this.rotatorService.pickNext(rule.forwardRotatorId);
+        if (pick && !recipients.includes(pick)) recipients.push(pick);
+      } catch (error) {
+        this.logger.warn('Rotator pick failed; forwarding to fixed recipients only', {
+          sessionId,
+          ruleId: rule.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    if (recipients.length === 0) return;
+
+    const messageService = this.resolveMessageService();
+    if (!messageService) return;
+    const messageId = typeof message.id === 'string' && message.id ? message.id : null;
+    const hasMedia = message.hasMedia === true || message.media != null;
+    const body = typeof message.body === 'string' ? message.body : '';
+    const summary = `Pesan dari ${variables.name} (${variables.sender}):\n\n${body || '(pesan media)'}`;
+
+    for (const phone of recipients) {
+      const toChatId = `${phone}@c.us`;
+      let forwarded = false;
+      if (settings.forwardAttachment && messageId && hasMedia) {
+        try {
+          await messageService.forward(sessionId, { fromChatId: sender.chatId, toChatId, messageId });
+          forwarded = true;
+        } catch (error) {
+          this.logger.warn('Media forward failed; falling back to a text summary', {
+            sessionId,
+            ruleId: rule.id,
+            toChatId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      if (!forwarded) {
+        try {
+          await messageService.sendText(sessionId, { chatId: toChatId, text: summary });
+        } catch (error) {
+          this.logger.warn('Automation forward failed', {
+            sessionId,
+            ruleId: rule.id,
+            toChatId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    }
+  }
+
+  /** Settings fallback when no rule matched. Cooldown-bounded per chat like a rule. */
+  private async sendDefaultReply(
+    sessionId: string,
+    settings: SessionSettings,
+    sender: { chatId: string; senderPhone: string | null; senderName: string | null },
+  ): Promise<void> {
+    if (!settings.defaultReplyEnabled || !settings.defaultReplyText?.trim()) return;
+    const key = `default:${sessionId}:${sender.chatId}`;
+    if (this.inCooldownKey(key)) return;
+    this.enterCooldownKey(key, DEFAULT_REPLY_COOLDOWN_SECONDS);
+    const variables = {
+      name: sender.senderName ?? sender.senderPhone ?? '',
+      sender: sender.senderPhone ?? '',
+    };
+    const text = renderChainingReply(settings.defaultReplyText, null, variables, false);
+    const sent = await this.sendReply(sessionId, sender.chatId, text, 'default-reply');
+    if (sent) {
+      this.logger.log('Default reply sent', { sessionId, chatId: sender.chatId });
+    }
+  }
+
+  /** Tell the device owner a chat arrived (never when the owner wrote it themselves). */
+  private async notifyOwner(
+    sessionId: string,
+    settings: SessionSettings,
+    sender: { chatId: string; senderPhone: string | null; senderName: string | null; body: string },
+  ): Promise<void> {
+    if (!settings.ownerNotificationEnabled || !settings.ownerPhone || !sender.senderPhone) return;
+    if (sender.senderPhone === settings.ownerPhone) return;
+    const key = `ownernotif:${sessionId}:${sender.chatId}`;
+    if (this.inCooldownKey(key)) return;
+    this.enterCooldownKey(key, OWNER_NOTIFICATION_COOLDOWN_SECONDS);
+    const name = sender.senderName ?? sender.senderPhone;
+    const body = sender.body.slice(0, OWNER_NOTIFICATION_BODY_MAX_CHARS);
+    const text = `Pesan masuk dari ${name} (${sender.senderPhone}):\n\n${body}`;
+    try {
+      const messageService = this.resolveMessageService();
+      if (!messageService) return;
+      await messageService.sendText(sessionId, { chatId: `${settings.ownerPhone}@c.us`, text });
+    } catch (error) {
+      this.logger.warn('Owner notification failed', {
+        sessionId,
+        chatId: sender.chatId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /** Session settings, fail-open: absent service or a failed read means the defaults. */
+  private async loadSettings(sessionId: string): Promise<SessionSettings> {
+    if (!this.deviceSettings) return defaultSessionSettings(sessionId);
+    try {
+      return await this.deviceSettings.getSettings(sessionId);
+    } catch (error) {
+      this.logger.warn('Session settings lookup failed; using defaults', {
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return defaultSessionSettings(sessionId);
     }
   }
 
@@ -373,7 +803,7 @@ export class AutomationRulesService {
       const sent = await this.sendReply(
         sessionId,
         context.chatId,
-        renderChainingReply(root.replyText, root.chaining, variables, false),
+        renderChainingReply(await this.resolveRuleText(sessionId, root), root.chaining, variables, false),
         root.id,
       );
       if (sent) {
@@ -394,7 +824,12 @@ export class AutomationRulesService {
           : undefined;
 
     if (input.kind === 'invalid' || !side) {
-      const menu = renderChainingReply(current.replyText, current.chaining, variables, inSubMenu);
+      const menu = renderChainingReply(
+        await this.resolveRuleText(sessionId, current),
+        current.chaining,
+        variables,
+        inSubMenu,
+      );
       const sent = await this.sendReply(sessionId, context.chatId, `${INVALID_CHOICE_PREFIX}\n\n${menu}`, current.id);
       if (sent) await this.conversationState?.progress(state, {});
       return true;
@@ -403,15 +838,31 @@ export class AutomationRulesService {
     if (side.targetRuleId) {
       const target = await this.ruleRepository.findOne({ where: { id: side.targetRuleId, sessionId } });
       if (!target || !target.enabled) {
-        const menu = renderChainingReply(current.replyText, current.chaining, variables, inSubMenu);
+        const menu = renderChainingReply(
+          await this.resolveRuleText(sessionId, current),
+          current.chaining,
+          variables,
+          inSubMenu,
+        );
         const sent = await this.sendReply(sessionId, context.chatId, `${INVALID_CHOICE_PREFIX}\n\n${menu}`, current.id);
         if (sent) await this.conversationState?.progress(state, {});
+        return true;
+      }
+      // A poll target answers with its poll and ends the menu (poll rules carry no chaining).
+      if (target.responseType === 'poll') {
+        const sent = await this.sendPollReply(sessionId, context.chatId, target, variables);
+        if (sent) await this.conversationState?.clearById(state.id);
         return true;
       }
       const sent = await this.sendReply(
         sessionId,
         context.chatId,
-        renderChainingReply(target.replyText, target.chaining, variables, target.id !== context.rootRuleId),
+        renderChainingReply(
+          await this.resolveRuleText(sessionId, target),
+          target.chaining,
+          variables,
+          target.id !== context.rootRuleId,
+        ),
         target.id,
       );
       if (!sent) return true;
@@ -505,18 +956,26 @@ export class AutomationRulesService {
 
   private inCooldown(rule: AutomationRule, chatId: string): boolean {
     if (!rule.cooldownSeconds) return false;
-    const until = this.cooldowns.get(`${rule.id}:${chatId}`);
-    return until !== undefined && until > Date.now();
+    return this.inCooldownKey(`${rule.id}:${chatId}`);
   }
 
   private enterCooldown(rule: AutomationRule, chatId: string): void {
     if (!rule.cooldownSeconds) return;
+    this.enterCooldownKey(`${rule.id}:${chatId}`, rule.cooldownSeconds);
+  }
+
+  private inCooldownKey(key: string): boolean {
+    const until = this.cooldowns.get(key);
+    return until !== undefined && until > Date.now();
+  }
+
+  private enterCooldownKey(key: string, seconds: number): void {
     if (this.cooldowns.size >= COOLDOWN_SWEEP_THRESHOLD) {
       const now = Date.now();
-      for (const [key, until] of this.cooldowns) {
-        if (until <= now) this.cooldowns.delete(key);
+      for (const [existingKey, until] of this.cooldowns) {
+        if (until <= now) this.cooldowns.delete(existingKey);
       }
     }
-    this.cooldowns.set(`${rule.id}:${chatId}`, Date.now() + rule.cooldownSeconds * 1000);
+    this.cooldowns.set(key, Date.now() + seconds * 1000);
   }
 }

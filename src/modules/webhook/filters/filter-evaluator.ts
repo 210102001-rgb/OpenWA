@@ -68,12 +68,26 @@ function evaluateCondition(
       return resolved === (value === true);
 
     case 'text': {
-      if (typeof value !== 'string') return true; // malformed; validated on save
+      // A string is one keyword; a string[] is an any-of keyword list (the condition
+      // matches when at least one keyword does). Anything else is malformed —
+      // validated on save — and passes, mirroring the other kinds' fail-open stance.
+      const keywords = typeof value === 'string' ? [value] : Array.isArray(value) ? toStringArray(value) : null;
+      if (keywords === null) return true;
       const haystackRaw = typeof resolved === 'string' ? resolved : '';
       const haystack = caseSensitive ? haystackRaw : haystackRaw.toLowerCase();
-      const needle = caseSensitive ? value : value.toLowerCase();
-      if (operator === 'equals') return haystack === needle;
-      return haystack.includes(needle); // contains
+      return keywords.some(keyword => {
+        const needle = caseSensitive ? keyword : keyword.toLowerCase();
+        switch (operator) {
+          case 'equals':
+            return haystack === needle;
+          case 'startsWith':
+            return haystack.startsWith(needle);
+          case 'endsWith':
+            return haystack.endsWith(needle);
+          default:
+            return haystack.includes(needle); // contains
+        }
+      });
     }
 
     default:
@@ -83,9 +97,12 @@ function evaluateCondition(
 
 /**
  * Returns true when the webhook should fire for this event. Absent or empty filters
- * always pass (additive/optional). All conditions must match (AND). Conditions whose
- * field is not registered for the fired event's family are skipped. `resolve` (optional)
- * maps a lid to its phone so id conditions match a lid-addressed actor by phone.
+ * always pass (additive/optional). Conditions combine with AND by default; with
+ * `logic: 'or'` one matching applicable condition is enough. Conditions whose field
+ * is not registered for the fired event's family are skipped in both modes (so an OR
+ * set with no applicable condition still passes, exactly like an AND set whose every
+ * condition was skipped). `resolve` (optional) maps a lid to its phone so id
+ * conditions match a lid-addressed actor by phone.
  */
 export function evaluateFilters(
   filters: WebhookFilters | null | undefined,
@@ -97,6 +114,16 @@ export function evaluateFilters(
     return true;
   }
   const family = eventFamily(event);
+  if (filters.logic === 'or') {
+    let sawApplicable = false;
+    for (const condition of filters.conditions) {
+      const def = getFieldDefinition(family, condition.field);
+      if (!def) continue;
+      sawApplicable = true;
+      if (evaluateCondition(def, condition, data, resolve)) return true;
+    }
+    return !sawApplicable;
+  }
   for (const condition of filters.conditions) {
     const def = getFieldDefinition(family, condition.field);
     if (!def) continue;

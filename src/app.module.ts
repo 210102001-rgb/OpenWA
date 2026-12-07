@@ -50,6 +50,8 @@ import { PhonebookModule } from './modules/phonebook/phonebook.module';
 import { SendModule } from './modules/send/send.module';
 import { SubmissionModule } from './modules/submission/submission.module';
 import { FollowUpModule } from './modules/followup/follow-up.module';
+import { RotatorModule } from './modules/rotator/rotator.module';
+import { DeviceSettingsModule } from './modules/device-settings/device-settings.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -150,6 +152,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/conversation/**/*.entity{.ts,.js}',
             __dirname + '/modules/submission/**/*.entity{.ts,.js}',
             __dirname + '/modules/followup/**/*.entity{.ts,.js}',
+            __dirname + '/modules/rotator/**/*.entity{.ts,.js}',
+            __dirname + '/modules/device-settings/**/*.entity{.ts,.js}',
             // Poll templates are main-owned; named explicitly because the template module's
             // other entity (text templates) belongs to the data connection below.
             __dirname + '/modules/template/entities/poll-template.entity{.ts,.js}',
@@ -338,6 +342,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     SendModule, // Fonnte-style unified Send + recurring schedules
     SubmissionModule, // Fonnte-style Submission forms (keyword question chains)
     FollowUpModule, // Fonnte-style Follow Ups (delayed one-shot sends)
+    RotatorModule, // Fonnte-style recipient rotators for autoreply forwarding
+    DeviceSettingsModule, // Fonnte-style per-session device settings + quick replies
   ],
 })
 export class AppModule {}

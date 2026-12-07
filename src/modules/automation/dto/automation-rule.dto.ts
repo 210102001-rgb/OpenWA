@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -20,14 +21,49 @@ import { MESSAGE_TEXT_MAX_LENGTH } from '../../message/dto/send-message.dto';
 import { WebhookFilters } from '../../webhook/filters/filter-types';
 import { IsValidWebhookFilters } from '../../webhook/filters/filter-validation';
 import { AutomationRule } from '../entities/automation-rule.entity';
+import type { AutomationResponseType } from '../entities/automation-rule.entity';
 
 /** Longest quiet period a rule may ask for: one day. */
 export const AUTOMATION_COOLDOWN_MAX_SECONDS = 86_400;
 
+/** Poll bounds, mirroring the poll-template DTO (WhatsApp polls hold 2–12 choices). */
+export const AUTOMATION_POLL_MIN_OPTIONS = 2;
+export const AUTOMATION_POLL_MAX_OPTIONS = 12;
+export const AUTOMATION_POLL_NAME_MAX_LENGTH = 100;
+export const AUTOMATION_POLL_OPTION_MAX_LENGTH = 100;
+
+/** Most fixed forward recipients one rule may name (plus at most one rotator pick). */
+export const AUTOMATION_FORWARD_MAX_RECIPIENTS = 20;
+
 const CONDITIONS_DESCRIPTION =
   'Match conditions in the webhook filter format (message family: sender, recipient, body, type, ' +
-  'isGroup, fromMe, hasMedia, mentions). All conditions must match (AND). Omitted or empty means ' +
-  'the rule matches every inbound message.';
+  'isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith ' +
+  'and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: "or" ' +
+  'is set. Omitted or empty means the rule matches every inbound message.';
+
+const RESPONSE_TYPE_DESCRIPTION =
+  'How the rule answers: "text" sends replyText (or the quickReplyId text); "poll" sends a poll built ' +
+  'from pollName/pollOptions. Poll rules cannot carry chaining or a quickReplyId.';
+
+const REPLY_TEXT_DESCRIPTION =
+  'Text sent back into the chat when the rule matches. Required for responseType "text" unless ' +
+  'quickReplyId supplies the text; supports {name}/{sender} and the chaining tokens.';
+
+const POLL_NAME_DESCRIPTION = 'Poll question for responseType "poll"; supports {name}/{sender}.';
+
+const POLL_OPTIONS_DESCRIPTION = 'Poll choices for responseType "poll" (2–12, non-empty); supports {name}/{sender}.';
+
+const FORWARD_TO_DESCRIPTION =
+  'Phone numbers the inbound message is forwarded to after the reply (normalized on save, max 20). ' +
+  'Send [] or null for no fixed recipients.';
+
+const FORWARD_ROTATOR_DESCRIPTION =
+  'Rotator pool drawn once per forward, added to forwardTo. The pool must belong to the calling key ' +
+  '(admins may reference any pool). Send null to clear.';
+
+const QUICK_REPLY_DESCRIPTION =
+  'Quick reply (same session) supplying the reply text at send time, so editing it changes future ' +
+  'replies. A deleted quick reply falls back to replyText. Send null to clear.';
 
 const COOLDOWN_DESCRIPTION =
   'Quiet period per chat, in seconds: after the rule replies in a chat it stays silent there for ' +
@@ -124,15 +160,77 @@ export class CreateAutomationRuleDto {
   @MaxLength(100)
   name!: string;
 
-  @ApiProperty({
-    description: 'Text sent back into the chat when the rule matches',
+  @ApiPropertyOptional({ description: RESPONSE_TYPE_DESCRIPTION, enum: ['text', 'poll'], default: 'text' })
+  @IsOptional()
+  @IsIn(['text', 'poll'])
+  responseType?: AutomationResponseType;
+
+  @ApiPropertyOptional({
+    description: REPLY_TEXT_DESCRIPTION,
     example: 'Thanks for reaching out — we reply within the hour.',
     maxLength: MESSAGE_TEXT_MAX_LENGTH,
   })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MESSAGE_TEXT_MAX_LENGTH)
+  replyText?: string;
+
+  @ApiPropertyOptional({
+    description: POLL_NAME_DESCRIPTION,
+    maxLength: AUTOMATION_POLL_NAME_MAX_LENGTH,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(AUTOMATION_POLL_NAME_MAX_LENGTH)
+  pollName?: string | null;
+
+  @ApiPropertyOptional({
+    description: POLL_OPTIONS_DESCRIPTION,
+    type: [String],
+    minItems: AUTOMATION_POLL_MIN_OPTIONS,
+    maxItems: AUTOMATION_POLL_MAX_OPTIONS,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(AUTOMATION_POLL_MAX_OPTIONS)
+  @IsString({ each: true })
+  @MaxLength(AUTOMATION_POLL_OPTION_MAX_LENGTH, { each: true })
+  pollOptions?: string[] | null;
+
+  @ApiPropertyOptional({ description: 'Allow picking several poll choices', default: false })
+  @IsOptional()
+  @ToStrictBoolean()
+  @IsBoolean()
+  pollAllowMultipleAnswers?: boolean;
+
+  @ApiPropertyOptional({
+    description: FORWARD_TO_DESCRIPTION,
+    type: [String],
+    maxItems: AUTOMATION_FORWARD_MAX_RECIPIENTS,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(AUTOMATION_FORWARD_MAX_RECIPIENTS)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  forwardTo?: string[] | null;
+
+  @ApiPropertyOptional({ description: FORWARD_ROTATOR_DESCRIPTION, nullable: true })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(MESSAGE_TEXT_MAX_LENGTH)
-  replyText!: string;
+  @MaxLength(36)
+  forwardRotatorId?: string | null;
+
+  @ApiPropertyOptional({ description: QUICK_REPLY_DESCRIPTION, nullable: true })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(36)
+  quickReplyId?: string | null;
 
   @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION })
   @IsOptional()
@@ -173,15 +271,76 @@ export class UpdateAutomationRuleDto {
   @MaxLength(100)
   name?: string;
 
+  @ApiPropertyOptional({ description: RESPONSE_TYPE_DESCRIPTION, enum: ['text', 'poll'] })
+  @IsOptional()
+  @IsIn(['text', 'poll'])
+  responseType?: AutomationResponseType;
+
   @ApiPropertyOptional({
-    description: 'Text sent back into the chat when the rule matches',
+    description: REPLY_TEXT_DESCRIPTION,
     maxLength: MESSAGE_TEXT_MAX_LENGTH,
   })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(MESSAGE_TEXT_MAX_LENGTH)
   replyText?: string;
+
+  @ApiPropertyOptional({
+    description: POLL_NAME_DESCRIPTION + ' Send null to clear.',
+    maxLength: AUTOMATION_POLL_NAME_MAX_LENGTH,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(AUTOMATION_POLL_NAME_MAX_LENGTH)
+  pollName?: string | null;
+
+  @ApiPropertyOptional({
+    description: POLL_OPTIONS_DESCRIPTION + ' Send null to clear.',
+    type: [String],
+    minItems: AUTOMATION_POLL_MIN_OPTIONS,
+    maxItems: AUTOMATION_POLL_MAX_OPTIONS,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(AUTOMATION_POLL_MAX_OPTIONS)
+  @IsString({ each: true })
+  @MaxLength(AUTOMATION_POLL_OPTION_MAX_LENGTH, { each: true })
+  pollOptions?: string[] | null;
+
+  @ApiPropertyOptional({ description: 'Allow picking several poll choices' })
+  @IsOptional()
+  @ToStrictBoolean()
+  @IsBoolean()
+  pollAllowMultipleAnswers?: boolean;
+
+  @ApiPropertyOptional({
+    description: FORWARD_TO_DESCRIPTION,
+    type: [String],
+    maxItems: AUTOMATION_FORWARD_MAX_RECIPIENTS,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(AUTOMATION_FORWARD_MAX_RECIPIENTS)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  forwardTo?: string[] | null;
+
+  @ApiPropertyOptional({ description: FORWARD_ROTATOR_DESCRIPTION, nullable: true })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(36)
+  forwardRotatorId?: string | null;
+
+  @ApiPropertyOptional({ description: QUICK_REPLY_DESCRIPTION, nullable: true })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(36)
+  quickReplyId?: string | null;
 
   @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION })
   @IsOptional()
@@ -237,6 +396,34 @@ export class AutomationRuleResponseDto {
   @ApiProperty()
   @Expose()
   replyText!: string;
+
+  @ApiProperty({ description: RESPONSE_TYPE_DESCRIPTION, enum: ['text', 'poll'] })
+  @Expose()
+  responseType!: AutomationResponseType;
+
+  @ApiPropertyOptional({ description: POLL_NAME_DESCRIPTION, nullable: true })
+  @Expose()
+  pollName!: string | null;
+
+  @ApiPropertyOptional({ description: POLL_OPTIONS_DESCRIPTION, type: [String], nullable: true })
+  @Expose()
+  pollOptions!: string[] | null;
+
+  @ApiProperty()
+  @Expose()
+  pollAllowMultipleAnswers!: boolean;
+
+  @ApiPropertyOptional({ description: FORWARD_TO_DESCRIPTION, type: [String], nullable: true })
+  @Expose()
+  forwardTo!: string[] | null;
+
+  @ApiPropertyOptional({ description: FORWARD_ROTATOR_DESCRIPTION, nullable: true })
+  @Expose()
+  forwardRotatorId!: string | null;
+
+  @ApiPropertyOptional({ description: QUICK_REPLY_DESCRIPTION, nullable: true })
+  @Expose()
+  quickReplyId!: string | null;
 
   @ApiPropertyOptional({ description: CHAINING_DESCRIPTION, type: ChainingConfigDto, nullable: true })
   @Expose()

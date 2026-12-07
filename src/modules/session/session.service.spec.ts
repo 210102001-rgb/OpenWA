@@ -51,6 +51,8 @@ import {
   getSessionReconnectLoopAlertsTotal,
 } from '../../common/metrics/session-reconnect-metrics';
 import { AuditService } from '../audit/audit.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
+import { defaultSessionSettings } from '../device-settings/entities/session-settings.entity';
 
 /** The (action, context) pair of one audit call, typed so assertions do not fall back to `any`. */
 const auditCall = (mock: jest.Mock, index = 0): [string, { sessionId?: string; metadata?: Record<string, unknown> }] =>
@@ -95,6 +97,7 @@ describe('SessionService', () => {
   let lidMappingStore: jest.Mocked<Partial<LidMappingStoreService>>;
   let statusStore: jest.Mocked<Partial<StatusStoreService>>;
   let auditService: { logWarn: jest.Mock; logInfo: jest.Mock };
+  let deviceSettings: { getSettings: jest.Mock };
   let mockEngine: Record<string, jest.Mock>;
 
   beforeEach(async () => {
@@ -212,6 +215,10 @@ describe('SessionService', () => {
       ingest: jest.fn().mockResolvedValue({ row: {}, created: false }),
     };
 
+    deviceSettings = {
+      getSettings: jest.fn((sessionId: string) => Promise.resolve(defaultSessionSettings(sessionId))),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SessionService,
@@ -246,6 +253,7 @@ describe('SessionService', () => {
         { provide: ConfigService, useValue: configService },
         { provide: LidMappingStoreService, useValue: lidMappingStore },
         { provide: StatusStoreService, useValue: statusStore },
+        { provide: DeviceSettingsService, useValue: deviceSettings },
       ],
     }).compile();
 
@@ -4155,6 +4163,36 @@ describe('SessionService', () => {
       expect(auth).toHaveLength(1);
       expect(auth[0][0]).toBe('sess-uuid-1');
       expect(auth[0][2]).toMatchObject({ sessionId: 'sess-uuid-1', phone: '628123', pushName: 'Alice' });
+    });
+
+    it('webhookOnConnect=false suppresses the session.authenticated webhook but not the WS emit', async () => {
+      deviceSettings.getSettings.mockImplementation((sessionId: string) =>
+        Promise.resolve(Object.assign(defaultSessionSettings(sessionId), { webhookOnConnect: false })),
+      );
+      const callbacks = await startAndCaptureCallbacks();
+
+      callbacks.onReady!('628123', 'Alice');
+      await flush();
+
+      expect(dispatchedEvents('session.authenticated')).toHaveLength(0);
+      expect(eventsGateway.emitSessionAuthenticated).toHaveBeenCalledWith('sess-uuid-1', {
+        phone: '628123',
+        pushName: 'Alice',
+      });
+    });
+
+    it('webhookOnStatus=false suppresses session.status webhooks but not the WS emit', async () => {
+      deviceSettings.getSettings.mockImplementation((sessionId: string) =>
+        Promise.resolve(Object.assign(defaultSessionSettings(sessionId), { webhookOnStatus: false })),
+      );
+      const callbacks = await startAndCaptureCallbacks();
+      await flush();
+
+      callbacks.onStateChanged!(EngineStatus.QR_READY);
+      await flush();
+
+      expect(dispatchedEvents('session.status')).toHaveLength(0);
+      expect(eventsGateway.emitSessionStatus).toHaveBeenCalledWith('sess-uuid-1', SessionStatus.QR_READY);
     });
 
     it('does not fetch status history on ready by default', async () => {

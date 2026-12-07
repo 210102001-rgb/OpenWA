@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { RequireRole } from '../auth/decorators/auth.decorators';
-import { ApiKeyRole } from '../auth/entities/api-key.entity';
+import { CurrentApiKey, RequireRole } from '../auth/decorators/auth.decorators';
+import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
+import { actorFromApiKey } from '../auth/actor-context';
 import { AutomationRulesService } from './automation-rules.service';
 import { AutomationRuleResponseDto, CreateAutomationRuleDto, UpdateAutomationRuleDto } from './dto/automation-rule.dto';
 
@@ -15,12 +16,19 @@ export class AutomationRuleController {
   @ApiOperation({ summary: 'Create an autoreply rule' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
   @ApiResponse({ status: 201, description: 'Rule created.', type: AutomationRuleResponseDto })
-  @ApiResponse({ status: 400, description: 'Invalid rule (bad conditions, over-limit text).' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid rule (bad conditions, poll without 2–12 options, poll with chaining/quick reply, ' +
+      'unknown quick reply, unowned rotator pool, invalid forward number).',
+  })
   async create(
     @Param('sessionId') sessionId: string,
     @Body() dto: CreateAutomationRuleDto,
+    @CurrentApiKey() apiKey?: ApiKey,
   ): Promise<AutomationRuleResponseDto> {
-    return AutomationRuleResponseDto.fromEntity(await this.automationRules.create(sessionId, dto));
+    const actor = apiKey ? actorFromApiKey(apiKey) : undefined;
+    return AutomationRuleResponseDto.fromEntity(await this.automationRules.create(sessionId, dto, actor));
   }
 
   @Get()
@@ -60,8 +68,10 @@ export class AutomationRuleController {
     @Param('sessionId') sessionId: string,
     @Param('ruleId') ruleId: string,
     @Body() dto: UpdateAutomationRuleDto,
+    @CurrentApiKey() apiKey?: ApiKey,
   ): Promise<AutomationRuleResponseDto> {
-    return AutomationRuleResponseDto.fromEntity(await this.automationRules.update(sessionId, ruleId, dto));
+    const actor = apiKey ? actorFromApiKey(apiKey) : undefined;
+    return AutomationRuleResponseDto.fromEntity(await this.automationRules.update(sessionId, ruleId, dto, actor));
   }
 
   @Delete(':ruleId')

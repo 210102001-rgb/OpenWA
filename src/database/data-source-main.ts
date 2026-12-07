@@ -42,6 +42,8 @@ const mainDataSource = new DataSource({
     __dirname + '/../modules/conversation/**/*.entity{.ts,.js}',
     __dirname + '/../modules/submission/**/*.entity{.ts,.js}',
     __dirname + '/../modules/followup/**/*.entity{.ts,.js}',
+    __dirname + '/../modules/rotator/**/*.entity{.ts,.js}',
+    __dirname + '/../modules/device-settings/**/*.entity{.ts,.js}',
     __dirname + '/../modules/template/entities/poll-template.entity{.ts,.js}',
   ],
   migrations: [__dirname + '/migrations-main/*{.ts,.js}'],

@@ -24,6 +24,7 @@ import {
 } from '../../common/metrics/session-reconnect-metrics';
 import { EventsGateway } from '../events/events.gateway';
 import { WebhookService } from '../webhook/webhook.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
 import { HookManager } from '../../core/hooks';
 import { SessionLifecycleFences } from './session-lifecycle-fences';
 import { SessionStatusBroadcaster } from './session-status-broadcaster';
@@ -255,6 +256,9 @@ export class SessionEngineLifecycle {
     // running gateway always has it.
     @Optional()
     private readonly auditService?: AuditService,
+    // @Optional for the same reason; absent means the default device settings (webhooks on).
+    @Optional()
+    private readonly deviceSettings?: DeviceSettingsService,
   ) {
     // The fence Maps are handed over BY REFERENCE: they stay lifecycle fields (specs poke them
     // through the lifecycle), while the fence logic operates on the same instances.
@@ -269,6 +273,7 @@ export class SessionEngineLifecycle {
       eventsGateway: this.eventsGateway,
       webhookService: this.webhookService,
       logger: this.logger,
+      deviceSettings: this.deviceSettings,
     });
     this.leafEvents = new SessionEngineLeafEvents({
       sessionRepository: this.sessionRepository,
@@ -633,6 +638,21 @@ export class SessionEngineLifecycle {
     }
   }
 
+  /** session.authenticated webhook, gated by the device setting webhookOnConnect (fail-open). */
+  private async dispatchAuthenticatedWebhook(id: string, phone: string, pushName: string): Promise<void> {
+    let enabled = true;
+    if (this.deviceSettings) {
+      try {
+        enabled = (await this.deviceSettings.getSettings(id)).webhookOnConnect;
+      } catch {
+        enabled = true;
+      }
+    }
+    if (enabled) {
+      void this.webhookService.dispatch(id, 'session.authenticated', { sessionId: id, phone, pushName });
+    }
+  }
+
   /** Engine callback body, lifted out of initializeEngine so the wiring table stays readable. */
   private handleEngineReady(id: string, engine: IWhatsAppEngine, phone: string, pushName: string): void {
     if (!this.isLiveEngine(id, engine)) return;
@@ -643,7 +663,9 @@ export class SessionEngineLifecycle {
       action: 'ready',
     });
 
-    void this.webhookService.dispatch(id, 'session.authenticated', { sessionId: id, phone, pushName });
+    // The webhook honours the device setting (webhookOnConnect), fail-open; the websocket
+    // emit below is never gated.
+    void this.dispatchAuthenticatedWebhook(id, phone, pushName);
     this.eventsGateway.emitSessionAuthenticated(id, { phone, pushName });
 
     // Execute hook for ready event

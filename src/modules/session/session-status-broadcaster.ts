@@ -2,6 +2,7 @@ import { Repository } from 'typeorm';
 import { Session, SessionStatus } from './entities/session.entity';
 import { EventsGateway } from '../events/events.gateway';
 import { WebhookService } from '../webhook/webhook.service';
+import { DeviceSettingsService } from '../device-settings/device-settings.service';
 import { type createLogger } from '../../common/services/logger.service';
 
 /**
@@ -25,17 +26,20 @@ export class SessionStatusBroadcaster {
   private readonly eventsGateway: EventsGateway;
   private readonly webhookService: WebhookService;
   private readonly logger: ReturnType<typeof createLogger>;
+  private readonly deviceSettings?: DeviceSettingsService;
 
   constructor(deps: {
     sessionRepository: Repository<Session>;
     eventsGateway: EventsGateway;
     webhookService: WebhookService;
     logger: ReturnType<typeof createLogger>;
+    deviceSettings?: DeviceSettingsService;
   }) {
     this.sessionRepository = deps.sessionRepository;
     this.eventsGateway = deps.eventsGateway;
     this.webhookService = deps.webhookService;
     this.logger = deps.logger;
+    this.deviceSettings = deps.deviceSettings;
   }
 
   async updateStatus(id: string, status: SessionStatus): Promise<void> {
@@ -50,8 +54,21 @@ export class SessionStatusBroadcaster {
     // would otherwise emit/POST the same status twice; only act when it actually changed from the last one.
     if (this.lastDispatchedStatus.get(id) !== status) {
       this.lastDispatchedStatus.set(id, status);
+      // The websocket emit is never gated; the webhook honours the device setting
+      // (webhookOnStatus), fail-open so a settings outage cannot silence status hooks.
       this.eventsGateway.emitSessionStatus(id, status);
-      void this.webhookService.dispatch(id, 'session.status', { sessionId: id, status });
+      if (await this.webhookOnStatus(id)) {
+        void this.webhookService.dispatch(id, 'session.status', { sessionId: id, status });
+      }
+    }
+  }
+
+  private async webhookOnStatus(id: string): Promise<boolean> {
+    if (!this.deviceSettings) return true;
+    try {
+      return (await this.deviceSettings.getSettings(id)).webhookOnStatus;
+    } catch {
+      return true;
     }
   }
 
