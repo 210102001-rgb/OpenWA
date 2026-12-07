@@ -195,6 +195,7 @@ authoritative gate. Current policy:
 | `src/modules/automation/`   | 67%      | 57%       | 83%   | 79%        |
 | `src/modules/chat-media/`   | 78%      | 81%       | 92%   | 90%        |
 | `src/modules/contact/`      | 79%      | 90%       | 89%   | 88%        |
+| `src/modules/device-settings/` | 72%   | 55%       | 85%   | 85%        |
 | `src/modules/docker/`       | 88%      | 99%       | 96%   | 96%        |
 | `src/modules/events/`       | 70%      | 84%       | 81%   | 80%        |
 | `src/modules/group/`        | 64%      | 47%       | 67%   | 67%        |
@@ -207,6 +208,7 @@ authoritative gate. Current policy:
 | `src/modules/otp/`          | 40%      | 58%       | 56%   | 56%        |
 | `src/modules/plugins/`      | 67%      | 63%       | 74%   | 73%        |
 | `src/modules/queue/`        | 74%      | 88%       | 95%   | 95%        |
+| `src/modules/rotator/`      | 70%      | 55%       | 80%   | 80%        |
 | `src/modules/search/`       | 66%      | 87%       | 71%   | 71%        |
 | `src/modules/session/`      | 75%      | 79%       | 88%   | 87%        |
 | `src/modules/stats/`        | 67%      | 63%       | 71%   | 69%        |
