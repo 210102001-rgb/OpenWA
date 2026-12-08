@@ -29,6 +29,8 @@ import {
   ClipboardCheck,
   Timer,
   Shuffle,
+  Workflow,
+  Bot,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -55,6 +57,8 @@ const allNavItems = [
   { to: '/submission', icon: ClipboardCheck, key: 'submission' as const, adminOnly: false, scopedHidden: false },
   { to: '/follow-up', icon: Timer, key: 'followUp' as const, adminOnly: false, scopedHidden: false },
   { to: '/rotator', icon: Shuffle, key: 'rotator' as const, adminOnly: false, scopedHidden: false },
+  { to: '/flow', icon: Workflow, key: 'flow' as const, adminOnly: false, scopedHidden: false },
+  { to: '/ai', icon: Bot, key: 'ai' as const, adminOnly: false, scopedHidden: false },
   { to: '/message-history', icon: History, key: 'messageHistory' as const, adminOnly: false, scopedHidden: false },
   { to: '/invoices', icon: Receipt, key: 'invoices' as const, adminOnly: false, scopedHidden: false },
   { to: '/packages', icon: Package, key: 'packages' as const, adminOnly: true, scopedHidden: true },

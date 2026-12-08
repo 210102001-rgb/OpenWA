@@ -1,6 +1,6 @@
 import { Entity, Column, Index, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
-export type ConversationKind = 'chaining' | 'submission';
+export type ConversationKind = 'chaining' | 'submission' | 'flow';
 
 /** Context carried by a chaining (menu) conversation. */
 export interface ChainingContext {
@@ -26,7 +26,31 @@ export interface SubmissionContext {
   answers: SubmissionAnswer[];
 }
 
-export type ConversationContext = ChainingContext | SubmissionContext;
+/** Context carried by a flow (visual automation) conversation. */
+export interface FlowContext {
+  chatId: string;
+  senderName?: string;
+  /** Node the run is parked on (a wait_reply node while waiting, else the last executed node). */
+  currentNodeId: string;
+  /** Flow variables captured by wait_reply / set_variable / ai_reply nodes. */
+  variables: Record<string, string>;
+  /** 'reply' while parked on a wait_reply node; null otherwise. */
+  waitingFor: 'reply' | null;
+  /** ISO deadline for the current wait_reply (null = wait indefinitely until state expiry). */
+  waitDeadlineAt: string | null;
+  /** ISO instant a delay node resumes at; null when not delayed. */
+  resumeAt: string | null;
+  /** Node to continue from when a delay elapses. */
+  resumeNodeId: string | null;
+  /** Body of the last inbound message this run consumed (condition/forward/ai nodes read it). */
+  lastMessage: string;
+  /** Last poll choice seen for this chat, when the inbound payload carried one. */
+  lastPollChoice: string | null;
+  /** Steps executed across this run's segments (observability; the per-segment guard is separate). */
+  steps: number;
+}
+
+export type ConversationContext = ChainingContext | SubmissionContext | FlowContext;
 
 // MAIN connection (always SQLite): hardcode simple-json/datetime column types.
 /**

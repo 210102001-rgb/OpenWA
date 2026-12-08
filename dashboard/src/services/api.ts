@@ -2063,3 +2063,284 @@ export const deviceSettingsApi = {
   deleteQuickReply: (sessionId: string, quickReplyId: string) =>
     request<void>(`/sessions/${sessionId}/quick-replies/${quickReplyId}`, { method: 'DELETE' }),
 };
+
+// =============================================================================
+// Flow API (mirrors src/modules/flow — Fase 4 visual flow engine)
+// =============================================================================
+
+export const FLOW_NODE_TYPES = [
+  'start',
+  'send_text',
+  'send_poll',
+  'wait_reply',
+  'condition',
+  'delay',
+  'set_variable',
+  'forward',
+  'ai_reply',
+  'start_submission',
+  'end',
+] as const;
+
+export type FlowNodeType = (typeof FLOW_NODE_TYPES)[number];
+
+export interface FlowNodePosition {
+  x: number;
+  y: number;
+}
+
+/** Per-type data bag, validated as a whole by the backend on save (flow-validation.ts). */
+export type FlowNodeData = Record<string, unknown>;
+
+export interface FlowNode {
+  id: string;
+  type: FlowNodeType;
+  position?: FlowNodePosition;
+  data?: FlowNodeData;
+}
+
+export interface FlowEdge {
+  id: string;
+  source: string;
+  target: string;
+  /** 'true'/'false' from condition, 'timeout' from wait_reply, absent/'default' otherwise. */
+  sourceHandle?: string;
+}
+
+export interface FlowDefinition {
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+}
+
+export interface Flow {
+  id: string;
+  sessionId: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  exitKeywords: string[];
+  exitMessage: string | null;
+  definition: FlowDefinition;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FlowCreatePayload {
+  sessionId: string;
+  name: string;
+  enabled?: boolean;
+  priority?: number;
+  exitKeywords?: string[];
+  /** Send null to clear. */
+  exitMessage?: string | null;
+  definition: FlowDefinition;
+}
+
+/** PATCH body: partial; the definition is re-validated as a whole when present. */
+export type FlowUpdatePayload = Partial<Omit<FlowCreatePayload, 'sessionId'>> & { sessionId?: string };
+
+export interface SimulateFlowMessage {
+  from: 'user';
+  text: string;
+  pollChoice?: string;
+}
+
+export interface SimulateFlowPayload {
+  messages: SimulateFlowMessage[];
+  senderName?: string;
+  senderPhone?: string;
+}
+
+export type SimulateFlowStatus = 'completed' | 'waiting' | 'not_triggered' | 'loop_guard' | 'submission';
+
+export interface FlowStep {
+  nodeId: string;
+  type: string;
+  action: string;
+  detail: string;
+}
+
+export interface SimulateFlowResult {
+  status: SimulateFlowStatus;
+  steps: FlowStep[];
+  variables: Record<string, string>;
+  waitingNodeId?: string;
+}
+
+export const flowApi = {
+  // Trigger order within the session: priority ASC, creation order breaks ties.
+  list: (sessionId?: string) =>
+    request<Flow[]>(`/flows${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+  get: (id: string) => request<Flow>(`/flows/${id}`),
+  create: (data: FlowCreatePayload) =>
+    request<Flow>('/flows', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: FlowUpdatePayload) =>
+    request<Flow>(`/flows/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) => request<void>(`/flows/${id}`, { method: 'DELETE' }),
+  // Dry run against the SAVED definition: no WhatsApp send, no state persisted.
+  simulate: (id: string, data: SimulateFlowPayload) =>
+    request<SimulateFlowResult>(`/flows/${id}/simulate`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+};
+
+// =============================================================================
+// AI API (mirrors src/modules/ai — Fase 4 AI reply: provider config, knowledge, logs)
+// =============================================================================
+
+export type AiForwardOnFallback = 'none' | 'owner' | 'rotator';
+export type AiFallbackReason = 'none' | 'no_knowledge' | 'provider_error' | 'timeout' | 'disabled';
+
+export interface AiConfig {
+  /** False until the owner saves a provider config. */
+  configured: boolean;
+  baseUrl: string | null;
+  model: string | null;
+  /** Whether a provider key is stored — the key itself is never returned. */
+  apiKeySet: boolean;
+  apiKeyLast4: string | null;
+  temperature: number | null;
+  maxTokens: number | null;
+  systemPrompt: string | null;
+  fallbackText: string;
+  forwardOnFallback: AiForwardOnFallback;
+  forwardRotatorId: string | null;
+  historyWindow: number;
+  timeoutMs: number;
+  minScore: number;
+  topK: number;
+  enabled: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/**
+ * PUT body: partial upsert. `apiKey` is write-only — send it only when the user typed a new
+ * key, send null to clear the stored one, omit it to leave the stored key untouched.
+ * baseUrl/model are required on the first save and SSRF-guarded (a rejected URL is a 400).
+ */
+export interface AiConfigPayload {
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string | null;
+  temperature?: number | null;
+  maxTokens?: number | null;
+  systemPrompt?: string | null;
+  fallbackText?: string;
+  forwardOnFallback?: AiForwardOnFallback;
+  forwardRotatorId?: string | null;
+  historyWindow?: number;
+  timeoutMs?: number;
+  minScore?: number;
+  topK?: number;
+  enabled?: boolean;
+}
+
+export interface AiPreset {
+  id: string;
+  label: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface KnowledgeChunk {
+  entryId: string;
+  title: string;
+  /** Retrieval score 0–1. */
+  score: number;
+  excerpt: string;
+}
+
+export interface AiTestHistoryItem {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AiTestResult {
+  answer: string;
+  chunks: KnowledgeChunk[];
+  fallbackReason: AiFallbackReason;
+}
+
+export interface KnowledgeEntry {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeEntryPayload {
+  title: string;
+  content: string;
+  tags?: string[];
+}
+
+export type KnowledgeEntryUpdate = Partial<KnowledgeEntryPayload>;
+
+export interface AiUsageLog {
+  id: string;
+  sessionId: string | null;
+  chatId: string | null;
+  latencyMs: number;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  retrievedCount: number;
+  fallbackReason: AiFallbackReason;
+  isTest: boolean;
+  createdAt: string;
+}
+
+export const aiApi = {
+  getConfig: () => request<AiConfig>('/ai/config'),
+  updateConfig: (data: AiConfigPayload) =>
+    request<AiConfig>('/ai/config', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  listPresets: () => request<AiPreset[]>('/ai/presets'),
+  test: (data: { question: string; history?: AiTestHistoryItem[] }) =>
+    request<AiTestResult>('/ai/test', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listKnowledge: () => request<KnowledgeEntry[]>('/ai/knowledge'),
+  getKnowledge: (id: string) => request<KnowledgeEntry>(`/ai/knowledge/${id}`),
+  createKnowledge: (data: KnowledgeEntryPayload) =>
+    request<KnowledgeEntry>('/ai/knowledge', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateKnowledge: (id: string, data: KnowledgeEntryUpdate) =>
+    request<KnowledgeEntry>(`/ai/knowledge/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteKnowledge: (id: string) => request<void>(`/ai/knowledge/${id}`, { method: 'DELETE' }),
+  // Raw-text import (pasted text or a .txt/.md file read in the browser).
+  importKnowledge: (data: KnowledgeEntryPayload) =>
+    request<KnowledgeEntry>('/ai/knowledge/import', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  searchKnowledge: (data: { query: string; topK?: number }) =>
+    request<{ chunks: KnowledgeChunk[] }>('/ai/knowledge/search', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listLogs: (params: { limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.offset !== undefined) query.set('offset', String(params.offset));
+    const queryStr = query.toString();
+    return request<{ data: AiUsageLog[]; total: number }>(`/ai/logs${queryStr ? `?${queryStr}` : ''}`);
+  },
+};

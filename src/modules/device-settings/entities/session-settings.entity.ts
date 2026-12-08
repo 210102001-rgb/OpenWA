@@ -34,8 +34,10 @@ export class SessionSettings {
   autoreplyScope!: AutoreplyScope;
 
   /**
-   * Where automated responses come from. 'autoreply' runs the rule pipeline; the other
-   * sources are Fase 4 (spreadsheet/flow/ai) and currently dispatch to a guarded no-op.
+   * Where automated responses come from. 'autoreply' runs the rule pipeline, 'flow'
+   * evaluates flow start triggers, 'ai' runs the AI reply pipeline; 'spreadsheet'
+   * remains a guarded no-op (deferred). In-flight conversation state (submission,
+   * chaining, flow) is consumed before this gate either way.
    */
   @Column({ type: 'varchar', length: 15, default: 'autoreply' })
   responseSource!: ResponseSource;

@@ -52,6 +52,8 @@ import { SubmissionModule } from './modules/submission/submission.module';
 import { FollowUpModule } from './modules/followup/follow-up.module';
 import { RotatorModule } from './modules/rotator/rotator.module';
 import { DeviceSettingsModule } from './modules/device-settings/device-settings.module';
+import { AiModule } from './modules/ai/ai.module';
+import { FlowModule } from './modules/flow/flow.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -154,6 +156,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/followup/**/*.entity{.ts,.js}',
             __dirname + '/modules/rotator/**/*.entity{.ts,.js}',
             __dirname + '/modules/device-settings/**/*.entity{.ts,.js}',
+            __dirname + '/modules/ai/**/*.entity{.ts,.js}',
+            __dirname + '/modules/flow/**/*.entity{.ts,.js}',
             // Poll templates are main-owned; named explicitly because the template module's
             // other entity (text templates) belongs to the data connection below.
             __dirname + '/modules/template/entities/poll-template.entity{.ts,.js}',
@@ -344,6 +348,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     FollowUpModule, // Fonnte-style Follow Ups (delayed one-shot sends)
     RotatorModule, // Fonnte-style recipient rotators for autoreply forwarding
     DeviceSettingsModule, // Fonnte-style per-session device settings + quick replies
+    AiModule, // Fase 4 AI reply (provider config, knowledge base, answering pipeline)
+    FlowModule, // Fase 4 flow engine (visual node-graph automations)
   ],
 })
 export class AppModule {}

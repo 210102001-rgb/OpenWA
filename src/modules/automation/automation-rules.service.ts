@@ -12,6 +12,8 @@ import { ConversationStateService } from '../conversation/conversation-state.ser
 import { ChainingContext, ConversationState } from '../conversation/entities/conversation-state.entity';
 import { resolveSenderPhone, senderDisplayName } from '../conversation/sender-identity';
 import type { SubmissionService } from '../submission/submission.service';
+import type { FlowRuntimeService } from '../flow/flow-runtime.service';
+import type { AiReplyService } from '../ai/ai-reply.service';
 import { ActorContext } from '../auth/actor-context';
 import { normalizePhone } from '../phonebook/phone.util';
 import { RotatorService } from '../rotator/rotator.service';
@@ -76,12 +78,16 @@ interface RuleConfigCandidate {
  *
  *   1. an active submission state consumes the message as a form answer (or its cancel word);
  *   2. an active chaining state consumes it as a menu pick;
- *   3. keyword triggers: submission forms first (a form keyword is an explicit opt-in flow a
+ *   3. an active flow state consumes it (wait_reply capture, exit keyword, delay record,
+ *      or a failed-send retry);
+ *   4. keyword triggers: submission forms first (a form keyword is an explicit opt-in flow a
  *      catch-all rule must not shadow), then automation rules in creation order (first match);
- *   4. no match → the settings default reply, when enabled.
+ *   5. no match → the settings default reply, when enabled.
  *
- * Device settings gate steps 3–4 (never state consumption): `responseSource` must be
- * 'autoreply' and the chat kind must fall inside `autoreplyScope`. A matched rule answers
+ * Device settings gate steps 4–5 (never state consumption): the chat kind must fall
+ * inside `autoreplyScope`, and `responseSource` picks the engine — 'autoreply' runs
+ * steps 4–5, 'flow' evaluates flow start triggers, 'ai' runs the AI reply pipeline,
+ * 'spreadsheet' is a guarded no-op (deferred). A matched rule answers
  * with text (its own or a quick reply's) or a poll, then forwards the inbound message to
  * its fixed recipients plus one rotator pick. Owner notifications fire for messages that
  * reach step 3 unconsumed.
@@ -103,6 +109,8 @@ export class AutomationRulesService {
 
   private messageService?: MessageService;
   private submissionService?: SubmissionService;
+  private flowRuntimeService?: FlowRuntimeService;
+  private aiReplyService?: AiReplyService;
 
   constructor(
     @InjectRepository(AutomationRule, 'data')
@@ -433,6 +441,17 @@ export class AutomationRulesService {
             if (handled) return;
             // The menu's rule vanished mid-conversation: state was cleared, fall through to triggers.
           }
+          if (state?.kind === 'flow') {
+            const handled = await this.resolveFlowRuntimeService()?.handleStateMessage(
+              state,
+              message,
+              { chatId, senderPhone, senderName },
+              resolveLid,
+            );
+            if (handled) return;
+            // The flow vanished mid-run (or the runtime is unavailable): state was
+            // cleared where applicable; fall through to triggers.
+          }
         } catch (error) {
           this.logger.warn('Conversation state handling failed; falling through to triggers', {
             sessionId,
@@ -445,15 +464,46 @@ export class AutomationRulesService {
       // of the autoreply gates — the owner wants to know a chat arrived whoever answers it).
       await this.notifyOwner(sessionId, settings, { chatId, senderPhone, senderName, body });
 
-      // Device-settings gates for everything automated that FOLLOWS: a non-autoreply response
-      // source (Fase 4 engines) or an out-of-scope chat kind silences triggers, rules, and
-      // the default reply alike.
+      // Device-settings gates for everything automated that FOLLOWS: an out-of-scope
+      // chat kind silences every engine; `responseSource` then picks which engine
+      // answers — the autoreply rules below, the flow engine, or the AI pipeline.
       const isGroup = message.isGroup === true;
       const inScope =
         settings.autoreplyScope === 'both' ||
         (settings.autoreplyScope === 'group' && isGroup) ||
         (settings.autoreplyScope === 'personal' && !isGroup);
-      if (settings.responseSource !== 'autoreply' || !inScope) return;
+      if (!inScope) return;
+
+      if (settings.responseSource === 'flow') {
+        // Flow triggers replace the rule pipeline wholesale (submission keyword
+        // triggers stay silent too; forms start from flow start_submission nodes).
+        if (senderPhone) {
+          await this.resolveFlowRuntimeService()?.evaluateTriggers(
+            sessionId,
+            message,
+            { chatId, senderPhone, senderName },
+            resolveLid,
+          );
+        }
+        return;
+      }
+      if (settings.responseSource === 'ai') {
+        // Text only: a media-only message carries no question to answer.
+        if (senderPhone && body.trim()) {
+          await this.resolveAiReplyService()?.handleInbound(sessionId, {
+            chatId,
+            question: body,
+            senderName,
+            senderPhone,
+          });
+        }
+        return;
+      }
+      if (settings.responseSource === 'spreadsheet') {
+        // Deferred: spreadsheet-driven replies are not built yet; stay silent rather
+        // than falling back to rules the owner did not choose.
+        return;
+      }
 
       // (3a) Submission form triggers.
       if (senderPhone) {
@@ -952,6 +1002,52 @@ export class AutomationRulesService {
       }
     }
     return this.submissionService;
+  }
+
+  private resolveFlowRuntimeService(): FlowRuntimeService | undefined {
+    if (!this.flowRuntimeService) {
+      try {
+        // Same lazy-require hatch as SubmissionService: the flow runtime reaches the
+        // send path (MessageModule -> SessionModule), so a static import here would
+        // close the cycle session -> automation -> flow -> message -> session.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { FlowRuntimeService: token } = require('../flow/flow-runtime.service') as {
+          FlowRuntimeService: new (...args: never[]) => FlowRuntimeService;
+        };
+        const resolved = this.moduleRef?.get(token, { strict: false });
+        if (resolved && typeof resolved.evaluateTriggers === 'function') {
+          this.flowRuntimeService = resolved;
+        }
+      } catch (error) {
+        this.logger.warn('FlowRuntimeService is not resolvable; flows are disabled', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return undefined;
+      }
+    }
+    return this.flowRuntimeService;
+  }
+
+  private resolveAiReplyService(): AiReplyService | undefined {
+    if (!this.aiReplyService) {
+      try {
+        // Same lazy-require hatch as FlowRuntimeService (the AI pipeline sends too).
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { AiReplyService: token } = require('../ai/ai-reply.service') as {
+          AiReplyService: new (...args: never[]) => AiReplyService;
+        };
+        const resolved = this.moduleRef?.get(token, { strict: false });
+        if (resolved && typeof resolved.handleInbound === 'function') {
+          this.aiReplyService = resolved;
+        }
+      } catch (error) {
+        this.logger.warn('AiReplyService is not resolvable; AI replies are disabled', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return undefined;
+      }
+    }
+    return this.aiReplyService;
   }
 
   private inCooldown(rule: AutomationRule, chatId: string): boolean {
