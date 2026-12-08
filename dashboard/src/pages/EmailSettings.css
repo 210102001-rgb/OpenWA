@@ -136,6 +136,54 @@
   border-color: var(--error);
 }
 
+.email-settings-page .es-select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-light);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  padding: 0.625rem 0.75rem;
+  box-sizing: border-box;
+}
+
+.email-settings-page .es-select:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--bg-white);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.email-settings-page .es-help-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-light);
+  padding: 0.875rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.email-settings-page .es-help-box p {
+  margin: 0;
+}
+
+.email-settings-page .es-help-box a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.email-settings-page .es-help-box a:hover {
+  text-decoration: underline;
+}
+
 .email-settings-page .es-password-row {
   display: flex;
   gap: 0.5rem;

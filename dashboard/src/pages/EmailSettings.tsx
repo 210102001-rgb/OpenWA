@@ -1,17 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, Mail, Save, Send } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, KeyRound, Loader2, Mail, Save, Send } from 'lucide-react';
 import type { EmailTestResult } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useEmailSettingsQuery, useTestEmailMutation, useUpdateEmailSettingsMutation } from '../hooks/queries';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import {
+  EMAIL_PROVIDER_PRESETS,
+  applyEmailProvider,
   buildEmailSettingsPayload,
   buildEmailTestPayload,
   emailPasswordPlaceholder,
   emailSettingsFormFromSettings,
   validateEmailSettingsForm,
+  type EmailProviderId,
   type EmailSettingsFormState,
 } from '../utils/emailForms';
 import './EmailSettings.css';
@@ -83,7 +86,7 @@ export function EmailSettings() {
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
     if (updateMutation.isPending) return;
-    const validationError = validateEmailSettingsForm(form);
+    const validationError = validateEmailSettingsForm(form, { passwordSet: settings.passwordSet });
     if (validationError) {
       setFormError(t(`emailSettings.errors.${validationError.key}`));
       return;
@@ -157,131 +160,238 @@ export function EmailSettings() {
           </div>
           {envNote('enabled')}
 
-          <div className="es-grid host-port">
-            <div className="es-field">
-              <label htmlFor="es-host">{t('common.host')}</label>
-              <input
-                id="es-host"
-                value={form.host}
-                onChange={event => patch({ host: event.target.value })}
-                placeholder={t('emailSettings.form.hostPlaceholder')}
-                maxLength={255}
-                autoComplete="off"
-              />
-              {envNote('host')}
-            </div>
-            <div className="es-field">
-              <label htmlFor="es-port">{t('common.port')}</label>
-              <input
-                id="es-port"
-                type="number"
-                min={1}
-                max={65535}
-                step={1}
-                value={form.port}
-                onChange={event => patch({ port: event.target.value })}
-              />
-              {envNote('port')}
-            </div>
+          <div className="es-field">
+            <label htmlFor="es-provider">{t('emailSettings.form.provider')}</label>
+            <select
+              id="es-provider"
+              className="es-select"
+              value={form.provider}
+              onChange={event =>
+                setForm(current =>
+                  current ? applyEmailProvider(current, event.target.value as EmailProviderId) : current,
+                )
+              }
+            >
+              <option value="gmail">{t('emailSettings.form.providers.gmail')}</option>
+              <option value="outlook">{t('emailSettings.form.providers.outlook')}</option>
+              <option value="yahoo">{t('emailSettings.form.providers.yahoo')}</option>
+              <option value="manual">{t('emailSettings.form.providers.manual')}</option>
+            </select>
+            <p className="es-hint">{t('emailSettings.form.providerHint')}</p>
           </div>
 
-          <div className="es-toggle-row">
-            <div className="es-toggle-info">
-              <span>{t('emailSettings.form.secure')}</span>
-              <small>{t('emailSettings.form.secureHint')}</small>
-            </div>
-            <label className="es-toggle-switch">
-              <input
-                type="checkbox"
-                checked={form.secure}
-                onChange={event => patch({ secure: event.target.checked })}
-                aria-label={t('emailSettings.form.secure')}
-              />
-              <span className="es-toggle-slider"></span>
-            </label>
-          </div>
-          {envNote('secure')}
-
-          <div className="es-grid two">
-            <div className="es-field">
-              <label htmlFor="es-username">{t('common.username')}</label>
-              <input
-                id="es-username"
-                value={form.username}
-                onChange={event => patch({ username: event.target.value })}
-                placeholder={t('emailSettings.form.usernamePlaceholder')}
-                maxLength={255}
-                autoComplete="off"
-              />
-              {envNote('username')}
-            </div>
-            <div className="es-field">
-              <label htmlFor="es-password">{t('common.password')}</label>
-              <div className="es-password-row">
-                <input
-                  id="es-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={form.password}
-                  onChange={event => patch({ password: event.target.value, clearPassword: false })}
-                  placeholder={emailPasswordPlaceholder(settings) || t('emailSettings.form.passwordPlaceholder')}
-                  maxLength={512}
-                  disabled={form.clearPassword}
-                />
-                {settings.passwordSet && !form.clearPassword && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => patch({ clearPassword: true, password: '' })}
-                  >
-                    <KeyRound size={16} />
-                    {t('emailSettings.form.removePassword')}
-                  </button>
-                )}
-                {form.clearPassword && (
-                  <button type="button" className="btn-secondary" onClick={() => patch({ clearPassword: false })}>
-                    {t('emailSettings.form.keepPassword')}
-                  </button>
-                )}
+          {form.provider !== 'manual' ? (
+            <>
+              <div className="es-grid two">
+                <div className="es-field">
+                  <label htmlFor="es-sender-email">{t('emailSettings.form.senderEmail')}</label>
+                  <input
+                    id="es-sender-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={form.senderEmail}
+                    onChange={event => patch({ senderEmail: event.target.value })}
+                    placeholder={t('emailSettings.form.senderEmailPlaceholder')}
+                    maxLength={254}
+                  />
+                  <p className="es-hint">{t('emailSettings.form.senderEmailHint')}</p>
+                  {envNote('username')}
+                  {envNote('fromAddress')}
+                </div>
+                <div className="es-field">
+                  <label htmlFor="es-app-password">{t('emailSettings.form.appPassword')}</label>
+                  <div className="es-password-row">
+                    <input
+                      id="es-app-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={form.password}
+                      onChange={event => patch({ password: event.target.value, clearPassword: false })}
+                      placeholder={emailPasswordPlaceholder(settings) || t('emailSettings.form.appPasswordPlaceholder')}
+                      maxLength={512}
+                      disabled={form.clearPassword}
+                    />
+                    {settings.passwordSet && !form.clearPassword && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => patch({ clearPassword: true, password: '' })}
+                      >
+                        <KeyRound size={16} />
+                        {t('emailSettings.form.removePassword')}
+                      </button>
+                    )}
+                    {form.clearPassword && (
+                      <button type="button" className="btn-secondary" onClick={() => patch({ clearPassword: false })}>
+                        {t('emailSettings.form.keepPassword')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="es-hint">
+                    {form.clearPassword
+                      ? t('emailSettings.form.passwordWillBeRemoved')
+                      : settings.passwordSet
+                        ? t('emailSettings.form.passwordSetHint')
+                        : t('emailSettings.form.appPasswordHint')}
+                  </p>
+                  {envNote('password')}
+                </div>
               </div>
-              <p className="es-hint">
-                {form.clearPassword
-                  ? t('emailSettings.form.passwordWillBeRemoved')
-                  : settings.passwordSet
-                    ? t('emailSettings.form.passwordSetHint')
-                    : t('emailSettings.form.passwordHint')}
-              </p>
-              {envNote('password')}
-            </div>
-          </div>
 
-          <div className="es-grid two">
-            <div className="es-field">
-              <label htmlFor="es-from-name">{t('emailSettings.form.fromName')}</label>
-              <input
-                id="es-from-name"
-                value={form.fromName}
-                onChange={event => patch({ fromName: event.target.value })}
-                placeholder={t('emailSettings.form.fromNamePlaceholder')}
-                maxLength={255}
-              />
-              {envNote('fromName')}
-            </div>
-            <div className="es-field">
-              <label htmlFor="es-from-address">{t('emailSettings.form.fromAddress')}</label>
-              <input
-                id="es-from-address"
-                type="email"
-                inputMode="email"
-                value={form.fromAddress}
-                onChange={event => patch({ fromAddress: event.target.value })}
-                placeholder={t('emailSettings.form.fromAddressPlaceholder')}
-                maxLength={254}
-              />
-              <p className="es-hint">{t('emailSettings.form.fromAddressHint')}</p>
-              {envNote('fromAddress')}
-            </div>
-          </div>
+              <div className="es-field">
+                <label htmlFor="es-simple-from-name">{t('emailSettings.form.fromName')}</label>
+                <input
+                  id="es-simple-from-name"
+                  value={form.fromName}
+                  onChange={event => patch({ fromName: event.target.value })}
+                  placeholder={t('emailSettings.form.fromNamePlaceholder')}
+                  maxLength={255}
+                />
+                <p className="es-hint">{t('emailSettings.form.fromNameOptionalHint')}</p>
+                {envNote('fromName')}
+              </div>
+
+              <div className="es-help-box">
+                <p>{t(`emailSettings.form.providerHelp.${form.provider}`)}</p>
+                <a href={EMAIL_PROVIDER_PRESETS[form.provider].appPasswordUrl} target="_blank" rel="noreferrer">
+                  {t('emailSettings.form.appPasswordLink')} <ExternalLink size={14} />
+                </a>
+                <p className="es-hint">{t('emailSettings.form.simpleTransportHint')}</p>
+                {envNote('host')}
+                {envNote('port')}
+                {envNote('secure')}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="es-grid host-port">
+                <div className="es-field">
+                  <label htmlFor="es-host">{t('common.host')}</label>
+                  <input
+                    id="es-host"
+                    value={form.host}
+                    onChange={event => patch({ host: event.target.value })}
+                    placeholder={t('emailSettings.form.hostPlaceholder')}
+                    maxLength={255}
+                    autoComplete="off"
+                  />
+                  {envNote('host')}
+                </div>
+                <div className="es-field">
+                  <label htmlFor="es-port">{t('common.port')}</label>
+                  <input
+                    id="es-port"
+                    type="number"
+                    min={1}
+                    max={65535}
+                    step={1}
+                    value={form.port}
+                    onChange={event => patch({ port: event.target.value })}
+                  />
+                  {envNote('port')}
+                </div>
+              </div>
+
+              <div className="es-toggle-row">
+                <div className="es-toggle-info">
+                  <span>{t('emailSettings.form.secure')}</span>
+                  <small>{t('emailSettings.form.secureHint')}</small>
+                </div>
+                <label className="es-toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={form.secure}
+                    onChange={event => patch({ secure: event.target.checked })}
+                    aria-label={t('emailSettings.form.secure')}
+                  />
+                  <span className="es-toggle-slider"></span>
+                </label>
+              </div>
+              {envNote('secure')}
+
+              <div className="es-grid two">
+                <div className="es-field">
+                  <label htmlFor="es-username">{t('common.username')}</label>
+                  <input
+                    id="es-username"
+                    value={form.username}
+                    onChange={event => patch({ username: event.target.value })}
+                    placeholder={t('emailSettings.form.usernamePlaceholder')}
+                    maxLength={255}
+                    autoComplete="off"
+                  />
+                  {envNote('username')}
+                </div>
+                <div className="es-field">
+                  <label htmlFor="es-password">{t('common.password')}</label>
+                  <div className="es-password-row">
+                    <input
+                      id="es-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={form.password}
+                      onChange={event => patch({ password: event.target.value, clearPassword: false })}
+                      placeholder={emailPasswordPlaceholder(settings) || t('emailSettings.form.passwordPlaceholder')}
+                      maxLength={512}
+                      disabled={form.clearPassword}
+                    />
+                    {settings.passwordSet && !form.clearPassword && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => patch({ clearPassword: true, password: '' })}
+                      >
+                        <KeyRound size={16} />
+                        {t('emailSettings.form.removePassword')}
+                      </button>
+                    )}
+                    {form.clearPassword && (
+                      <button type="button" className="btn-secondary" onClick={() => patch({ clearPassword: false })}>
+                        {t('emailSettings.form.keepPassword')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="es-hint">
+                    {form.clearPassword
+                      ? t('emailSettings.form.passwordWillBeRemoved')
+                      : settings.passwordSet
+                        ? t('emailSettings.form.passwordSetHint')
+                        : t('emailSettings.form.passwordHint')}
+                  </p>
+                  {envNote('password')}
+                </div>
+              </div>
+
+              <div className="es-grid two">
+                <div className="es-field">
+                  <label htmlFor="es-from-name">{t('emailSettings.form.fromName')}</label>
+                  <input
+                    id="es-from-name"
+                    value={form.fromName}
+                    onChange={event => patch({ fromName: event.target.value })}
+                    placeholder={t('emailSettings.form.fromNamePlaceholder')}
+                    maxLength={255}
+                  />
+                  {envNote('fromName')}
+                </div>
+                <div className="es-field">
+                  <label htmlFor="es-from-address">{t('emailSettings.form.fromAddress')}</label>
+                  <input
+                    id="es-from-address"
+                    type="email"
+                    inputMode="email"
+                    value={form.fromAddress}
+                    onChange={event => patch({ fromAddress: event.target.value })}
+                    placeholder={t('emailSettings.form.fromAddressPlaceholder')}
+                    maxLength={254}
+                  />
+                  <p className="es-hint">{t('emailSettings.form.fromAddressHint')}</p>
+                  {envNote('fromAddress')}
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="es-field narrow">
             <label htmlFor="es-cooldown">{t('emailSettings.form.cooldown')}</label>

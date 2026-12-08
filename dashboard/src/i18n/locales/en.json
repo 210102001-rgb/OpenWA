@@ -2242,7 +2242,29 @@
       "cooldownHint": "Minimum minutes between two alert emails for the same session. 0 sends every alert.",
       "save": "Save settings",
       "envOverrideNote": "Set by an environment variable — changes here won't take effect until that variable is removed.",
-      "fromAddressHint": "Leave empty to send from the SMTP username instead."
+      "fromAddressHint": "Leave empty to send from the SMTP username instead.",
+      "provider": "Email provider",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Other SMTP (manual)"
+      },
+      "providerHint": "Pick your mailbox provider and only fill in the sender address and an app password — server settings are filled in for you. Choose \"Other SMTP\" for a custom server.",
+      "senderEmail": "Sender email",
+      "senderEmailPlaceholder": "e.g. alerts@gmail.com",
+      "senderEmailHint": "The mailbox alerts are sent from. It is also used as the SMTP username.",
+      "appPassword": "App password",
+      "appPasswordPlaceholder": "Enter the app password",
+      "appPasswordHint": "Use an app password from your provider, not your normal account password.",
+      "appPasswordLink": "Create an app password",
+      "providerHelp": {
+        "gmail": "Gmail: turn on 2-Step Verification first, then create an app password for \"Mail\". Paste the 16-character code here — your normal Google password will not work.",
+        "outlook": "Outlook / Hotmail: with two-step verification on, create an app password in your Microsoft account security settings and paste it here.",
+        "yahoo": "Yahoo Mail: in Account security, generate an app password for this app and paste it here — your normal Yahoo password will not work."
+      },
+      "simpleTransportHint": "Server, port and encryption are set automatically for this provider.",
+      "fromNameOptionalHint": "Optional. Leave empty to send as \"OpenWA\"."
     },
     "test": {
       "title": "Send a test email",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "Cooldown must be a whole number of minutes between 0 and 1440.",
       "testRecipientRequired": "Enter the test recipient address.",
       "testRecipientInvalid": "Enter a valid test recipient email address.",
-      "passwordBlank": "The password cannot be only spaces. Leave it blank to keep the saved password."
+      "passwordBlank": "The password cannot be only spaces. Leave it blank to keep the saved password.",
+      "senderEmailRequired": "Enter the sender email address.",
+      "senderEmailInvalid": "Enter a valid sender email address.",
+      "appPasswordRequired": "Enter the app password for this mailbox."
     },
     "toasts": {
       "saved": "Email settings saved",

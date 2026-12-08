@@ -2242,7 +2242,29 @@
       "cooldownHint": "同一工作階段兩封提示電郵之間的最短分鐘數。0 表示每次都傳送。",
       "save": "儲存設定",
       "envOverrideNote": "由環境變數設定——在移除該變數之前，此處的變更不會生效。",
-      "fromAddressHint": "留空則使用 SMTP 用戶名稱作為寄件人。"
+      "fromAddressHint": "留空則使用 SMTP 用戶名稱作為寄件人。",
+      "provider": "電郵服務商",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "其他 SMTP（手動）"
+      },
+      "providerHint": "選擇您的電郵服務商，只需填寫寄件地址和應用程式密碼——伺服器設定會自動填好。使用自訂伺服器請選擇「其他 SMTP」。",
+      "senderEmail": "寄件電郵",
+      "senderEmailPlaceholder": "例如 alerts@gmail.com",
+      "senderEmailHint": "發送提示的電郵，同時用作 SMTP 使用者名稱。",
+      "appPassword": "應用程式密碼",
+      "appPasswordPlaceholder": "輸入應用程式密碼",
+      "appPasswordHint": "請使用服務商的應用程式密碼，而不是您的普通帳戶密碼。",
+      "appPasswordLink": "建立應用程式密碼",
+      "providerHelp": {
+        "gmail": "Gmail：先開啟兩步驗證，然後為「郵件」建立一個應用程式密碼。將 16 位代碼貼到這裡——普通 Google 密碼無法使用。",
+        "outlook": "Outlook / Hotmail：開啟兩步驗證後，在 Microsoft 帳戶安全中建立應用程式密碼並貼到這裡。",
+        "yahoo": "Yahoo Mail：在帳戶安全中為此應用程式產生應用程式密碼並貼到這裡——普通 Yahoo 密碼無法使用。"
+      },
+      "simpleTransportHint": "此服務商的伺服器、連接埠和加密會自動設定。",
+      "fromNameOptionalHint": "可選。留空則以「OpenWA」名義發送。"
     },
     "test": {
       "title": "傳送測試電郵",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "間隔必須是 0 至 1440 之間的整數分鐘。",
       "testRecipientRequired": "請輸入測試收件人地址。",
       "testRecipientInvalid": "請輸入有效的測試收件人電郵地址。",
-      "passwordBlank": "密碼不能只有空格。留空可保留已儲存的密碼。"
+      "passwordBlank": "密碼不能只有空格。留空可保留已儲存的密碼。",
+      "senderEmailRequired": "請輸入寄件電郵地址。",
+      "senderEmailInvalid": "請輸入有效的寄件電郵地址。",
+      "appPasswordRequired": "請輸入此電郵的應用程式密碼。"
     },
     "toasts": {
       "saved": "電郵設定已儲存",

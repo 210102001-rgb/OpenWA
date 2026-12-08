@@ -2242,7 +2242,29 @@
       "cooldownHint": "同一会话两封提醒邮件之间的最短分钟数。0 表示每次都发送。",
       "save": "保存设置",
       "envOverrideNote": "由环境变量设置——在移除该变量之前，此处的更改不会生效。",
-      "fromAddressHint": "留空则使用 SMTP 用户名作为发件人。"
+      "fromAddressHint": "留空则使用 SMTP 用户名作为发件人。",
+      "provider": "邮箱服务商",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "其他 SMTP（手动）"
+      },
+      "providerHint": "选择您的邮箱服务商，只需填写发件地址和应用密码——服务器设置会自动填好。使用自定义服务器请选择“其他 SMTP”。",
+      "senderEmail": "发件邮箱",
+      "senderEmailPlaceholder": "例如 alerts@gmail.com",
+      "senderEmailHint": "发送提醒的邮箱，同时用作 SMTP 用户名。",
+      "appPassword": "应用密码",
+      "appPasswordPlaceholder": "输入应用密码",
+      "appPasswordHint": "请使用服务商的应用密码，而不是您的普通账号密码。",
+      "appPasswordLink": "创建应用密码",
+      "providerHelp": {
+        "gmail": "Gmail：先开启两步验证，然后为“邮件”创建一个应用密码。将 16 位代码粘贴到这里——普通 Google 密码无法使用。",
+        "outlook": "Outlook / Hotmail：开启两步验证后，在 Microsoft 账户安全中创建应用密码并粘贴到这里。",
+        "yahoo": "Yahoo Mail：在账户安全中为此应用生成应用密码并粘贴到这里——普通 Yahoo 密码无法使用。"
+      },
+      "simpleTransportHint": "此服务商的服务器、端口和加密会自动设置。",
+      "fromNameOptionalHint": "可选。留空则以“OpenWA”名义发送。"
     },
     "test": {
       "title": "发送测试邮件",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "间隔必须是 0 到 1440 之间的整数分钟。",
       "testRecipientRequired": "请输入测试收件人地址。",
       "testRecipientInvalid": "请输入有效的测试收件人邮箱地址。",
-      "passwordBlank": "密码不能只有空格。留空可保留已保存的密码。"
+      "passwordBlank": "密码不能只有空格。留空可保留已保存的密码。",
+      "senderEmailRequired": "请输入发件邮箱地址。",
+      "senderEmailInvalid": "请输入有效的发件邮箱地址。",
+      "appPasswordRequired": "请输入此邮箱的应用密码。"
     },
     "toasts": {
       "saved": "邮件设置已保存",
