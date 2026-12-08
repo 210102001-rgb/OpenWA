@@ -260,6 +260,51 @@ describe('UnifiedSendService', () => {
     );
   });
 
+  it('rejects waContacts from a session that is not a selected sender (anti-mis-send guard)', async () => {
+    // Sender sessions = ['s1'] (dto default); contacts sourced from accessible 's2' must be
+    // refused so session A's contacts can never be sent through device B.
+    await expect(
+      service.send(
+        dto({
+          targetSource: 'waContacts',
+          targets: undefined,
+          waContacts: { sessionId: 's2', contactIds: ['6281234567890@c.us'] },
+        }),
+        actor,
+      ),
+    ).rejects.toThrow(/waContacts sessionId must be one of the selected sender sessions/);
+    expect(contacts.getAllContacts).not.toHaveBeenCalled();
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+  });
+
+  it('rejects waGroup from a session that is not a selected sender (anti-mis-send guard)', async () => {
+    await expect(
+      service.send(
+        dto({ targetSource: 'waGroup', targets: undefined, waGroup: { sessionId: 's2', groupId: 'g@g.us' } }),
+        actor,
+      ),
+    ).rejects.toThrow(/waGroup sessionId must be one of the selected sender sessions/);
+    expect(groups.getGroupInfo).not.toHaveBeenCalled();
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+  });
+
+  it('accepts waContacts when the source session is among several selected senders', async () => {
+    contacts.getAllContacts.mockResolvedValue([
+      { id: '6281234567890@c.us', name: 'Budi', number: '6281234567890', isMyContact: true, isBlocked: false },
+    ]);
+    const result = await service.send(
+      dto({
+        sessionIds: ['s1', 's2'],
+        targetSource: 'waContacts',
+        targets: undefined,
+        waContacts: { sessionId: 's2', contactIds: ['6281234567890@c.us'] },
+      }),
+      actor,
+    );
+    expect(result.totalTargets).toBe(1);
+    expect(contacts.getAllContacts).toHaveBeenCalledWith('s2');
+  });
+
   it('builds poll batches from a poll template and from an inline poll', async () => {
     polls.findOne.mockResolvedValue({ message: 'Puas {name}?', choices: ['Ya', 'Tidak'], multipleSelect: false });
     await service.send(dto({ message: { source: 'poll', pollTemplateId: 'p1' } }), actor);

@@ -272,6 +272,28 @@ export class UnifiedSendService {
     return targets;
   }
 
+  /**
+   * Anti-mis-send guard for session-sourced targets (waContacts/waGroup): the source session
+   * must be one of THIS send's selected sender sessions. Contacts or group members are never
+   * taken from session A and sent through device B — with several sessions connected that is
+   * exactly how messages reach the wrong people. The scope fence runs first (403/404 for a
+   * session the actor cannot use at all); an accessible-but-not-selected source is a 400.
+   */
+  private async resolveSourceSession(
+    actor: ActorContext,
+    sessions: Session[],
+    sessionId: string,
+    source: 'waContacts' | 'waGroup',
+  ): Promise<Session> {
+    const selected = sessions.find(s => s.id === sessionId);
+    if (selected) return selected;
+    await this.assertSessionAccessible(actor, sessionId);
+    throw new BadRequestException(
+      `${source} sessionId must be one of the selected sender sessions for this send; ` +
+        `contacts are never taken from a session that is not sending`,
+    );
+  }
+
   private async targetsFromWaGroup(
     dto: UnifiedSendDto,
     actor: ActorContext,
@@ -282,7 +304,7 @@ export class UnifiedSendService {
       throw new BadRequestException('waGroup is required for targetSource "waGroup"');
     }
     const { sessionId, groupId } = dto.waGroup;
-    const session = sessions.find(s => s.id === sessionId) ?? (await this.assertSessionAccessible(actor, sessionId));
+    const session = await this.resolveSourceSession(actor, sessions, sessionId, 'waGroup');
     const info = await this.groupService.getGroupInfo(sessionId, groupId);
     const ownPhone = session.phone ? tryNormalizePhone(session.phone, countryCode) : null;
     const targets: ResolvedTarget[] = [];
@@ -305,7 +327,7 @@ export class UnifiedSendService {
       throw new BadRequestException('waContacts is required for targetSource "waContacts"');
     }
     const { sessionId, contactIds } = dto.waContacts;
-    const session = sessions.find(s => s.id === sessionId) ?? (await this.assertSessionAccessible(actor, sessionId));
+    const session = await this.resolveSourceSession(actor, sessions, sessionId, 'waContacts');
     const contacts = await this.contactService.getAllContacts(sessionId);
     const byId = new Map(contacts.map(contact => [contact.id, contact]));
     const missing = contactIds.filter(id => !byId.has(id));
