@@ -2242,7 +2242,29 @@
       "cooldownHint": "Minutos mínimos entre dois e-mails de alerta para a mesma sessão. 0 envia todos os alertas.",
       "save": "Salvar configurações",
       "envOverrideNote": "Definido por uma variável de ambiente — alterações aqui só terão efeito quando essa variável for removida.",
-      "fromAddressHint": "Deixe vazio para enviar a partir do usuário SMTP."
+      "fromAddressHint": "Deixe vazio para enviar a partir do usuário SMTP.",
+      "provider": "Provedor de e-mail",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Outro SMTP (manual)"
+      },
+      "providerHint": "Escolha o provedor da sua caixa de e-mail e preencha apenas o endereço do remetente e uma senha de app — as configurações do servidor são preenchidas automaticamente. Escolha “Outro SMTP” para um servidor personalizado.",
+      "senderEmail": "E-mail do remetente",
+      "senderEmailPlaceholder": "ex.: alertas@gmail.com",
+      "senderEmailHint": "A caixa de e-mail da qual os alertas são enviados. Ela também é usada como usuário SMTP.",
+      "appPassword": "Senha de app",
+      "appPasswordPlaceholder": "Digite a senha de app",
+      "appPasswordHint": "Use uma senha de app do seu provedor, não a senha normal da sua conta.",
+      "appPasswordLink": "Criar uma senha de app",
+      "providerHelp": {
+        "gmail": "Gmail: ative primeiro a verificação em duas etapas e depois crie uma senha de app para “E-mail”. Cole aqui o código de 16 caracteres — sua senha normal do Google não funcionará.",
+        "outlook": "Outlook / Hotmail: com a verificação em duas etapas ativada, crie uma senha de app na segurança da sua conta Microsoft e cole aqui.",
+        "yahoo": "Yahoo Mail: em Segurança da conta, gere uma senha de app para este aplicativo e cole aqui — sua senha normal do Yahoo não funcionará."
+      },
+      "simpleTransportHint": "Servidor, porta e criptografia são definidos automaticamente para este provedor.",
+      "fromNameOptionalHint": "Opcional. Deixe vazio para enviar como “OpenWA”."
     },
     "test": {
       "title": "Enviar e-mail de teste",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "O intervalo deve ser um número inteiro de minutos entre 0 e 1440.",
       "testRecipientRequired": "Insira o endereço do destinatário de teste.",
       "testRecipientInvalid": "Insira um endereço válido para o destinatário de teste.",
-      "passwordBlank": "A senha não pode ser só espaços. Deixe vazio para manter a senha salva."
+      "passwordBlank": "A senha não pode ser só espaços. Deixe vazio para manter a senha salva.",
+      "senderEmailRequired": "Digite o endereço de e-mail do remetente.",
+      "senderEmailInvalid": "Digite um endereço de e-mail do remetente válido.",
+      "appPasswordRequired": "Digite a senha de app desta caixa de e-mail."
     },
     "toasts": {
       "saved": "Configurações de e-mail salvas",

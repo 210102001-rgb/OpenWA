@@ -8,8 +8,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EmailSettings } from '../services/api.ts';
 import {
+  EMAIL_PROVIDER_PRESETS,
+  applyEmailProvider,
   buildEmailSettingsPayload,
   buildEmailTestPayload,
+  detectEmailProvider,
   emailPasswordPlaceholder,
   emailSettingsFormFromSettings,
   isConflict,
@@ -150,6 +153,89 @@ test('validation requires the host only while enabled, and checks ranges', () =>
   assert.deepEqual(validateEmailSettingsForm({ ...form, alertCooldownMinutes: 'abc' }), { key: 'cooldownRange' });
   assert.equal(validateEmailSettingsForm({ ...form, alertCooldownMinutes: '0' }), null);
   assert.equal(validateEmailSettingsForm({ ...form, alertCooldownMinutes: '1440' }), null);
+});
+
+// ── Provider presets (simple mode) ────────────────────────────────────
+
+test('presets carry the providers\u2019 published SMTP endpoints', () => {
+  assert.deepEqual(EMAIL_PROVIDER_PRESETS.gmail, {
+    host: 'smtp.gmail.com',
+    port: 587,
+    secure: false,
+    appPasswordUrl: 'https://myaccount.google.com/apppasswords',
+  });
+  assert.equal(EMAIL_PROVIDER_PRESETS.outlook.host, 'smtp.office365.com');
+  assert.equal(EMAIL_PROVIDER_PRESETS.outlook.port, 587);
+  assert.equal(EMAIL_PROVIDER_PRESETS.outlook.secure, false);
+  assert.equal(EMAIL_PROVIDER_PRESETS.yahoo.host, 'smtp.mail.yahoo.com');
+  assert.equal(EMAIL_PROVIDER_PRESETS.yahoo.port, 465);
+  assert.equal(EMAIL_PROVIDER_PRESETS.yahoo.secure, true);
+});
+
+test('detectEmailProvider recognizes a stored preset and falls back to manual', () => {
+  assert.equal(detectEmailProvider({ host: 'smtp.gmail.com', port: 587, secure: false }), 'gmail');
+  assert.equal(detectEmailProvider({ host: ' SMTP.Office365.com ', port: 587, secure: false }), 'outlook');
+  assert.equal(detectEmailProvider({ host: 'smtp.mail.yahoo.com', port: 465, secure: true }), 'yahoo');
+  // Same host on a different port/TLS mode is a hand-tuned config, not the preset.
+  assert.equal(detectEmailProvider({ host: 'smtp.gmail.com', port: 465, secure: true }), 'manual');
+  assert.equal(detectEmailProvider({ host: 'smtp.example.com', port: 587, secure: false }), 'manual');
+  assert.equal(detectEmailProvider({ host: null, port: 587, secure: false }), 'manual');
+});
+
+test('a Gmail-stored config hydrates into simple mode with the sender address', () => {
+  const form = emailSettingsFormFromSettings({
+    ...SETTINGS,
+    host: 'smtp.gmail.com',
+    username: 'toko@gmail.com',
+    fromAddress: 'toko@gmail.com',
+  });
+  assert.equal(form.provider, 'gmail');
+  assert.equal(form.senderEmail, 'toko@gmail.com');
+});
+
+test('the simple-mode payload derives transport, username and From from the preset + sender', () => {
+  const manual = emailSettingsFormFromSettings(SETTINGS);
+  const simple = applyEmailProvider({ ...manual, senderEmail: ' toko@gmail.com ', fromName: '' }, 'gmail');
+  const payload = buildEmailSettingsPayload({ ...simple, password: 'abcd efgh ijkl mnop' });
+  assert.equal(payload.host, 'smtp.gmail.com');
+  assert.equal(payload.port, 587);
+  assert.equal(payload.secure, false);
+  assert.equal(payload.username, 'toko@gmail.com');
+  assert.equal(payload.fromAddress, 'toko@gmail.com');
+  // Empty From name falls back to OpenWA in simple mode.
+  assert.equal(payload.fromName, 'OpenWA');
+  assert.equal(payload.password, 'abcd efgh ijkl mnop');
+});
+
+test('switching to manual keeps the preset-filled fields editable as-is', () => {
+  const simple = applyEmailProvider(emailSettingsFormFromSettings(SETTINGS), 'yahoo');
+  const manual = applyEmailProvider(simple, 'manual');
+  assert.equal(manual.provider, 'manual');
+  assert.equal(manual.host, 'smtp.mail.yahoo.com');
+  assert.equal(manual.port, '465');
+  assert.equal(manual.secure, true);
+});
+
+test('simple-mode validation requires a valid sender and an app password while enabled', () => {
+  const form = applyEmailProvider(emailSettingsFormFromSettings(SETTINGS), 'gmail');
+  assert.deepEqual(validateEmailSettingsForm({ ...form, senderEmail: '' }, { passwordSet: true }), {
+    key: 'senderEmailRequired',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, senderEmail: 'bukan-email' }, { passwordSet: true }), {
+    key: 'senderEmailInvalid',
+  });
+  // Enabled with nothing stored and nothing typed: the app password is required.
+  assert.deepEqual(validateEmailSettingsForm({ ...form, senderEmail: 'toko@gmail.com' }, { passwordSet: false }), {
+    key: 'appPasswordRequired',
+  });
+  // A stored password satisfies it; a typed one does too.
+  assert.equal(validateEmailSettingsForm({ ...form, senderEmail: 'toko@gmail.com' }, { passwordSet: true }), null);
+  assert.equal(
+    validateEmailSettingsForm({ ...form, senderEmail: 'toko@gmail.com', password: 'app-pass' }, { passwordSet: false }),
+    null,
+  );
+  // Disabled: a half-filled simple config may be saved.
+  assert.equal(validateEmailSettingsForm({ ...form, enabled: false, senderEmail: '' }, { passwordSet: false }), null);
 });
 
 // ── Test send ─────────────────────────────────────────────────────────

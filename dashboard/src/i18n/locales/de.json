@@ -2242,7 +2242,29 @@
       "cooldownHint": "Mindestminuten zwischen zwei Warn-E-Mails für dieselbe Sitzung. 0 sendet jede Warnung.",
       "save": "Einstellungen speichern",
       "envOverrideNote": "Durch eine Umgebungsvariable gesetzt — Änderungen hier wirken erst, wenn diese Variable entfernt wird.",
-      "fromAddressHint": "Leer lassen, um stattdessen vom SMTP-Benutzernamen zu senden."
+      "fromAddressHint": "Leer lassen, um stattdessen vom SMTP-Benutzernamen zu senden.",
+      "provider": "E-Mail-Anbieter",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Anderes SMTP (manuell)"
+      },
+      "providerHint": "Wählen Sie Ihren Postfach-Anbieter und tragen Sie nur Absenderadresse und App-Passwort ein — die Servereinstellungen werden automatisch gesetzt. Für einen eigenen Server wählen Sie „Anderes SMTP\".",
+      "senderEmail": "Absender-E-Mail",
+      "senderEmailPlaceholder": "z. B. alerts@gmail.com",
+      "senderEmailHint": "Das Postfach, von dem die Warnungen gesendet werden. Es wird auch als SMTP-Benutzername verwendet.",
+      "appPassword": "App-Passwort",
+      "appPasswordPlaceholder": "App-Passwort eingeben",
+      "appPasswordHint": "Verwenden Sie ein App-Passwort Ihres Anbieters, nicht Ihr normales Kontopasswort.",
+      "appPasswordLink": "App-Passwort erstellen",
+      "providerHelp": {
+        "gmail": "Gmail: Aktivieren Sie zuerst die Bestätigung in zwei Schritten und erstellen Sie dann ein App-Passwort für „Mail\". Fügen Sie den 16-stelligen Code hier ein — Ihr normales Google-Passwort funktioniert nicht.",
+        "outlook": "Outlook / Hotmail: Erstellen Sie bei aktivierter Zwei-Faktor-Authentifizierung ein App-Passwort in den Sicherheitseinstellungen Ihres Microsoft-Kontos und fügen Sie es hier ein.",
+        "yahoo": "Yahoo Mail: Erstellen Sie unter „Kontosicherheit\" ein App-Passwort für diese App und fügen Sie es hier ein — Ihr normales Yahoo-Passwort funktioniert nicht."
+      },
+      "simpleTransportHint": "Server, Port und Verschlüsselung werden für diesen Anbieter automatisch gesetzt.",
+      "fromNameOptionalHint": "Optional. Leer lassen, um als „OpenWA\" zu senden."
     },
     "test": {
       "title": "Test-E-Mail senden",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "Die Abkühlzeit muss eine ganze Zahl von Minuten zwischen 0 und 1440 sein.",
       "testRecipientRequired": "Gib die Adresse des Testempfängers ein.",
       "testRecipientInvalid": "Gib eine gültige E-Mail-Adresse für den Testempfänger ein.",
-      "passwordBlank": "Das Passwort darf nicht nur aus Leerzeichen bestehen. Leer lassen, um das gespeicherte Passwort zu behalten."
+      "passwordBlank": "Das Passwort darf nicht nur aus Leerzeichen bestehen. Leer lassen, um das gespeicherte Passwort zu behalten.",
+      "senderEmailRequired": "Geben Sie die Absender-E-Mail-Adresse ein.",
+      "senderEmailInvalid": "Geben Sie eine gültige Absender-E-Mail-Adresse ein.",
+      "appPasswordRequired": "Geben Sie das App-Passwort für dieses Postfach ein."
     },
     "toasts": {
       "saved": "E-Mail-Einstellungen gespeichert",

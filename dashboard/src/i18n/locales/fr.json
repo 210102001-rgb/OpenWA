@@ -2242,7 +2242,29 @@
       "cooldownHint": "Minutes minimum entre deux e-mails d’alerte pour la même session. 0 envoie chaque alerte.",
       "save": "Enregistrer les paramètres",
       "envOverrideNote": "Défini par une variable d'environnement — les modifications ici ne prendront effet qu'après la suppression de cette variable.",
-      "fromAddressHint": "Laissez vide pour envoyer depuis le nom d'utilisateur SMTP."
+      "fromAddressHint": "Laissez vide pour envoyer depuis le nom d'utilisateur SMTP.",
+      "provider": "Fournisseur e-mail",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Autre SMTP (manuel)"
+      },
+      "providerHint": "Choisissez votre fournisseur de messagerie et renseignez uniquement l’adresse d’envoi et un mot de passe d’application : les réglages du serveur sont remplis automatiquement. Choisissez « Autre SMTP » pour un serveur personnalisé.",
+      "senderEmail": "E-mail d’envoi",
+      "senderEmailPlaceholder": "ex. alertes@gmail.com",
+      "senderEmailHint": "La boîte depuis laquelle les alertes sont envoyées. Elle sert aussi d’identifiant SMTP.",
+      "appPassword": "Mot de passe d’application",
+      "appPasswordPlaceholder": "Saisissez le mot de passe d’application",
+      "appPasswordHint": "Utilisez un mot de passe d’application de votre fournisseur, pas le mot de passe habituel de votre compte.",
+      "appPasswordLink": "Créer un mot de passe d’application",
+      "providerHelp": {
+        "gmail": "Gmail : activez d’abord la validation en deux étapes, puis créez un mot de passe d’application pour « Mail ». Collez ici le code de 16 caractères — votre mot de passe Google habituel ne fonctionnera pas.",
+        "outlook": "Outlook / Hotmail : avec la vérification en deux étapes activée, créez un mot de passe d’application dans la sécurité de votre compte Microsoft et collez-le ici.",
+        "yahoo": "Yahoo Mail : dans Sécurité du compte, générez un mot de passe d’application pour cette application et collez-le ici — votre mot de passe Yahoo habituel ne fonctionnera pas."
+      },
+      "simpleTransportHint": "Le serveur, le port et le chiffrement sont définis automatiquement pour ce fournisseur.",
+      "fromNameOptionalHint": "Facultatif. Laissez vide pour envoyer sous le nom « OpenWA »."
     },
     "test": {
       "title": "Envoyer un e-mail de test",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "Le délai doit être un nombre entier de minutes entre 0 et 1440.",
       "testRecipientRequired": "Saisissez l'adresse du destinataire du test.",
       "testRecipientInvalid": "Saisissez une adresse valide pour le destinataire du test.",
-      "passwordBlank": "Le mot de passe ne peut pas contenir que des espaces. Laissez vide pour conserver le mot de passe enregistré."
+      "passwordBlank": "Le mot de passe ne peut pas contenir que des espaces. Laissez vide pour conserver le mot de passe enregistré.",
+      "senderEmailRequired": "Saisissez l’adresse e-mail d’envoi.",
+      "senderEmailInvalid": "Saisissez une adresse e-mail d’envoi valide.",
+      "appPasswordRequired": "Saisissez le mot de passe d’application de cette boîte."
     },
     "toasts": {
       "saved": "Paramètres e-mail enregistrés",

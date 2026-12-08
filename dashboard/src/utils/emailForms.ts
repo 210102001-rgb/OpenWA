@@ -44,7 +44,68 @@ export function isConflict(err: unknown): boolean {
 
 // ── SMTP settings form ────────────────────────────────────────────────
 
+/**
+ * Mail-provider presets for the simple Email Settings mode: the admin picks a
+ * provider and fills in only the sender address + an app password; host, port,
+ * TLS mode, username and From address are derived from the preset at save time.
+ * Like the AI provider presets, nothing provider-specific is stored server-side —
+ * the saved host/port/secure fields are the source of truth, and the mode shown
+ * on load is detected back from them (see detectEmailProvider).
+ */
+export type EmailProviderId = 'gmail' | 'outlook' | 'yahoo' | 'manual';
+
+export interface EmailProviderPreset {
+  host: string;
+  port: number;
+  secure: boolean;
+  /** Provider page where the admin creates the app password the form asks for. */
+  appPasswordUrl: string;
+}
+
+export const EMAIL_PROVIDER_PRESETS: Record<Exclude<EmailProviderId, 'manual'>, EmailProviderPreset> = {
+  gmail: {
+    host: 'smtp.gmail.com',
+    port: 587,
+    secure: false,
+    appPasswordUrl: 'https://myaccount.google.com/apppasswords',
+  },
+  outlook: {
+    host: 'smtp.office365.com',
+    port: 587,
+    secure: false,
+    appPasswordUrl: 'https://account.microsoft.com/security',
+  },
+  yahoo: {
+    host: 'smtp.mail.yahoo.com',
+    port: 465,
+    secure: true,
+    appPasswordUrl: 'https://login.yahoo.com/account/security',
+  },
+};
+
+/** From name used in simple mode when the admin leaves the optional field empty. */
+export const EMAIL_DEFAULT_FROM_NAME = 'OpenWA';
+
+/**
+ * Which mode a stored configuration belongs to: an exact host+port+secure match
+ * with a preset means simple mode for that provider; anything else is manual.
+ */
+export function detectEmailProvider(settings: Pick<EmailSettings, 'host' | 'port' | 'secure'>): EmailProviderId {
+  const host = (settings.host ?? '').trim().toLowerCase();
+  for (const [id, preset] of Object.entries(EMAIL_PROVIDER_PRESETS) as [
+    Exclude<EmailProviderId, 'manual'>,
+    EmailProviderPreset,
+  ][]) {
+    if (host === preset.host && settings.port === preset.port && settings.secure === preset.secure) return id;
+  }
+  return 'manual';
+}
+
 export interface EmailSettingsFormState {
+  /** Simple-mode provider, or 'manual' for the full SMTP form. */
+  provider: EmailProviderId;
+  /** Simple mode: the sender mailbox — becomes both SMTP username and From address. */
+  senderEmail: string;
   enabled: boolean;
   host: string;
   port: string;
@@ -61,6 +122,8 @@ export interface EmailSettingsFormState {
 
 export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSettingsFormState {
   return {
+    provider: detectEmailProvider(settings),
+    senderEmail: settings.fromAddress ?? settings.username ?? '',
     enabled: settings.enabled,
     host: settings.host ?? '',
     port: String(settings.port ?? 587),
@@ -71,6 +134,26 @@ export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSet
     fromName: settings.fromName ?? '',
     fromAddress: settings.fromAddress ?? '',
     alertCooldownMinutes: String(settings.alertCooldownMinutes ?? 0),
+  };
+}
+
+/**
+ * Switch provider: a preset overwrites host/port/secure and mirrors the sender
+ * address into username + From address, so the manual fields and the simple
+ * fields never disagree. Switching to manual keeps every field as-is.
+ */
+export function applyEmailProvider(form: EmailSettingsFormState, provider: EmailProviderId): EmailSettingsFormState {
+  if (provider === 'manual') return { ...form, provider };
+  const preset = EMAIL_PROVIDER_PRESETS[provider];
+  const sender = form.senderEmail.trim();
+  return {
+    ...form,
+    provider,
+    host: preset.host,
+    port: String(preset.port),
+    secure: preset.secure,
+    username: sender,
+    fromAddress: sender,
   };
 }
 
@@ -100,13 +183,27 @@ function parseWholeNumber(text: string): number | null {
  * 1–65535, cooldown 0–1440, and a typed password may not be spaces only
  * (blank strings are a backend 400, not a clear).
  */
-export function validateEmailSettingsForm(form: EmailSettingsFormState): EmailSettingsFormError | null {
-  if (form.enabled && form.host.trim() === '') return { key: 'hostRequired' };
+export function validateEmailSettingsForm(
+  form: EmailSettingsFormState,
+  options?: { passwordSet?: boolean },
+): EmailSettingsFormError | null {
+  if (form.provider !== 'manual') {
+    // Simple mode: the sender address is the username and the From address, so
+    // it must be a real mailbox; the app password is required while enabled
+    // unless one is already stored (provider SMTP always needs auth).
+    if (form.enabled && form.senderEmail.trim() === '') return { key: 'senderEmailRequired' };
+    if (form.senderEmail.trim() !== '' && !isValidEmail(form.senderEmail)) return { key: 'senderEmailInvalid' };
+    if (form.enabled && !options?.passwordSet && !form.clearPassword && form.password === '') {
+      return { key: 'appPasswordRequired' };
+    }
+  } else {
+    if (form.enabled && form.host.trim() === '') return { key: 'hostRequired' };
 
-  const port = parseWholeNumber(form.port);
-  if (port === null || port < 1 || port > 65_535) return { key: 'portRange' };
+    const port = parseWholeNumber(form.port);
+    if (port === null || port < 1 || port > 65_535) return { key: 'portRange' };
 
-  if (form.fromAddress.trim() !== '' && !isValidEmail(form.fromAddress)) return { key: 'fromAddressInvalid' };
+    if (form.fromAddress.trim() !== '' && !isValidEmail(form.fromAddress)) return { key: 'fromAddressInvalid' };
+  }
 
   if (!form.clearPassword && form.password !== '' && form.password.trim() === '') return { key: 'passwordBlank' };
 
@@ -131,16 +228,31 @@ function nullableText(raw: string): string | null {
  * emptied so clearing them in the form actually clears them server-side.
  */
 export function buildEmailSettingsPayload(form: EmailSettingsFormState): EmailSettingsPayload {
-  const payload: EmailSettingsPayload = {
-    enabled: form.enabled,
-    host: nullableText(form.host),
-    port: Number(form.port),
-    secure: form.secure,
-    username: nullableText(form.username),
-    fromName: nullableText(form.fromName),
-    fromAddress: nullableText(form.fromAddress),
-    alertCooldownMinutes: Number(form.alertCooldownMinutes),
-  };
+  // Simple mode derives the transport fields from the preset and the sender
+  // address, so what is stored is exactly what the preset promises even if the
+  // (hidden) manual fields drifted. An empty From name falls back to OpenWA.
+  const simple = form.provider !== 'manual' ? EMAIL_PROVIDER_PRESETS[form.provider] : null;
+  const payload: EmailSettingsPayload = simple
+    ? {
+        enabled: form.enabled,
+        host: simple.host,
+        port: simple.port,
+        secure: simple.secure,
+        username: nullableText(form.senderEmail),
+        fromName: nullableText(form.fromName) ?? EMAIL_DEFAULT_FROM_NAME,
+        fromAddress: nullableText(form.senderEmail),
+        alertCooldownMinutes: Number(form.alertCooldownMinutes),
+      }
+    : {
+        enabled: form.enabled,
+        host: nullableText(form.host),
+        port: Number(form.port),
+        secure: form.secure,
+        username: nullableText(form.username),
+        fromName: nullableText(form.fromName),
+        fromAddress: nullableText(form.fromAddress),
+        alertCooldownMinutes: Number(form.alertCooldownMinutes),
+      };
   if (form.clearPassword) payload.password = null;
   else if (form.password !== '') payload.password = form.password;
   return payload;

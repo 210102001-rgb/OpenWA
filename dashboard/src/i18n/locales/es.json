@@ -2242,7 +2242,29 @@
       "cooldownHint": "Minutos mínimos entre dos correos de alerta para la misma sesión. 0 envía todas las alertas.",
       "save": "Guardar ajustes",
       "envOverrideNote": "Definido por una variable de entorno: los cambios aquí no tendrán efecto hasta que se elimine esa variable.",
-      "fromAddressHint": "Déjalo vacío para enviar desde el usuario SMTP."
+      "fromAddressHint": "Déjalo vacío para enviar desde el usuario SMTP.",
+      "provider": "Proveedor de correo",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Otro SMTP (manual)"
+      },
+      "providerHint": "Elige tu proveedor de correo y solo completa la dirección del remitente y una contraseña de aplicación: los datos del servidor se rellenan solos. Elige «Otro SMTP» para un servidor personalizado.",
+      "senderEmail": "Correo del remitente",
+      "senderEmailPlaceholder": "p. ej. alertas@gmail.com",
+      "senderEmailHint": "El buzón desde el que se envían las alertas. También se usa como usuario SMTP.",
+      "appPassword": "Contraseña de aplicación",
+      "appPasswordPlaceholder": "Introduce la contraseña de aplicación",
+      "appPasswordHint": "Usa una contraseña de aplicación de tu proveedor, no la contraseña normal de tu cuenta.",
+      "appPasswordLink": "Crear una contraseña de aplicación",
+      "providerHelp": {
+        "gmail": "Gmail: activa primero la verificación en dos pasos y luego crea una contraseña de aplicación para «Correo». Pega aquí el código de 16 caracteres: tu contraseña normal de Google no funcionará.",
+        "outlook": "Outlook / Hotmail: con la verificación en dos pasos activada, crea una contraseña de aplicación en la seguridad de tu cuenta de Microsoft y pégala aquí.",
+        "yahoo": "Yahoo Mail: en Seguridad de la cuenta, genera una contraseña de aplicación para esta app y pégala aquí: tu contraseña normal de Yahoo no funcionará."
+      },
+      "simpleTransportHint": "El servidor, el puerto y el cifrado se configuran automáticamente para este proveedor.",
+      "fromNameOptionalHint": "Opcional. Déjalo vacío para enviar como «OpenWA»."
     },
     "test": {
       "title": "Enviar un correo de prueba",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "La espera debe ser un número entero de minutos entre 0 y 1440.",
       "testRecipientRequired": "Introduce la dirección del destinatario de prueba.",
       "testRecipientInvalid": "Introduce una dirección válida para el destinatario de prueba.",
-      "passwordBlank": "La contraseña no puede ser solo espacios. Déjalo vacío para mantener la contraseña guardada."
+      "passwordBlank": "La contraseña no puede ser solo espacios. Déjalo vacío para mantener la contraseña guardada.",
+      "senderEmailRequired": "Introduce la dirección de correo del remitente.",
+      "senderEmailInvalid": "Introduce una dirección de correo del remitente válida.",
+      "appPasswordRequired": "Introduce la contraseña de aplicación de este buzón."
     },
     "toasts": {
       "saved": "Ajustes de correo guardados",

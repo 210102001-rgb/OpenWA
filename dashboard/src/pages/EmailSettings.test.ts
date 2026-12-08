@@ -183,6 +183,40 @@ test('typing a new password sends it once; removing it sends null', async () => 
   });
 });
 
+test('Gmail simple mode asks only for sender + app password and saves the preset transport', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderPage();
+
+  const providerSelect = (await screen.findByLabelText('Email provider')) as HTMLSelectElement;
+  assert.equal(providerSelect.value, 'manual');
+  fireEvent.change(providerSelect, { target: { value: 'gmail' } });
+
+  // The manual transport fields are gone; the simple pair is shown instead.
+  assert.equal(screen.queryByLabelText('Host'), null);
+  const senderInput = (await screen.findByLabelText('Sender email')) as HTMLInputElement;
+  const appPasswordInput = screen.getByLabelText('App password') as HTMLInputElement;
+  assert.equal(appPasswordInput.placeholder, '••••wxyz');
+
+  fireEvent.change(senderInput, { target: { value: 'toko@gmail.com' } });
+  fireEvent.change(appPasswordInput, { target: { value: 'abcd efgh ijkl mnop' } });
+  fireEvent.change(screen.getByLabelText('From name'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('PUT', '/api/settings/email');
+    assert.ok(call, 'expected PUT /settings/email');
+    const body = call!.body as Record<string, unknown>;
+    assert.equal(body.host, 'smtp.gmail.com');
+    assert.equal(body.port, 587);
+    assert.equal(body.secure, false);
+    assert.equal(body.username, 'toko@gmail.com');
+    assert.equal(body.fromAddress, 'toko@gmail.com');
+    assert.equal(body.fromName, 'OpenWA');
+    assert.equal(body.password, 'abcd efgh ijkl mnop');
+  });
+});
+
 test('enabled with an empty host is blocked client-side', async () => {
   const { screen, fireEvent } = rtl;
   resetFetchCalls();

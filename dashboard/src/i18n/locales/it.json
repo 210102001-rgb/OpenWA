@@ -2242,7 +2242,29 @@
       "cooldownHint": "Minuti minimi tra due email di avviso per la stessa sessione. 0 invia ogni avviso.",
       "save": "Salva impostazioni",
       "envOverrideNote": "Impostato da una variabile d'ambiente: le modifiche qui non avranno effetto finché quella variabile non viene rimossa.",
-      "fromAddressHint": "Lascia vuoto per inviare dal nome utente SMTP."
+      "fromAddressHint": "Lascia vuoto per inviare dal nome utente SMTP.",
+      "provider": "Provider e-mail",
+      "providers": {
+        "gmail": "Gmail",
+        "outlook": "Outlook / Hotmail",
+        "yahoo": "Yahoo Mail",
+        "manual": "Altro SMTP (manuale)"
+      },
+      "providerHint": "Scegli il provider della tua casella e inserisci solo indirizzo mittente e password per le app: le impostazioni del server vengono compilate automaticamente. Scegli «Altro SMTP» per un server personalizzato.",
+      "senderEmail": "E-mail mittente",
+      "senderEmailPlaceholder": "es. avvisi@gmail.com",
+      "senderEmailHint": "La casella da cui vengono inviati gli avvisi. Viene usata anche come nome utente SMTP.",
+      "appPassword": "Password per le app",
+      "appPasswordPlaceholder": "Inserisci la password per le app",
+      "appPasswordHint": "Usa una password per le app del tuo provider, non la normale password dell’account.",
+      "appPasswordLink": "Crea una password per le app",
+      "providerHelp": {
+        "gmail": "Gmail: attiva prima la verifica in due passaggi, poi crea una password per le app per «Posta». Incolla qui il codice di 16 caratteri: la normale password Google non funzionerà.",
+        "outlook": "Outlook / Hotmail: con la verifica in due passaggi attiva, crea una password per le app nella sicurezza dell’account Microsoft e incollala qui.",
+        "yahoo": "Yahoo Mail: in Sicurezza account, genera una password per le app per questa app e incollala qui: la normale password Yahoo non funzionerà."
+      },
+      "simpleTransportHint": "Server, porta e crittografia vengono impostati automaticamente per questo provider.",
+      "fromNameOptionalHint": "Facoltativo. Lascia vuoto per inviare come «OpenWA»."
     },
     "test": {
       "title": "Invia un'email di prova",
@@ -2260,7 +2282,10 @@
       "cooldownRange": "La pausa deve essere un numero intero di minuti tra 0 e 1440.",
       "testRecipientRequired": "Inserisci l'indirizzo del destinatario di prova.",
       "testRecipientInvalid": "Inserisci un indirizzo valido per il destinatario di prova.",
-      "passwordBlank": "La password non può essere solo spazi. Lascia vuoto per mantenere la password salvata."
+      "passwordBlank": "La password non può essere solo spazi. Lascia vuoto per mantenere la password salvata.",
+      "senderEmailRequired": "Inserisci l’indirizzo e-mail del mittente.",
+      "senderEmailInvalid": "Inserisci un indirizzo e-mail del mittente valido.",
+      "appPasswordRequired": "Inserisci la password per le app di questa casella."
     },
     "toasts": {
       "saved": "Impostazioni email salvate",
