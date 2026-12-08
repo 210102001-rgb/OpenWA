@@ -29,6 +29,7 @@ const FlowPage = lazy(() => import('./pages/Flow').then(m => ({ default: m.FlowP
 const AiPage = lazy(() => import('./pages/Ai').then(m => ({ default: m.AiPage })));
 const MessagesHistory = lazy(() => import('./pages/MessagesHistory').then(m => ({ default: m.MessagesHistory })));
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
+const EmailSettings = lazy(() => import('./pages/EmailSettings').then(m => ({ default: m.EmailSettings })));
 const Plugins = lazy(() => import('./pages/Plugins'));
 const Invoices = lazy(() => import('./pages/Invoices').then(m => ({ default: m.Invoices })));
 const Packages = lazy(() => import('./pages/Packages').then(m => ({ default: m.Packages })));
@@ -169,6 +170,7 @@ function AppContent() {
               <Route path="invoices" element={<Invoices />} />
               {role === 'admin' && !scoped && <Route path="packages" element={<Packages />} />}
               {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
+              {role === 'admin' && !scoped && <Route path="settings/email" element={<EmailSettings />} />}
               {role === 'admin' && !scoped && <Route path="plugins" element={<Plugins />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

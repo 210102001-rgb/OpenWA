@@ -32,7 +32,28 @@ const SESSIONS: Session[] = [
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
+  {
+    id: 'sess-3',
+    name: 'Third Device',
+    status: 'ready',
+    engineLoaded: true,
+    phone: '6282222222222',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
 ];
+
+const WA_CONTACTS: Record<string, unknown[]> = {
+  'sess-1': [
+    { id: '6281234567890@c.us', name: 'Budi WA', number: '6281234567890', isMyContact: true, isBlocked: false },
+    { id: '6282198765432@c.us', pushName: 'Siti WA', number: '6282198765432', isMyContact: true, isBlocked: false },
+    { id: '6289999999999@c.us', name: 'Stranger WA', number: '6289999999999', isMyContact: false, isBlocked: false },
+    { id: '123456@lid', name: 'Lid WA', number: '', isMyContact: true, isBlocked: false },
+  ],
+  'sess-3': [
+    { id: '6283333333333@c.us', name: 'Third Contact', number: '6283333333333', isMyContact: true, isBlocked: false },
+  ],
+};
 
 const CONTACTS = [
   {
@@ -69,9 +90,11 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+const downloads: string[] = [];
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
+  downloads.length = 0;
 }
 
 function findFetchCall(method: string, path: string): FetchCall | undefined {
@@ -186,6 +209,23 @@ function installFetchStub(): void {
       return Promise.resolve(jsonResponse([{ id: '120363000000000000@g.us', name: 'Grup WA' }]));
     }
 
+    const waContactsMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/contacts$/);
+    if (method === 'GET' && waContactsMatch) {
+      const all = WA_CONTACTS[waContactsMatch[1]] ?? [];
+      const limit = Number(query.get('limit') ?? all.length);
+      const offset = Number(query.get('offset') ?? 0);
+      return Promise.resolve(jsonResponse(all.slice(offset, offset + limit)));
+    }
+
+    if (method === 'GET' && pathname === '/api/messages/send/spreadsheet-template') {
+      return Promise.resolve(
+        new Response(new Uint8Array([80, 75, 3, 4]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+        }),
+      );
+    }
+
     const batchListMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/messages\/batch$/);
     if (method === 'GET' && batchListMatch) {
       if (batchListMatch[1] !== 'sess-1') return Promise.resolve(jsonResponse([]));
@@ -276,6 +316,12 @@ before(async () => {
   await installJsdomGlobals();
   installFetchStub();
   window.localStorage.setItem('openwa_user_role', 'admin');
+  // jsdom has no blob URL registry or download navigation; record the anchor instead.
+  URL.createObjectURL = () => 'blob:fake';
+  URL.revokeObjectURL = () => undefined;
+  window.HTMLAnchorElement.prototype.click = function click() {
+    downloads.push(this.download);
+  };
   await import('../i18n/index.ts');
   rtl = await import('@testing-library/react');
   // Parallel test files share few CPUs in CI-like sandboxes; the default 1s async timeout flakes
@@ -422,6 +468,96 @@ test('enabling Follow Up posts the followUp attachment and reports the created f
 
   await screen.findByText(/1 follow-up\(s\) created/);
   assert.ok(screen.getByRole('link', { name: 'View follow ups' }));
+});
+
+test('WhatsApp contacts source is bound to the chosen session and switching clears the selection', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('radio', { name: 'WhatsApp Contacts' }));
+
+  // Only sess-1 address-book contacts with a dialable number appear; the panel names its session.
+  await screen.findByText('Budi WA');
+  screen.getByText('WhatsApp contacts — Main Device');
+  assert.equal(screen.queryByText('Stranger WA'), null);
+  assert.equal(screen.queryByText('Lid WA'), null);
+  assert.equal(screen.queryByText('Third Contact'), null);
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /Budi WA/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Siti WA/ }));
+  await screen.findByText('2 contact(s) selected');
+
+  // Switching the source session reloads that session's contacts only and clears prior picks.
+  fireEvent.change(screen.getByLabelText('Session'), { target: { value: 'sess-3' } });
+  await screen.findByText('Third Contact');
+  screen.getByText('WhatsApp contacts — Third Device');
+  assert.equal(screen.queryByText('Budi WA'), null);
+  await screen.findByText('0 contact(s) selected');
+
+  // Search filters within the current session's list.
+  fireEvent.change(screen.getByPlaceholderText('Search WhatsApp contact'), { target: { value: 'zzz' } });
+  await screen.findByText('No WhatsApp contacts found for this session');
+  fireEvent.change(screen.getByPlaceholderText('Search WhatsApp contact'), { target: { value: '' } });
+  await screen.findByText('Third Contact');
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /Third Contact/ }));
+  await screen.findByText('1 contact(s) selected');
+
+  fireEvent.click(screen.getByRole('button', { name: /Select device/ }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Main Device/ }));
+  fireEvent.change(screen.getByPlaceholderText('Type your message...'), { target: { value: 'Halo {name}' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('POST', '/api/messages/send');
+    assert.ok(call, 'expected POST /api/messages/send');
+    const body = call!.body as Record<string, unknown>;
+    assert.equal(body.targetSource, 'waContacts');
+    assert.deepEqual(body.waContacts, { sessionId: 'sess-3', contactIds: ['6283333333333@c.us'] });
+  });
+});
+
+test('WhatsApp contacts source shows a clear empty state for a disconnected session', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('radio', { name: 'WhatsApp Contacts' }));
+  await screen.findByText('Budi WA');
+
+  fireEvent.change(screen.getByLabelText('Session'), { target: { value: 'sess-2' } });
+  await screen.findByText(/This session is not connected/);
+  assert.equal(screen.queryByText('Budi WA'), null);
+  // No contacts request is made for a session that is not connected.
+  assert.equal(
+    fetchCalls.some(call => call.path.startsWith('/api/sessions/sess-2/contacts')),
+    false,
+  );
+});
+
+test('spreadsheet source offers the example template download in XLSX and CSV', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('radio', { name: 'Spreadsheet' }));
+  await screen.findByText(/Columns: name, phone, var1, var2/);
+
+  fireEvent.click(screen.getByRole('button', { name: /Download example \(XLSX\)/ }));
+  await waitFor(() => {
+    assert.ok(findFetchCall('GET', '/api/messages/send/spreadsheet-template?format=xlsx'));
+    assert.deepEqual(downloads, ['send-spreadsheet-template.xlsx']);
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: /Download example \(CSV\)/ }));
+  await waitFor(() => {
+    assert.ok(findFetchCall('GET', '/api/messages/send/spreadsheet-template?format=csv'));
+    assert.deepEqual(downloads, ['send-spreadsheet-template.xlsx', 'send-spreadsheet-template.csv']);
+  });
 });
 
 test('routes replace Message Tester with Send and the import accepts XLSX', () => {

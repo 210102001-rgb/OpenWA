@@ -74,7 +74,8 @@
     "autoreply": "Autoreply",
     "rotator": "Rotator",
     "flow": "Flow",
-    "ai": "AI Reply"
+    "ai": "AI Reply",
+    "emailSettings": "Configurações de e-mail"
   },
   "errorBoundary": {
     "title": "Algo deu errado",
@@ -500,7 +501,8 @@
       "group": "Group",
       "waGroup": "Whatsapp Group",
       "import": "Import",
-      "spreadsheet": "Spreadsheet"
+      "spreadsheet": "Spreadsheet",
+      "waContacts": "Contatos do WhatsApp"
     },
     "country": "Country",
     "inputPlaceholder": "1 number per line\n081234567890|Budi|Jakarta\n081234567891|Sari|Bandung",
@@ -670,7 +672,8 @@
       "recurringFrom": "Choose the annual start date",
       "recurringRange": "The From date must be before the To date",
       "followUpDelay": "Follow-up delay must be between 0.01 and 8760 hours",
-      "followUpMessage": "Enter the follow-up message"
+      "followUpMessage": "Enter the follow-up message",
+      "noWaContact": "Selecione pelo menos um contato do WhatsApp"
     },
     "toasts": {
       "sent": "Send started",
@@ -682,7 +685,8 @@
       "runStarted": "Recurring send started",
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "templateDownloaded": "Modelo baixado"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -692,7 +696,16 @@
     "followUpMessagePlaceholder": "Sudah dicek promonya?",
     "followUpHint": "One follow-up per device batch, sent to the same recipients after the delay. Variables {name} and {var1} work per recipient.",
     "followUpsCreated": "{{count}} follow-up(s) created",
-    "viewFollowUps": "View follow ups"
+    "viewFollowUps": "View follow ups",
+    "waContactsTitle": "Contatos do WhatsApp — {{session}}",
+    "waContactSearch": "Buscar contato do WhatsApp",
+    "loadingWaContacts": "Carregando contatos do WhatsApp...",
+    "noWaContacts": "Nenhum contato do WhatsApp encontrado para esta sessão",
+    "waContactsNotReady": "Esta sessão não está conectada. Conecte-a para carregar seus contatos do WhatsApp.",
+    "waContactsLoadError": "Não foi possível carregar os contatos do WhatsApp desta sessão. Verifique a conexão e tente novamente.",
+    "downloadTemplateXlsx": "Baixar exemplo (XLSX)",
+    "downloadTemplateCsv": "Baixar exemplo (CSV)",
+    "spreadsheetHelp": "Colunas: name, phone, var1, var2 — telefone em dígitos internacionais (ex.: 6281234567890). Preencha o exemplo, envie-o ao Google Sheets, compartilhe como «Qualquer pessoa com o link» e cole o link abaixo. Os marcadores name, var1 e var2 da sua mensagem são substituídos por destinatário."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -748,7 +761,14 @@
       "importSubmit": "Import",
       "importNoFile": "Choose a spreadsheet file to import",
       "importNoGroupForSend": "Select a group to send to after import",
-      "importEmpty": "Import created no contacts and the selected group is empty"
+      "importEmpty": "Import created no contacts and the selected group is empty",
+      "importFromWhatsApp": "Importar do WhatsApp",
+      "waImportTitle": "Importar do WhatsApp",
+      "waImportSession": "Sessão de origem",
+      "waImportHint": "Importa apenas os contatos da agenda da sessão conectada escolhida. Contatos que já estão na agenda são ignorados e nunca sobrescritos; os novos contatos são marcados com a sessão de origem.",
+      "waImportSubmit": "Importar contatos",
+      "waImportNoSession": "Nenhuma sessão conectada disponível. Conecte uma sessão primeiro.",
+      "waImportResult": "Importado de {{session}}: {{created}} criados, {{skipped}} ignorados de {{total}} contatos."
     },
     "group": {
       "addTitle": "Add Group",
@@ -784,7 +804,8 @@
       "imported": "Spreadsheet imported",
       "exported": "Export downloaded",
       "templateDownloaded": "Template downloaded",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "waImported": "Contatos do WhatsApp importados"
     }
   },
   "templates": {
@@ -1156,7 +1177,17 @@
     "addBtn": "Adicionar usuário",
     "addTitle": "Criar usuário",
     "columns": {
-      "allowedSessions": "Sessões permitidas"
+      "allowedSessions": "Sessões permitidas",
+      "email": "E-mail"
+    },
+    "email": {
+      "label": "E-mail",
+      "placeholder": "ex. budi@example.com",
+      "hint": "Opcional. Os e-mails de alerta de desconexão são enviados para este endereço; deixe vazio para nenhum."
+    },
+    "errors": {
+      "emailInvalid": "Insira um endereço de e-mail válido.",
+      "emailDuplicate": "Este endereço de e-mail já é usado por outro usuário."
     }
   },
   "messagesHistory": {
@@ -2182,6 +2213,58 @@
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
       "knowledgeUpdated": "Knowledge entry updated"
+    }
+  },
+  "emailSettings": {
+    "title": "Configurações de e-mail",
+    "subtitle": "Configurações SMTP para e-mails de alerta de desconexão",
+    "form": {
+      "title": "Configuração SMTP",
+      "enabledBadge": "Ativado",
+      "disabledBadge": "Desativado",
+      "enabled": "Ativar alertas por e-mail",
+      "enabledHint": "Enviar um e-mail quando uma sessão do WhatsApp desconectar",
+      "hostPlaceholder": "ex. smtp.gmail.com",
+      "secure": "Conexão segura (TLS/SSL)",
+      "secureHint": "Use TLS/SSL implícito, geralmente a porta 465. Desative para STARTTLS, geralmente a porta 587.",
+      "usernamePlaceholder": "Usuário SMTP",
+      "passwordPlaceholder": "Insira a senha SMTP",
+      "removePassword": "Remover senha",
+      "keepPassword": "Manter senha",
+      "passwordWillBeRemoved": "A senha salva será removida ao salvar.",
+      "passwordSetHint": "Uma senha está salva. Deixe vazio para mantê-la ou digite uma nova para substituí-la.",
+      "passwordHint": "Nenhuma senha salva ainda. Deixe vazio se o servidor SMTP não precisar de autenticação.",
+      "fromName": "Nome do remetente",
+      "fromNamePlaceholder": "ex. Alertas OpenWA",
+      "fromAddress": "Endereço do remetente",
+      "fromAddressPlaceholder": "ex. alerts@example.com",
+      "cooldown": "Intervalo entre alertas (minutos)",
+      "cooldownHint": "Minutos mínimos entre dois e-mails de alerta para a mesma sessão. 0 envia todos os alertas.",
+      "save": "Salvar configurações",
+      "envOverrideNote": "Definido por uma variável de ambiente — alterações aqui só terão efeito quando essa variável for removida.",
+      "fromAddressHint": "Deixe vazio para enviar a partir do usuário SMTP."
+    },
+    "test": {
+      "title": "Enviar e-mail de teste",
+      "hint": "Envia uma mensagem de teste com as configurações salvas. Salve suas alterações primeiro e depois teste.",
+      "recipient": "Destinatário",
+      "recipientPlaceholder": "ex. voce@example.com",
+      "send": "Enviar teste",
+      "success": "E-mail de teste enviado",
+      "failed": "Falha no e-mail de teste"
+    },
+    "errors": {
+      "hostRequired": "Insira o host SMTP.",
+      "portRange": "A porta deve ser um número inteiro entre 1 e 65535.",
+      "fromAddressInvalid": "Insira um endereço de remetente válido.",
+      "cooldownRange": "O intervalo deve ser um número inteiro de minutos entre 0 e 1440.",
+      "testRecipientRequired": "Insira o endereço do destinatário de teste.",
+      "testRecipientInvalid": "Insira um endereço válido para o destinatário de teste.",
+      "passwordBlank": "A senha não pode ser só espaços. Deixe vazio para manter a senha salva."
+    },
+    "toasts": {
+      "saved": "Configurações de e-mail salvas",
+      "actionFailed": "Ação falhou: {{message}}"
     }
   }
 }

@@ -74,7 +74,8 @@
     "autoreply": "Autoreply",
     "rotator": "Rotator",
     "flow": "Flow",
-    "ai": "AI Reply"
+    "ai": "AI Reply",
+    "emailSettings": "הגדרות דוא״ל"
   },
   "errorBoundary": {
     "title": "משהו השתבש",
@@ -590,7 +591,8 @@
       "group": "Group",
       "waGroup": "Whatsapp Group",
       "import": "Import",
-      "spreadsheet": "Spreadsheet"
+      "spreadsheet": "Spreadsheet",
+      "waContacts": "אנשי קשר בוואטסאפ"
     },
     "country": "Country",
     "inputPlaceholder": "1 number per line\n081234567890|Budi|Jakarta\n081234567891|Sari|Bandung",
@@ -760,7 +762,8 @@
       "recurringFrom": "Choose the annual start date",
       "recurringRange": "The From date must be before the To date",
       "followUpDelay": "Follow-up delay must be between 0.01 and 8760 hours",
-      "followUpMessage": "Enter the follow-up message"
+      "followUpMessage": "Enter the follow-up message",
+      "noWaContact": "בחרו לפחות איש קשר אחד בוואטסאפ"
     },
     "toasts": {
       "sent": "Send started",
@@ -772,7 +775,8 @@
       "runStarted": "Recurring send started",
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "templateDownloaded": "התבנית הורדה"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -782,7 +786,16 @@
     "followUpMessagePlaceholder": "Sudah dicek promonya?",
     "followUpHint": "One follow-up per device batch, sent to the same recipients after the delay. Variables {name} and {var1} work per recipient.",
     "followUpsCreated": "{{count}} follow-up(s) created",
-    "viewFollowUps": "View follow ups"
+    "viewFollowUps": "View follow ups",
+    "waContactsTitle": "אנשי קשר בוואטסאפ — {{session}}",
+    "waContactSearch": "חיפוש איש קשר בוואטסאפ",
+    "loadingWaContacts": "טוען אנשי קשר בוואטסאפ...",
+    "noWaContacts": "לא נמצאו אנשי קשר בוואטסאפ עבור הפעלה זו",
+    "waContactsNotReady": "ההפעלה הזו אינה מחוברת. חברו אותה כדי לטעון את אנשי הקשר בוואטסאפ שלה.",
+    "waContactsLoadError": "לא ניתן לטעון את אנשי הקשר בוואטסאפ עבור הפעלה זו. בדקו את החיבור ונסו שוב.",
+    "downloadTemplateXlsx": "הורדת דוגמה (XLSX)",
+    "downloadTemplateCsv": "הורדת דוגמה (CSV)",
+    "spreadsheetHelp": "עמודות: name, phone, var1, var2 — טלפון בספרות בינלאומיות (למשל 6281234567890). מלאו את הדוגמה, העלו אותה ל-Google Sheets, שתפו אותה כ«כל מי שיש לו את הקישור» והדביקו את הקישור למטה. מצייני המיקום name, var1 ו-var2 בהודעה שלכם מוחלפים עבור כל נמען."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -838,7 +851,14 @@
       "importSubmit": "Import",
       "importNoFile": "Choose a spreadsheet file to import",
       "importNoGroupForSend": "Select a group to send to after import",
-      "importEmpty": "Import created no contacts and the selected group is empty"
+      "importEmpty": "Import created no contacts and the selected group is empty",
+      "importFromWhatsApp": "ייבוא מוואטסאפ",
+      "waImportTitle": "ייבוא מוואטסאפ",
+      "waImportSession": "הפעלת מקור",
+      "waImportHint": "מייבא רק את אנשי הקשר מספר הכתובות של ההפעלה המחוברת שנבחרה. אנשי קשר שכבר נמצאים בספר הטלפונים מדולגים ולעולם אינם נדרסים; אנשי קשר חדשים מסומנים בהפעלת המקור שלהם.",
+      "waImportSubmit": "ייבוא אנשי קשר",
+      "waImportNoSession": "אין הפעלה מחוברת זמינה. חברו תחילה הפעלה.",
+      "waImportResult": "יובא מ{{session}}: נוצרו {{created}}, דולגו {{skipped}} מתוך {{total}} אנשי קשר."
     },
     "group": {
       "addTitle": "Add Group",
@@ -874,7 +894,8 @@
       "imported": "Spreadsheet imported",
       "exported": "Export downloaded",
       "templateDownloaded": "Template downloaded",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "waImported": "אנשי הקשר בוואטסאפ יובאו"
     }
   },
   "infrastructure": {
@@ -1158,7 +1179,17 @@
     "addBtn": "הוסף משתמש",
     "addTitle": "צור משתמש",
     "columns": {
-      "allowedSessions": "סשנים מורשים"
+      "allowedSessions": "סשנים מורשים",
+      "email": "דוא״ל"
+    },
+    "email": {
+      "label": "דוא״ל",
+      "placeholder": "לדוגמה budi@example.com",
+      "hint": "אופציונלי. הודעות התראה על ניתוק נשלחות לכתובת זו; השאר ריק כדי לא לשלוח."
+    },
+    "errors": {
+      "emailInvalid": "הזן כתובת דוא״ל תקפה.",
+      "emailDuplicate": "כתובת דוא״ל זו כבר בשימוש של משתמש אחר."
     }
   },
   "messagesHistory": {
@@ -2184,6 +2215,58 @@
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
       "knowledgeUpdated": "Knowledge entry updated"
+    }
+  },
+  "emailSettings": {
+    "title": "הגדרות דוא״ל",
+    "subtitle": "הגדרות SMTP להודעות התראה על ניתוק",
+    "form": {
+      "title": "הגדרות SMTP",
+      "enabledBadge": "מופעל",
+      "disabledBadge": "מושבת",
+      "enabled": "הפעל התראות דוא״ל",
+      "enabledHint": "שלח דוא״ל כאשר הפעלת WhatsApp מתנתקת",
+      "hostPlaceholder": "לדוגמה smtp.gmail.com",
+      "secure": "חיבור מאובטח (TLS/SSL)",
+      "secureHint": "השתמש ב-TLS/SSL מרומז, בדרך כלל יציאה 465. כבה עבור STARTTLS, בדרך כלל יציאה 587.",
+      "usernamePlaceholder": "שם משתמש SMTP",
+      "passwordPlaceholder": "הזן את סיסמת ה-SMTP",
+      "removePassword": "הסר סיסמה",
+      "keepPassword": "השאר סיסמה",
+      "passwordWillBeRemoved": "הסיסמה השמורה תוסר בעת השמירה.",
+      "passwordSetHint": "יש סיסמה שמורה. השאר ריק כדי לשמור עליה, או הקלד חדשה כדי להחליפה.",
+      "passwordHint": "עדיין אין סיסמה שמורה. השאר ריק אם שרת ה-SMTP אינו דורש אימות.",
+      "fromName": "שם השולח",
+      "fromNamePlaceholder": "לדוגמה התראות OpenWA",
+      "fromAddress": "כתובת השולח",
+      "fromAddressPlaceholder": "לדוגמה alerts@example.com",
+      "cooldown": "השהיה בין התראות (דקות)",
+      "cooldownHint": "מספר הדקות המינימלי בין שתי הודעות התראה לאותה הפעלה. 0 שולח כל התראה.",
+      "save": "שמור הגדרות",
+      "envOverrideNote": "נקבע על ידי משתנה סביבה — שינויים כאן לא ייכנסו לתוקף עד שהמשתנה יוסר.",
+      "fromAddressHint": "השאר ריק כדי לשלוח משם משתמש ה-SMTP במקום זאת."
+    },
+    "test": {
+      "title": "שלח דוא״ל בדיקה",
+      "hint": "שולח הודעת בדיקה אחת עם ההגדרות השמורות. שמור תחילה את השינויים ולאחר מכן בדוק.",
+      "recipient": "נמען",
+      "recipientPlaceholder": "לדוגמה you@example.com",
+      "send": "שלח בדיקה",
+      "success": "דוא״ל הבדיקה נשלח",
+      "failed": "דוא״ל הבדיקה נכשל"
+    },
+    "errors": {
+      "hostRequired": "הזן את שרת ה-SMTP.",
+      "portRange": "היציאה חייבת להיות מספר שלם בין 1 ל-65535.",
+      "fromAddressInvalid": "הזן כתובת שולח תקפה.",
+      "cooldownRange": "ההשהיה חייבת להיות מספר שלם של דקות בין 0 ל-1440.",
+      "testRecipientRequired": "הזן את כתובת נמען הבדיקה.",
+      "testRecipientInvalid": "הזן כתובת תקפה לנמען הבדיקה.",
+      "passwordBlank": "הסיסמה אינה יכולה להיות רווחים בלבד. השאר ריק כדי לשמור על הסיסמה השמורה."
+    },
+    "toasts": {
+      "saved": "הגדרות הדוא״ל נשמרו",
+      "actionFailed": "הפעולה נכשלה: {{message}}"
     }
   }
 }

@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
+  Download,
   Loader2,
   Play,
   RotateCcw,
@@ -44,6 +45,19 @@ import {
   useSessionGroupsQuery,
   useUpdateRecurringScheduleMutation,
 } from '../hooks/queries';
+import {
+  buildWaContactsTarget,
+  deselectFilteredWaContacts,
+  filterWaContacts,
+  isSessionReady,
+  selectAllFilteredWaContacts,
+  selectableWaContacts,
+  spreadsheetTemplateFilename,
+  toggleWaContactSelection,
+  useSessionWaContactsQuery,
+  waContactDigits,
+  waContactDisplayName,
+} from '../hooks/wa-contacts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
@@ -53,7 +67,7 @@ import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../util
 import { buildSendFollowUp, validateSendFollowUp } from '../utils/sfcForms';
 import './Send.css';
 
-type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'import' | 'spreadsheet';
+type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'waContacts' | 'import' | 'spreadsheet';
 type FileKind = 'input' | 'pdf';
 type ScheduleKind = 'schedule' | 'split';
 type MessageKind = 'input' | 'template' | 'poll';
@@ -72,6 +86,17 @@ type TemplateOption = MessageTemplate & { sessionName: string };
 
 const TERMINAL_BATCH_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const NEW_GROUP_VALUE = '__new__';
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 
 function formatDateTime(value: string | null | undefined, language: string): string {
   if (!value) return '—';
@@ -115,6 +140,9 @@ export function Send() {
   const [groupId, setGroupId] = useState('');
   const [waSessionId, setWaSessionId] = useState('');
   const [waGroupId, setWaGroupId] = useState('');
+  const [waContactSearch, setWaContactSearch] = useState('');
+  const [selectedWaContactIds, setSelectedWaContactIds] = useState<string[]>([]);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importGroupId, setImportGroupId] = useState('');
   const [importNewGroupName, setImportNewGroupName] = useState('');
@@ -177,6 +205,18 @@ export function Send() {
   );
   const allContactsQuery = usePhonebookContactsQuery({ page: 1, limit: 1 });
   const waGroupsQuery = useSessionGroupsQuery(waSessionId, targetKind === 'waGroup');
+  const waSession = sessions.find(session => session.id === waSessionId);
+  // Contacts load only for the chosen session, and only while it is connected — a not-ready
+  // session shows a clear empty state instead of a raw "session not started" error.
+  const waContactsQuery = useSessionWaContactsQuery(
+    waSessionId,
+    targetKind === 'waContacts' && isSessionReady(waSession),
+  );
+  const waSelectableContacts = useMemo(() => selectableWaContacts(waContactsQuery.data ?? []), [waContactsQuery.data]);
+  const waFilteredContacts = useMemo(
+    () => filterWaContacts(waSelectableContacts, waContactSearch),
+    [waSelectableContacts, waContactSearch],
+  );
   const pollTemplatesQuery = usePollTemplatesQuery();
   const pollTemplates = useMemo(() => pollTemplatesQuery.data ?? [], [pollTemplatesQuery.data]);
   const recurringQuery = useRecurringSchedulesQuery();
@@ -268,6 +308,11 @@ export function Send() {
       setWaSessionId(sessionId);
       setWaGroupId(searchParams.get('groupId') ?? '');
       if (sessionId) setSelectedSessionIds([sessionId]);
+    } else if (target === 'waContacts') {
+      const sessionId = searchParams.get('sessionId') ?? '';
+      setTargetKind('waContacts');
+      setWaSessionId(sessionId);
+      if (sessionId) setSelectedSessionIds([sessionId]);
     }
   }, [searchParams]);
 
@@ -333,6 +378,49 @@ export function Send() {
     );
   };
 
+  // WA targets are bound to ONE session: switching the source session reloads its list and
+  // clears every pick made under the previous session, so contacts never mix across devices.
+  const handleWaSessionChange = (sessionId: string) => {
+    setWaSessionId(sessionId);
+    setWaGroupId('');
+    setSelectedWaContactIds([]);
+    setWaContactSearch('');
+  };
+
+  const toggleWaContact = (contactId: string) => {
+    setSelectedWaContactIds(previous => toggleWaContactSelection(previous, contactId));
+  };
+
+  const handleDownloadSpreadsheetTemplate = async (format: 'xlsx' | 'csv') => {
+    setDownloadingTemplate(true);
+    try {
+      const blob = await sendApi.spreadsheetTemplateBlob(format);
+      downloadBlob(blob, spreadsheetTemplateFilename(format));
+      toast.success(t('send.toasts.templateDownloaded'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleDownloadImportTemplate = async (format: 'xlsx' | 'csv') => {
+    setDownloadingTemplate(true);
+    try {
+      const blob = await phonebookApi.importTemplateBlob(format);
+      downloadBlob(blob, `phonebook-import-template.${format}`);
+      toast.success(t('send.toasts.templateDownloaded'));
+    } catch (err) {
+      toast.error(
+        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
+      );
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
   const toggleRecurringDay = (day: number) => {
     setRecDays(previous => (previous.includes(day) ? previous.filter(value => value !== day) : [...previous, day]));
   };
@@ -374,6 +462,9 @@ export function Send() {
     if (targetKind === 'allContacts' && totalContacts === 0) return t('send.errors.noTarget');
     if (targetKind === 'group' && !groupId) return t('send.errors.noGroup');
     if (targetKind === 'waGroup' && (!waSessionId || !waGroupId)) return t('send.errors.noWaGroup');
+    if (targetKind === 'waContacts' && (!waSessionId || selectedWaContactIds.length === 0)) {
+      return t('send.errors.noWaContact');
+    }
     if (targetKind === 'import') {
       if (!importFile) return t('send.errors.noImportFile');
       if (importGroupId === NEW_GROUP_VALUE ? !importNewGroupName.trim() : !importGroupId) {
@@ -459,6 +550,7 @@ export function Send() {
     let contactIds: string[] | undefined;
     let payloadGroupId: string | undefined;
     let waGroup: UnifiedSendPayload['waGroup'];
+    let waContacts: UnifiedSendPayload['waContacts'];
     let payloadSpreadsheetUrl: string | undefined;
 
     if (targetKind === 'input') {
@@ -480,6 +572,9 @@ export function Send() {
     } else if (targetKind === 'waGroup') {
       targetSource = 'waGroup';
       waGroup = { sessionId: waSessionId, groupId: waGroupId };
+    } else if (targetKind === 'waContacts') {
+      targetSource = 'waContacts';
+      waContacts = buildWaContactsTarget(waSessionId, selectedWaContactIds);
     } else if (targetKind === 'spreadsheet') {
       targetSource = 'spreadsheet';
       payloadSpreadsheetUrl = spreadsheetUrl.trim();
@@ -562,6 +657,7 @@ export function Send() {
       ...(contactIds ? { contactIds } : {}),
       ...(payloadGroupId ? { groupId: payloadGroupId } : {}),
       ...(waGroup ? { waGroup } : {}),
+      ...(waContacts ? { waContacts } : {}),
       ...(payloadSpreadsheetUrl ? { spreadsheetUrl: payloadSpreadsheetUrl } : {}),
       ...(targetKind === 'input' || targetKind === 'spreadsheet' ? { countryCode } : {}),
       message,
@@ -622,6 +718,8 @@ export function Send() {
     setSelectedContactIds([]);
     setGroupId('');
     setWaGroupId('');
+    setWaContactSearch('');
+    setSelectedWaContactIds([]);
     setImportFile(null);
     setImportGroupId('');
     setImportNewGroupName('');
@@ -747,6 +845,7 @@ export function Send() {
     { value: 'allContacts', label: t('send.targets.allContacts') },
     { value: 'group', label: t('send.targets.group') },
     { value: 'waGroup', label: t('send.targets.waGroup') },
+    { value: 'waContacts', label: t('send.targets.waContacts') },
     { value: 'import', label: t('send.targets.import') },
     { value: 'spreadsheet', label: t('send.targets.spreadsheet') },
   ];
@@ -957,10 +1056,7 @@ export function Send() {
                 <select
                   id="send-wa-session"
                   value={waSessionId}
-                  onChange={event => {
-                    setWaSessionId(event.target.value);
-                    setWaGroupId('');
-                  }}
+                  onChange={event => handleWaSessionChange(event.target.value)}
                   disabled={!canWrite}
                 >
                   <option value="">{t('send.selectSession')}</option>
@@ -995,11 +1091,118 @@ export function Send() {
             </div>
           )}
 
+          {targetKind === 'waContacts' && (
+            <div className="send-panel">
+              <div className="send-field">
+                <label htmlFor="send-wa-contacts-session">{t('send.session')}</label>
+                <select
+                  id="send-wa-contacts-session"
+                  value={waSessionId}
+                  onChange={event => handleWaSessionChange(event.target.value)}
+                  disabled={!canWrite}
+                >
+                  <option value="">{t('send.selectSession')}</option>
+                  {sessions.map(session => (
+                    <option key={session.id} value={session.id}>
+                      {session.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {waSession && <p className="send-info">{t('send.waContactsTitle', { session: waSession.name })}</p>}
+              {!waSessionId ? (
+                <p className="send-hint">{t('send.selectSession')}</p>
+              ) : !isSessionReady(waSession) ? (
+                <p className="send-hint">{t('send.waContactsNotReady')}</p>
+              ) : (
+                <>
+                  <div className="send-search">
+                    <Search size={16} />
+                    <input
+                      value={waContactSearch}
+                      onChange={event => setWaContactSearch(event.target.value)}
+                      placeholder={t('send.waContactSearch')}
+                      aria-label={t('send.waContactSearch')}
+                      disabled={!canWrite}
+                    />
+                  </div>
+                  <div className="send-multiselect-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() =>
+                        setSelectedWaContactIds(previous => selectAllFilteredWaContacts(previous, waFilteredContacts))
+                      }
+                      disabled={!canWrite || waFilteredContacts.length === 0}
+                    >
+                      {t('send.selectAll')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() =>
+                        setSelectedWaContactIds(previous => deselectFilteredWaContacts(previous, waFilteredContacts))
+                      }
+                      disabled={!canWrite || selectedWaContactIds.length === 0}
+                    >
+                      {t('send.selectNone')}
+                    </button>
+                  </div>
+                  <p className="send-hint">{t('send.contactsSelected', { count: selectedWaContactIds.length })}</p>
+                  <div className="send-option-list bordered">
+                    {waContactsQuery.isLoading ? (
+                      <p className="send-hint">{t('send.loadingWaContacts')}</p>
+                    ) : waContactsQuery.isError ? (
+                      <p className="send-hint">{t('send.waContactsLoadError')}</p>
+                    ) : waFilteredContacts.length === 0 ? (
+                      <p className="send-hint">{t('send.noWaContacts')}</p>
+                    ) : (
+                      waFilteredContacts.map(contact => (
+                        <label key={contact.id} className="send-check-row">
+                          <input
+                            type="checkbox"
+                            checked={selectedWaContactIds.includes(contact.id)}
+                            onChange={() => toggleWaContact(contact.id)}
+                            disabled={!canWrite}
+                          />
+                          <span className="send-check-main">
+                            <span>{waContactDisplayName(contact)}</span>
+                            <small>{waContactDigits(contact)}</small>
+                          </span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {targetKind === 'import' && (
             <div className="send-panel">
               <p className="send-info">
                 <strong>{t('send.spreadsheetImport')}</strong> — {t('send.importFormat')}
               </p>
+              <div className="send-template-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void handleDownloadImportTemplate('xlsx')}
+                  disabled={downloadingTemplate}
+                >
+                  {downloadingTemplate ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                  {t('send.downloadTemplateXlsx')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void handleDownloadImportTemplate('csv')}
+                  disabled={downloadingTemplate}
+                >
+                  <Download size={16} />
+                  {t('send.downloadTemplateCsv')}
+                </button>
+              </div>
               <div className="send-grid two">
                 <div className="send-field">
                   <label htmlFor="send-import-file">{t('send.importFile')}</label>
@@ -1079,6 +1282,27 @@ export function Send() {
 
           {targetKind === 'spreadsheet' && (
             <div className="send-panel">
+              <div className="send-template-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void handleDownloadSpreadsheetTemplate('xlsx')}
+                  disabled={downloadingTemplate}
+                >
+                  {downloadingTemplate ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                  {t('send.downloadTemplateXlsx')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void handleDownloadSpreadsheetTemplate('csv')}
+                  disabled={downloadingTemplate}
+                >
+                  <Download size={16} />
+                  {t('send.downloadTemplateCsv')}
+                </button>
+              </div>
+              <p className="send-hint">{t('send.spreadsheetHelp')}</p>
               <div className="send-field">
                 <label htmlFor="send-spreadsheet-url">{t('send.spreadsheetUrl')}</label>
                 <input

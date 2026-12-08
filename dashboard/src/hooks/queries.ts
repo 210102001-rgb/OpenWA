@@ -9,6 +9,7 @@ import {
   pluginInstancesApi,
   statsApi,
   userApi,
+  emailSettingsApi,
   messageApi,
   contactApi,
   phonebookApi,
@@ -45,6 +46,7 @@ import {
   type FlowCreatePayload,
   type FlowUpdatePayload,
   type SimulateFlowPayload,
+  type EmailSettingsPayload,
   type AiConfigPayload,
   type AiTestHistoryItem,
   type KnowledgeEntryPayload,
@@ -61,6 +63,7 @@ export const queryKeys = {
   webhooks: ['webhooks'] as const,
   templates: (sessionId: string) => ['sessions', sessionId, 'templates'] as const,
   users: ['users'] as const,
+  emailSettings: ['settings', 'email'] as const,
   logs: (params: { severity?: string; page: number; limit: number }) => ['logs', params] as const,
   apiCallLogs: (params: { method?: string; statusCode?: number; sessionId?: string; page: number; limit: number }) =>
     ['apiCallLogs', params] as const,
@@ -399,6 +402,7 @@ export function useCreateUserMutation() {
       username: string;
       password?: string;
       displayName?: string;
+      email?: string | null;
       role: string;
       allowedSessions?: string[];
     }) => userApi.create(data),
@@ -437,6 +441,36 @@ export function useUserApiKeyQuery(userId: string | null) {
     queryFn: () => userApi.getApiKey(userId as string),
     enabled: !!userId,
     staleTime: 30_000,
+  });
+}
+
+// ── Email Settings Queries ────────────────────────────────────────────
+// /settings/email is ADMIN-only; a non-admin key gets 403 → don't retry, let the UI fall back gracefully.
+
+export function useEmailSettingsQuery() {
+  return useQuery({
+    queryKey: queryKeys.emailSettings,
+    queryFn: emailSettingsApi.get,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useUpdateEmailSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: EmailSettingsPayload) => emailSettingsApi.update(data),
+    onSuccess: settings => {
+      // Seed the cache with the server's normalized row so the form rehydrates
+      // from what was stored (and the typed password field clears).
+      queryClient.setQueryData(queryKeys.emailSettings, settings);
+    },
+  });
+}
+
+export function useTestEmailMutation() {
+  return useMutation({
+    mutationFn: (to: string) => emailSettingsApi.test(to),
   });
 }
 

@@ -271,6 +271,9 @@ export interface Contact {
   name?: string;
   pushName?: string;
   number?: string;
+  /** Saved in the account's address book (the backend always sends it; optional for older gateways). */
+  isMyContact?: boolean;
+  isBlocked?: boolean;
 }
 
 // Mirrors the backend engine GroupInfo (GET /sessions/:id/groups/:groupId) — only the fields
@@ -798,6 +801,10 @@ export const billingApi = {
 
 export const contactApi = {
   list: (sessionId: string) => request<Contact[]>(`/sessions/${sessionId}/contacts`),
+  // One page of a session's contacts (backend caps a page at 1000) — the WA-contacts picker
+  // pages through this so address books larger than one page are never truncated.
+  listPage: (sessionId: string, limit: number, offset: number) =>
+    request<Contact[]>(`/sessions/${sessionId}/contacts?limit=${limit}&offset=${offset}`),
 };
 
 // =============================================================================
@@ -1369,6 +1376,9 @@ export interface User {
   id: string;
   username: string;
   displayName?: string;
+  /** Alert/notification email; null when unset. Optional only because a dashboard can be
+   * served by a gateway that predates the field. */
+  email?: string | null;
   role: string;
   allowedSessions?: string[];
   isActive: boolean;
@@ -1397,6 +1407,8 @@ export const userApi = {
     username: string;
     password?: string;
     displayName?: string;
+    /** null (or omitted) = no email; a duplicate email answers 409, an empty string 400. */
+    email?: string | null;
     role: string;
     allowedSessions?: string[];
   }) =>
@@ -1417,6 +1429,70 @@ export const userApi = {
   delete: (id: string) => request<void>(`/auth/users/${id}`, { method: 'DELETE' }),
   getApiKey: (id: string) => request<UserApiKey | null>(`/auth/users/${id}/api-key`),
   rotateApiKey: (id: string) => request<RotatedUserApiKey>(`/auth/users/${id}/api-key/rotate`, { method: 'POST' }),
+};
+
+// =============================================================================
+// Email Settings API (SMTP config for disconnect alerts; admin only)
+// =============================================================================
+
+/** GET /settings/email shape (effective values: env overrides already merged in).
+ * The stored password is never returned — only whether one is set and its last 4
+ * characters, so the form can show a bullets+last4 placeholder. */
+export interface EmailSettings {
+  enabled: boolean;
+  host: string | null;
+  port: number;
+  /** Implicit TLS/SSL (typically port 465); false = plain/STARTTLS (typically 587). */
+  secure: boolean;
+  username: string | null;
+  passwordSet: boolean;
+  passwordLast4: string | null;
+  fromName: string | null;
+  /** Sender address; the backend falls back to the SMTP username when null. */
+  fromAddress: string | null;
+  /** Minimum minutes between two alert emails for the same session (0–1440). */
+  alertCooldownMinutes: number;
+  /** Field names an environment variable (SMTP_* / EMAIL_ENABLED) currently overrides;
+   * stored values for these stay shadowed until the variable is removed. Optional only
+   * because a dashboard can be served by a gateway that predates the field. */
+  envOverrides?: string[];
+}
+
+/**
+ * PUT /settings/email body: partial upsert. `password` is write-only — send it only when
+ * the admin typed a new one, send null to remove the stored password, omit it to leave
+ * the stored password untouched. The text fields clear with null too — blank strings
+ * are rejected with 400.
+ */
+export interface EmailSettingsPayload {
+  enabled?: boolean;
+  host?: string | null;
+  port?: number;
+  secure?: boolean;
+  username?: string | null;
+  password?: string | null;
+  fromName?: string | null;
+  fromAddress?: string | null;
+  alertCooldownMinutes?: number;
+}
+
+export interface EmailTestResult {
+  ok: boolean;
+  message: string;
+}
+
+export const emailSettingsApi = {
+  get: () => request<EmailSettings>('/settings/email'),
+  update: (data: EmailSettingsPayload) =>
+    request<EmailSettings>('/settings/email', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  test: (to: string) =>
+    request<EmailTestResult>('/settings/email/test', {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
 };
 
 // =============================================================================
@@ -1455,6 +1531,16 @@ export interface PhonebookImportResult {
   /** Duplicates (same normalized phone) skipped. */
   skipped: number;
   errors: { phone: string; reason: string }[];
+}
+
+export interface PhonebookWhatsAppImportResult {
+  created: number;
+  /** Already in the phonebook (never overwritten) plus contacts without a dialable number. */
+  skipped: number;
+  /** Address-book contacts considered (isMyContact only); created + skipped = total. */
+  total: number;
+  /** Source session name; created contacts carry it as their waSource variable. */
+  sessionName: string;
 }
 
 export const phonebookApi = {
@@ -1510,6 +1596,12 @@ export const phonebookApi = {
   },
   // The backend serves the XLSX template by default (Fonnte's Excel template layout).
   importTemplateBlob: (format: 'xlsx' | 'csv' = 'xlsx') => requestBlob(`/phonebook/import-template?format=${format}`),
+  // Import one connected session's WhatsApp address book; duplicates are skipped, never overwritten.
+  importFromWhatsApp: (sessionId: string) =>
+    request<PhonebookWhatsAppImportResult>('/phonebook/import-from-whatsapp', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
 };
 
 // =============================================================================
@@ -1556,7 +1648,7 @@ export const pollTemplatesApi = {
 // Unified Send + Recurring Schedules API (mirrors src/modules/send — Fonnte Send)
 // =============================================================================
 
-export type SendTargetSource = 'input' | 'contacts' | 'group' | 'waGroup' | 'spreadsheet';
+export type SendTargetSource = 'input' | 'contacts' | 'group' | 'waGroup' | 'waContacts' | 'spreadsheet';
 export type RecurringPeriod = 'daily' | 'weekly' | 'monthly' | 'annually';
 
 export interface SendTargetInput {
@@ -1589,6 +1681,8 @@ export interface UnifiedSendPayload {
   contactIds?: string[];
   groupId?: string;
   waGroup?: { sessionId: string; groupId: string };
+  /** WhatsApp contacts of one session, by contact id (targetSource waContacts). */
+  waContacts?: { sessionId: string; contactIds: string[] };
   spreadsheetUrl?: string;
   countryCode?: string;
   message: {
@@ -1634,6 +1728,9 @@ export const sendApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  // Example spreadsheet for the spreadsheet target source (header name,phone,var1,var2).
+  spreadsheetTemplateBlob: (format: 'xlsx' | 'csv' = 'xlsx') =>
+    requestBlob(`/messages/send/spreadsheet-template?format=${format}`),
 };
 
 export interface RecurringSchedule {

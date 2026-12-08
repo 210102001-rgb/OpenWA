@@ -20,7 +20,9 @@ import {
   type PhonebookContact,
   type PhonebookGroup,
   type PhonebookImportResult,
+  type PhonebookWhatsAppImportResult,
 } from '../services/api';
+import { isSessionReady, useImportFromWhatsAppMutation } from '../hooks/wa-contacts';
 import {
   queryKeys,
   useCreatePhonebookContactsMutation,
@@ -110,6 +112,10 @@ export function Phonebook() {
   const [importResult, setImportResult] = useState<PhonebookImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [waImportOpen, setWaImportOpen] = useState(false);
+  const [waImportSessionId, setWaImportSessionId] = useState('');
+  const [waImportResult, setWaImportResult] = useState<PhonebookWhatsAppImportResult | null>(null);
+  const [waImportError, setWaImportError] = useState<string | null>(null);
 
   // Group tab state
   const [newGroupName, setNewGroupName] = useState('');
@@ -148,6 +154,7 @@ export function Phonebook() {
   const updateContactMutation = useUpdatePhonebookContactMutation();
   const deleteContactMutation = useDeletePhonebookContactMutation();
   const importMutation = useImportPhonebookContactsMutation();
+  const waImportMutation = useImportFromWhatsAppMutation();
   const createGroupMutation = useCreatePhonebookGroupMutation();
   const updateGroupMutation = useUpdatePhonebookGroupMutation();
   const deleteGroupMutation = useDeletePhonebookGroupMutation();
@@ -278,6 +285,31 @@ export function Phonebook() {
       }
     } catch (err) {
       setImportError(err instanceof Error ? err.message : t('common.unknownError'));
+    }
+  };
+
+  // Only connected sessions can supply contacts; the import is bound to the one chosen here.
+  const readySessions = sessions.filter(session => isSessionReady(session));
+
+  const openWaImport = () => {
+    setWaImportResult(null);
+    setWaImportError(null);
+    setWaImportSessionId(readySessions[0]?.id ?? '');
+    setWaImportOpen(true);
+  };
+
+  const handleWaImport = async () => {
+    setWaImportError(null);
+    if (!waImportSessionId) {
+      setWaImportError(t('phonebook.contact.waImportNoSession'));
+      return;
+    }
+    try {
+      const result = await waImportMutation.mutateAsync(waImportSessionId);
+      setWaImportResult(result);
+      toast.success(t('phonebook.toasts.waImported'));
+    } catch (err) {
+      setWaImportError(err instanceof Error ? err.message : t('common.unknownError'));
     }
   };
 
@@ -493,6 +525,10 @@ export function Phonebook() {
                 >
                   <Upload size={16} />
                   {t('phonebook.contact.import')}
+                </button>
+                <button type="button" className="btn-secondary" onClick={openWaImport} disabled={!canWrite}>
+                  <Users size={16} />
+                  {t('phonebook.contact.importFromWhatsApp')}
                 </button>
                 <button
                   type="button"
@@ -904,6 +940,69 @@ export function Phonebook() {
               </p>
             )}
             {importResult && renderImportResult(importResult)}
+          </div>
+        </Modal>
+      )}
+
+      {waImportOpen && (
+        <Modal
+          open
+          onClose={() => setWaImportOpen(false)}
+          title={t('phonebook.contact.waImportTitle')}
+          closeLabel={t('common.close')}
+          footer={
+            <>
+              <button type="button" className="btn-secondary" onClick={() => setWaImportOpen(false)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void handleWaImport()}
+                disabled={!canWrite || waImportMutation.isPending || !waImportSessionId}
+              >
+                {waImportMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Users size={18} />}
+                {t('phonebook.contact.waImportSubmit')}
+              </button>
+            </>
+          }
+        >
+          <div className="pb-stack">
+            <p className="pb-hint">{t('phonebook.contact.waImportHint')}</p>
+            <div className="pb-field">
+              <label htmlFor="pb-wa-import-session">{t('phonebook.contact.waImportSession')}</label>
+              <select
+                id="pb-wa-import-session"
+                value={waImportSessionId}
+                onChange={event => setWaImportSessionId(event.target.value)}
+                disabled={readySessions.length === 0}
+              >
+                <option value="">{t('phonebook.waGroup.selectSession')}</option>
+                {readySessions.map(session => (
+                  <option key={session.id} value={session.id}>
+                    {session.name}
+                  </option>
+                ))}
+              </select>
+              {readySessions.length === 0 && <p className="pb-hint">{t('phonebook.contact.waImportNoSession')}</p>}
+            </div>
+            {waImportError && (
+              <p className="pb-error" role="alert">
+                {waImportError}
+              </p>
+            )}
+            {waImportResult && (
+              <div className="pb-result" aria-live="polite">
+                <p>
+                  {t('phonebook.contact.waImportResult', {
+                    session: waImportResult.sessionName,
+                    created: waImportResult.created,
+                    skipped: waImportResult.skipped,
+                    total: waImportResult.total,
+                  })}
+                </p>
+              </div>
+            )}
           </div>
         </Modal>
       )}
