@@ -617,6 +617,63 @@
   color: var(--text-muted);
 }
 
+/* Status-driven QR modal panels (connected / timeout / failed / disconnected / …) */
+.sessions-page .qr-status-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1rem;
+}
+
+.sessions-page .qr-status-panel h3 {
+  margin: 0;
+}
+
+.sessions-page .qr-status-panel p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+  max-width: 24rem;
+}
+
+.sessions-page .qr-status-icon.success {
+  color: var(--success);
+}
+
+.sessions-page .qr-status-icon.warning {
+  color: var(--warning);
+}
+
+.sessions-page .qr-status-icon.error {
+  color: var(--error);
+}
+
+.sessions-page .qr-status-detail {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.sessions-page .qr-status-detail.error {
+  color: var(--error);
+}
+
+.sessions-page .qr-status-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.sessions-page .qr-status-actions .btn-primary,
+.sessions-page .qr-status-actions .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
 .sessions-page .spin-slow {
   animation: spin 2s linear infinite;
 }

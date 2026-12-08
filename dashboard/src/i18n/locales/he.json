@@ -205,7 +205,11 @@
       "preparing": "מכין קוד QR...",
       "showQr": "הצגת QR",
       "loading": "טוען...",
-      "scanToConnect": "יש לסרוק את ה-QR כדי להתחבר"
+      "scanToConnect": "יש לסרוק את ה-QR כדי להתחבר",
+      "timeoutTitle": "קוד ה-QR עדיין לא זמין",
+      "timeoutDesc": "ההפעלה עדיין לא יצרה קוד QR. נסה שוב או בדוק את מצב ההפעלה.",
+      "unavailableTitle": "ההפעלה לא נמצאה",
+      "unavailableDesc": "ההפעלה הזו כבר לא קיימת. סגור חלון זה ורענן את רשימת ההפעלות."
     },
     "details": {
       "title": "פרטי Session",
