@@ -1,10 +1,20 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Repository } from 'typeorm';
 import { PhonebookGroup } from './entities/phonebook-group.entity';
 import { PhonebookContact } from './entities/phonebook-contact.entity';
 import { ActorContext } from '../auth/actor-context';
-import { DEFAULT_COUNTRY_CODE, normalizePhone } from './phone.util';
+import { SessionService } from '../session/session.service';
+import { Session, SessionStatus } from '../session/entities/session.entity';
+import { ContactService } from '../contact/contact.service';
+import { Contact } from '../../engine/interfaces/whatsapp-engine.interface';
+import { DEFAULT_COUNTRY_CODE, normalizePhone, waContactPhone } from './phone.util';
 import { parseContactRows, toCsv } from './csv.util';
 import { buildContactsXlsx, buildImportTemplateXlsx, isXlsxBuffer, parseXlsxContactRows } from './xlsx.util';
 import { createLogger } from '../../common/services/logger.service';
@@ -21,6 +31,16 @@ export interface CreateContactsResult {
   created: number;
   skipped: number;
   errors: Array<{ phone: string; reason: string }>;
+}
+
+export interface WhatsAppImportResult {
+  created: number;
+  /** Duplicates (same normalized phone, never overwritten) plus contacts without a dialable number. */
+  skipped: number;
+  /** Address-book contacts considered (isMyContact only); created + skipped = total. */
+  total: number;
+  /** Source session name; created contacts carry it as their `waSource` variable. */
+  sessionName: string;
 }
 
 export interface PhonebookGroupView extends PhonebookGroup {
@@ -52,6 +72,8 @@ export class PhonebookService {
     private readonly groupRepository: Repository<PhonebookGroup>,
     @InjectRepository(PhonebookContact, 'main')
     private readonly contactRepository: Repository<PhonebookContact>,
+    private readonly sessionService: SessionService,
+    private readonly contactService: ContactService,
   ) {}
 
   /** Non-admin actors only ever see their own rows; admins are unscoped. */
@@ -182,8 +204,12 @@ export class PhonebookService {
       for (const group of groups) visibleGroups.add(group.id);
     }
 
-    const seenInPayload = new Set<string>();
-    const candidates: Array<{ phone: string; entity: PhonebookContact }> = [];
+    const candidates: Array<{
+      name: string;
+      phone: string;
+      variables: Record<string, string>;
+      groupId: string | null;
+    }> = [];
     for (const input of contacts) {
       let phone: string;
       try {
@@ -196,37 +222,51 @@ export class PhonebookService {
         result.errors.push({ phone: input.phone, reason: `Group '${input.groupId}' not found` });
         continue;
       }
-      if (seenInPayload.has(phone)) {
+      candidates.push({
+        name: (input.name ?? '').trim(),
+        phone,
+        variables: sanitizeVariables(input.variables),
+        groupId: input.groupId ?? null,
+      });
+    }
+    return this.persistContacts(actor, candidates, result);
+  }
+
+  /**
+   * Persist already-normalized candidates for the actor's owner: repeats inside the payload and
+   * phones the owner already has are skipped (never overwritten), the rest are inserted. Shared
+   * by bulk create and the WhatsApp import so both dedupe identically.
+   */
+  private async persistContacts(
+    actor: ActorContext,
+    candidates: Array<{ name: string; phone: string; variables: Record<string, string>; groupId: string | null }>,
+    result: CreateContactsResult,
+  ): Promise<CreateContactsResult> {
+    const seenInPayload = new Set<string>();
+    const fresh: typeof candidates = [];
+    for (const candidate of candidates) {
+      if (seenInPayload.has(candidate.phone)) {
         result.skipped++;
         continue;
       }
-      seenInPayload.add(phone);
-      candidates.push({
-        phone,
-        entity: this.contactRepository.create({
-          name: (input.name ?? '').trim(),
-          phone,
-          variables: sanitizeVariables(input.variables),
-          groupId: input.groupId ?? null,
-          ownerId: actor.ownerId,
-        }),
-      });
+      seenInPayload.add(candidate.phone);
+      fresh.push(candidate);
     }
-    if (candidates.length === 0) return result;
+    if (fresh.length === 0) return result;
 
     const existing = await this.contactRepository.find({
-      where: { ownerId: actor.ownerId, phone: In(candidates.map(c => c.phone)) },
+      where: { ownerId: actor.ownerId, phone: In(fresh.map(c => c.phone)) },
       select: { phone: true },
     });
     const existingPhones = new Set(existing.map(c => c.phone));
 
-    for (const candidate of candidates) {
+    for (const candidate of fresh) {
       if (existingPhones.has(candidate.phone)) {
         result.skipped++;
         continue;
       }
       try {
-        await this.contactRepository.save(candidate.entity);
+        await this.contactRepository.save(this.contactRepository.create({ ...candidate, ownerId: actor.ownerId }));
         result.created++;
       } catch (err) {
         // A concurrent create won the (ownerId, phone) race — that is a skip, not a failure.
@@ -411,6 +451,81 @@ export class PhonebookService {
     );
     result.errors = [...parsed.errors, ...result.errors];
     return result;
+  }
+
+  /**
+   * Import a connected session's WhatsApp address book into the caller's phonebook. Only
+   * address-book contacts (isMyContact) are considered; numbers the owner already has are
+   * skipped, never overwritten, and contacts without a dialable number (lid-only) count as
+   * skipped too. The session must exist (400), sit inside the caller's session fence (403),
+   * and be connected (409) — the same scoping the unified send applies to its body sessionIds.
+   */
+  async importFromWhatsApp(actor: ActorContext, sessionId: string): Promise<WhatsAppImportResult> {
+    const session = await this.assertSessionImportable(actor, sessionId);
+    let waContacts: Contact[];
+    try {
+      waContacts = await this.contactService.getAllContacts(sessionId);
+    } catch (err) {
+      // Status said ready but no engine is live (teardown race) — same caller-facing state.
+      if (err instanceof BadRequestException) {
+        throw new ConflictException(
+          `Session '${sessionId}' is not connected; connect it before importing WhatsApp contacts`,
+        );
+      }
+      throw err;
+    }
+
+    const addressBook = waContacts.filter(contact => contact.isMyContact);
+    const result: CreateContactsResult = { created: 0, skipped: 0, errors: [] };
+    const candidates: Array<{
+      name: string;
+      phone: string;
+      variables: Record<string, string>;
+      groupId: string | null;
+    }> = [];
+    for (const contact of addressBook) {
+      const phone = waContactPhone(contact);
+      if (!phone) {
+        result.skipped++;
+        continue;
+      }
+      const name = (contact.name?.trim() || contact.pushName?.trim() || phone).slice(0, 100);
+      // Origin marker: contacts from different sessions/devices stay distinguishable in the
+      // phonebook (and in exports) instead of blending into one anonymous list.
+      candidates.push({ name, phone, variables: { waSource: session.name }, groupId: null });
+    }
+    await this.persistContacts(actor, candidates, result);
+    this.logger.log('Phonebook contacts imported from WhatsApp', {
+      ownerId: actor.ownerId,
+      sessionId,
+      sessionName: session.name,
+      created: result.created,
+      skipped: result.skipped,
+      total: addressBook.length,
+    });
+    return { created: result.created, skipped: result.skipped, total: addressBook.length, sessionName: session.name };
+  }
+
+  /** Session must exist (400), sit inside the caller's session fence (403), and be ready (409). */
+  private async assertSessionImportable(actor: ActorContext, sessionId: string): Promise<Session> {
+    let session: Session;
+    try {
+      session = await this.sessionService.findOne(sessionId);
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        throw new BadRequestException(`Session '${sessionId}' not found`);
+      }
+      throw err;
+    }
+    if (actor.allowedSessions && actor.allowedSessions.length > 0 && !actor.allowedSessions.includes(sessionId)) {
+      throw new ForbiddenException(`Session '${sessionId}' is not accessible with this API key`);
+    }
+    if (session.status !== SessionStatus.READY) {
+      throw new ConflictException(
+        `Session '${sessionId}' is not connected (status: ${session.status}); connect it before importing WhatsApp contacts`,
+      );
+    }
+    return session;
   }
 
   private async exportRows(actor: ActorContext, groupId?: string): Promise<string[][]> {

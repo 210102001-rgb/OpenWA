@@ -40,6 +40,34 @@ export function tryNormalizePhone(input: string, countryCode: string = DEFAULT_C
 }
 
 /**
+ * Canonicalise a number that comes from WhatsApp itself (an engine contact's `number`), which is
+ * already full international digits (E.164 without '+'). Unlike {@link normalizePhone} this never
+ * prepends a country code — the engine's digits are authoritative, and prefixing them would
+ * silently rewrite a foreign number into a different subscriber. A national-format straggler
+ * (leading '0', which the engine should never emit) still routes through {@link normalizePhone}
+ * so the stored form matches the phonebook's. Returns null when the result is not 8–15 digits
+ * (e.g. a lid-only contact with no dialable number).
+ */
+export function normalizeInternationalPhone(input: string, countryCode: string = DEFAULT_COUNTRY_CODE): string | null {
+  const digits = (input ?? '').replace(/\D/g, '');
+  if (digits.startsWith('0')) return tryNormalizePhone(digits, countryCode);
+  if (digits.length < 8 || digits.length > 15) return null;
+  return digits;
+}
+
+/**
+ * Dialable phone for an engine contact. Baileys often leaves `number` empty and carries the
+ * phone number in the JID local part (`628…@c.us` / `628…@s.whatsapp.net`); lid JIDs
+ * (`…@lid`) carry no phone number and resolve to null.
+ */
+export function waContactPhone(contact: { id?: string | null; number?: string | null }): string | null {
+  const fromNumber = normalizeInternationalPhone(contact.number ?? '');
+  if (fromNumber) return fromNumber;
+  const match = /^(\d+)@(c\.us|s\.whatsapp\.net)$/.exec(contact.id ?? '');
+  return match ? normalizeInternationalPhone(match[1]) : null;
+}
+
+/**
  * Heuristic used only to tell Fonnte's two pipe layouts apart (`number|name|...` on the Send
  * form vs `name|phone|...` in the import template): a field made solely of digits and phone
  * punctuation with at least 7 digits reads as a phone; anything with letters reads as a name.

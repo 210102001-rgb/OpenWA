@@ -1,4 +1,10 @@
-import { normalizePhone, tryNormalizePhone, looksLikePhone } from './phone.util';
+import {
+  normalizePhone,
+  tryNormalizePhone,
+  normalizeInternationalPhone,
+  looksLikePhone,
+  waContactPhone,
+} from './phone.util';
 
 describe('normalizePhone', () => {
   it('replaces a leading 0 with the default country code 62', () => {
@@ -46,6 +52,44 @@ describe('tryNormalizePhone', () => {
   it('returns null instead of throwing', () => {
     expect(tryNormalizePhone('08123')).toBeNull();
     expect(tryNormalizePhone('081234567890')).toBe('6281234567890');
+  });
+});
+
+describe('normalizeInternationalPhone', () => {
+  it('keeps engine digits as-is, including foreign numbers normalizePhone would rewrite', () => {
+    expect(normalizeInternationalPhone('6281234567890')).toBe('6281234567890');
+    expect(normalizeInternationalPhone('14155551234')).toBe('14155551234');
+    expect(normalizeInternationalPhone('60123456789')).toBe('60123456789');
+  });
+
+  it('strips separators without prepending a country code', () => {
+    expect(normalizeInternationalPhone('+62 812-3456-7890')).toBe('6281234567890');
+  });
+
+  it('routes a national-format straggler through normalizePhone', () => {
+    expect(normalizeInternationalPhone('081234567890')).toBe('6281234567890');
+  });
+
+  it('returns null for undialable numbers (lid-only, too short/long, empty)', () => {
+    expect(normalizeInternationalPhone('')).toBeNull();
+    expect(normalizeInternationalPhone('12345')).toBeNull();
+    expect(normalizeInternationalPhone('62812345678901234')).toBeNull();
+  });
+});
+
+describe('waContactPhone', () => {
+  it('prefers the engine number when present', () => {
+    expect(waContactPhone({ id: '6281234567890@c.us', number: '6281234567890' })).toBe('6281234567890');
+  });
+
+  it('derives digits from the JID local part when Baileys leaves number empty', () => {
+    expect(waContactPhone({ id: '6281318123204@c.us', number: '' })).toBe('6281318123204');
+    expect(waContactPhone({ id: '6281318123204@s.whatsapp.net', number: undefined })).toBe('6281318123204');
+  });
+
+  it('returns null for lid-only contacts', () => {
+    expect(waContactPhone({ id: '123456789012345@lid', number: '' })).toBeNull();
+    expect(waContactPhone({ id: '', number: '' })).toBeNull();
   });
 });
 

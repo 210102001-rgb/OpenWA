@@ -73,6 +73,7 @@ export class UserController {
       id: u.id,
       username: u.username,
       displayName: u.displayName || undefined,
+      email: u.email ?? null,
       role: u.role,
       allowedSessions: u.allowedSessions || undefined,
       allowedIps: u.allowedIps || undefined,
@@ -148,6 +149,7 @@ export class UserController {
       allowedSessions: user.allowedSessions || undefined,
       username: user.username,
       displayName: user.displayName || undefined,
+      email: user.email ?? null,
     };
   }
 
@@ -162,6 +164,7 @@ export class UserController {
       id: u.id,
       username: u.username,
       displayName: u.displayName || undefined,
+      email: u.email ?? null,
       role: u.role,
       allowedSessions: u.allowedSessions || undefined,
       allowedIps: u.allowedIps || undefined,
@@ -186,6 +189,7 @@ export class UserController {
       id: user.id,
       username: user.username,
       displayName: user.displayName || undefined,
+      email: user.email ?? null,
       role: user.role,
       allowedSessions: user.allowedSessions || undefined,
       allowedIps: user.allowedIps || undefined,
@@ -251,6 +255,7 @@ export class UserController {
       id: u.id,
       username: u.username,
       displayName: u.displayName || undefined,
+      email: u.email ?? null,
       role: u.role,
       allowedSessions: u.allowedSessions || undefined,
       allowedIps: u.allowedIps || undefined,
@@ -275,6 +280,7 @@ export class UserController {
       id: u.id,
       username: u.username,
       displayName: u.displayName || undefined,
+      email: u.email ?? null,
       role: u.role,
       allowedSessions: u.allowedSessions || undefined,
       allowedIps: u.allowedIps || undefined,

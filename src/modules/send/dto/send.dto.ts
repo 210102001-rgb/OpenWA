@@ -239,6 +239,24 @@ export class WaGroupTargetDto {
   groupId!: string;
 }
 
+export class WaContactsTargetDto {
+  @ApiProperty({ description: 'Session whose WhatsApp contacts supply the recipients' })
+  @IsString()
+  @IsNotEmpty()
+  sessionId!: string;
+
+  @ApiProperty({
+    description: 'WhatsApp contact ids from that session (e.g. 6281234567890@c.us), 1–10000',
+    type: [String],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10000)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  contactIds!: string[];
+}
+
 export class UnifiedSendDto {
   @ApiProperty({ description: 'Sending sessions (devices), 1–20', type: [String] })
   @IsArray()
@@ -258,10 +276,10 @@ export class UnifiedSendDto {
 
   @ApiProperty({
     description: 'Where recipients come from',
-    enum: ['input', 'contacts', 'group', 'waGroup', 'spreadsheet'],
+    enum: ['input', 'contacts', 'group', 'waGroup', 'waContacts', 'spreadsheet'],
   })
-  @IsIn(['input', 'contacts', 'group', 'waGroup', 'spreadsheet'])
-  targetSource!: 'input' | 'contacts' | 'group' | 'waGroup' | 'spreadsheet';
+  @IsIn(['input', 'contacts', 'group', 'waGroup', 'waContacts', 'spreadsheet'])
+  targetSource!: 'input' | 'contacts' | 'group' | 'waGroup' | 'waContacts' | 'spreadsheet';
 
   @ApiPropertyOptional({ description: 'Explicit recipients (targetSource input)', type: [SendTargetDto] })
   @IsOptional()
@@ -286,6 +304,15 @@ export class UnifiedSendDto {
   @ValidateNested()
   @Type(() => WaGroupTargetDto)
   waGroup?: WaGroupTargetDto;
+
+  @ApiPropertyOptional({
+    description: 'WhatsApp address-book contacts of a session (targetSource waContacts)',
+    type: WaContactsTargetDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => WaContactsTargetDto)
+  waContacts?: WaContactsTargetDto;
 
   @ApiPropertyOptional({
     description: 'Public Google Sheets URL or direct https CSV URL (targetSource spreadsheet)',

@@ -25,6 +25,16 @@ export class ContactService {
       .then(contacts => paginate(contacts, opts.limit, opts.offset));
   }
 
+  /**
+   * The session's full contact set for in-process consumers (phonebook WhatsApp import, unified
+   * send target resolution) — no HTTP pagination window, so an address book larger than the
+   * 1000-row list cap is never silently truncated. Throws the same sync 400 "Session is not
+   * started" as {@link getContacts} when no engine is live.
+   */
+  getAllContacts(sessionId: string) {
+    return this.getEngine(sessionId).getContacts();
+  }
+
   async getContactById(sessionId: string, contactId: string) {
     const contact = await this.getEngine(sessionId).getContactById(contactId);
     if (!contact) {

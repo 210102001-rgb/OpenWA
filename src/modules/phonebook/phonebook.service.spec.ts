@@ -1,9 +1,11 @@
 import { DataSource } from 'typeorm';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PhonebookService } from './phonebook.service';
 import { PhonebookGroup } from './entities/phonebook-group.entity';
 import { PhonebookContact } from './entities/phonebook-contact.entity';
 import { ActorContext } from '../auth/actor-context';
+import { SessionStatus } from '../session/entities/session.entity';
+import { Contact } from '../../engine/interfaces/whatsapp-engine.interface';
 
 const ownerA: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: null };
 const ownerB: ActorContext = { ownerId: 'user-b', isAdmin: false, allowedSessions: null };
@@ -12,6 +14,8 @@ const admin: ActorContext = { ownerId: 'admin-1', isAdmin: true, allowedSessions
 describe('PhonebookService', () => {
   let dataSource: DataSource;
   let service: PhonebookService;
+  let sessions: { findOne: jest.Mock };
+  let waContacts: { getAllContacts: jest.Mock };
 
   beforeAll(async () => {
     dataSource = new DataSource({
@@ -21,9 +25,13 @@ describe('PhonebookService', () => {
       synchronize: true,
     });
     await dataSource.initialize();
+    sessions = { findOne: jest.fn() };
+    waContacts = { getAllContacts: jest.fn() };
     service = new PhonebookService(
       dataSource.getRepository(PhonebookGroup),
       dataSource.getRepository(PhonebookContact),
+      sessions as never,
+      waContacts as never,
     );
   });
 
@@ -34,6 +42,8 @@ describe('PhonebookService', () => {
   beforeEach(async () => {
     await dataSource.getRepository(PhonebookContact).clear();
     await dataSource.getRepository(PhonebookGroup).clear();
+    sessions.findOne.mockReset().mockResolvedValue({ id: 'sess-1', name: 'Main Device', status: SessionStatus.READY });
+    waContacts.getAllContacts.mockReset().mockResolvedValue([]);
   });
 
   describe('groups', () => {
@@ -331,6 +341,115 @@ describe('PhonebookService', () => {
       await expect(service.upsertContact(ownerB, { phone: '6281234567890', groupId: group.id })).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('importFromWhatsApp', () => {
+    const waContact = (overrides: Partial<Contact>): Contact => ({
+      id: '6281234567890@c.us',
+      number: '6281234567890',
+      isMyContact: true,
+      isBlocked: false,
+      ...overrides,
+    });
+
+    it('imports address-book contacts, dedupes, and reports created/skipped/total', async () => {
+      await service.createContacts(ownerA, [{ name: 'Budi Lama', phone: '081234567890' }]);
+      waContacts.getAllContacts.mockResolvedValue([
+        waContact({ id: '6281234567890@c.us', name: 'Budi Baru', number: '6281234567890' }), // already stored → skip
+        waContact({ id: '6281234567890@s.whatsapp.net', name: 'Budi Dupe', number: '6281234567890' }), // payload dupe → skip
+        waContact({ id: '6282198765432@c.us', pushName: 'Siti R', number: '6282198765432' }), // created, pushName
+        waContact({ id: '6285712345678@c.us', name: 'Agus', number: '6285712345678' }), // created
+        waContact({ id: '6289999999999@c.us', name: 'Stranger', number: '6289999999999', isMyContact: false }),
+        waContact({ id: '123456@lid', name: 'Lid Only', number: '' }), // no dialable number → skip
+      ]);
+
+      const result = await service.importFromWhatsApp(ownerA, 'sess-1');
+      expect(result).toEqual({ created: 2, skipped: 3, total: 5, sessionName: 'Main Device' });
+
+      const { data, total } = await service.listContacts(ownerA, { limit: 50 });
+      expect(total).toBe(3);
+      const byPhone = new Map(data.map(c => [c.phone, c.name]));
+      expect(byPhone.get('6281234567890')).toBe('Budi Lama'); // never overwritten
+      expect(byPhone.get('6282198765432')).toBe('Siti R');
+      expect(byPhone.get('6285712345678')).toBe('Agus');
+      expect(byPhone.has('6289999999999')).toBe(false); // non-address-book contact excluded
+      const agus = data.find(c => c.phone === '6285712345678');
+      expect(agus?.variables).toEqual({ waSource: 'Main Device' }); // origin marker names the source session
+    });
+
+    it('falls back to the number as name and keeps foreign numbers unprefixed', async () => {
+      waContacts.getAllContacts.mockResolvedValue([waContact({ id: '14155551234@c.us', number: '14155551234' })]);
+      const result = await service.importFromWhatsApp(ownerA, 'sess-1');
+      expect(result).toEqual({ created: 1, skipped: 0, total: 1, sessionName: 'Main Device' });
+      const stored = await service.findContactByPhone(ownerA, '14155551234');
+      expect(stored?.name).toBe('14155551234');
+    });
+
+    it('dedupes per owner: the same number imports again for another owner', async () => {
+      waContacts.getAllContacts.mockResolvedValue([waContact({ name: 'Budi' })]);
+      await expect(service.importFromWhatsApp(ownerA, 'sess-1')).resolves.toEqual({
+        created: 1,
+        skipped: 0,
+        total: 1,
+        sessionName: 'Main Device',
+      });
+      await expect(service.importFromWhatsApp(ownerB, 'sess-1')).resolves.toEqual({
+        created: 1,
+        skipped: 0,
+        total: 1,
+        sessionName: 'Main Device',
+      });
+      await expect(service.importFromWhatsApp(ownerA, 'sess-1')).resolves.toEqual({
+        created: 0,
+        skipped: 1,
+        total: 1,
+        sessionName: 'Main Device',
+      });
+    });
+
+    it('imports only the chosen session contacts when two sessions have different address books', async () => {
+      sessions.findOne.mockImplementation((id: string) =>
+        Promise.resolve({ id, name: id === 'sess-2' ? 'Backup Device' : 'Main Device', status: SessionStatus.READY }),
+      );
+      waContacts.getAllContacts.mockImplementation((id: string) =>
+        Promise.resolve(
+          id === 'sess-2'
+            ? [waContact({ id: '6283333333333@c.us', name: 'Backup Only', number: '6283333333333' })]
+            : [waContact({ id: '6281234567890@c.us', name: 'Main Only', number: '6281234567890' })],
+        ),
+      );
+
+      const result = await service.importFromWhatsApp(ownerA, 'sess-2');
+      expect(result).toEqual({ created: 1, skipped: 0, total: 1, sessionName: 'Backup Device' });
+      expect(waContacts.getAllContacts).toHaveBeenCalledTimes(1);
+      expect(waContacts.getAllContacts).toHaveBeenCalledWith('sess-2');
+
+      const { data } = await service.listContacts(ownerA, { limit: 50 });
+      expect(data.map(c => c.phone)).toEqual(['6283333333333']); // sess-1 contact never entered
+      expect(data[0].variables).toEqual({ waSource: 'Backup Device' });
+    });
+
+    it('rejects a session that is not connected with 409 and reads no contacts', async () => {
+      sessions.findOne.mockResolvedValue({ id: 'sess-1', status: SessionStatus.DISCONNECTED });
+      await expect(service.importFromWhatsApp(ownerA, 'sess-1')).rejects.toBeInstanceOf(ConflictException);
+      expect(waContacts.getAllContacts).not.toHaveBeenCalled();
+    });
+
+    it('maps a missing session to 400', async () => {
+      sessions.findOne.mockRejectedValue(new NotFoundException("Session with id 'ghost' not found"));
+      await expect(service.importFromWhatsApp(ownerA, 'ghost')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a session outside the caller fence with 403', async () => {
+      const scoped: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: ['other'] };
+      await expect(service.importFromWhatsApp(scoped, 'sess-1')).rejects.toBeInstanceOf(ForbiddenException);
+      expect(waContacts.getAllContacts).not.toHaveBeenCalled();
+    });
+
+    it('maps a ready-status session with no live engine to 409', async () => {
+      waContacts.getAllContacts.mockRejectedValue(new BadRequestException('Session is not started'));
+      await expect(service.importFromWhatsApp(ownerA, 'sess-1')).rejects.toBeInstanceOf(ConflictException);
     });
   });
 });

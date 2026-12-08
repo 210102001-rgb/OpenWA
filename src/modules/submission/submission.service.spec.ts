@@ -81,7 +81,12 @@ describe('SubmissionService', () => {
       await sessions.save(sessions.create({ id, name: id, status: SessionStatus.READY, config: {} }));
     }
     states = new ConversationStateService(mainDs.getRepository(ConversationState));
-    phonebook = new PhonebookService(mainDs.getRepository(PhonebookGroup), mainDs.getRepository(PhonebookContact));
+    phonebook = new PhonebookService(
+      mainDs.getRepository(PhonebookGroup),
+      mainDs.getRepository(PhonebookContact),
+      { findOne: jest.fn() } as never,
+      { getAllContacts: jest.fn() } as never,
+    );
     sends = [];
     sendImpl = (sessionId, dto) => {
       sends.push({ sessionId, chatId: dto.chatId, text: dto.text });

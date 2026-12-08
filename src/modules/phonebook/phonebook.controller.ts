@@ -26,9 +26,11 @@ import {
   CreatePhonebookContactsDto,
   UpdatePhonebookContactDto,
   ImportPhonebookContactsDto,
+  ImportFromWhatsAppDto,
   PhonebookContactResponseDto,
   PhonebookContactListResponseDto,
   PhonebookCreateContactsResultDto,
+  PhonebookWhatsAppImportResultDto,
 } from './dto/phonebook.dto';
 import { CurrentApiKey, RequireRole } from '../auth/decorators/auth.decorators';
 import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
@@ -207,6 +209,23 @@ export class PhonebookController {
         countryCode: dto.countryCode ?? queryCountryCode,
       },
     );
+  }
+
+  @Post('import-from-whatsapp')
+  @RequireRole(ApiKeyRole.OPERATOR)
+  @ApiOperation({
+    summary:
+      "Import a connected session's WhatsApp address-book contacts (isMyContact) into the caller's phonebook; duplicates are skipped, never overwritten",
+  })
+  @ApiResponse({ status: 201, description: 'Import counts', type: PhonebookWhatsAppImportResultDto })
+  @ApiResponse({ status: 400, description: 'Session not found' })
+  @ApiResponse({ status: 403, description: 'Session outside the API key scope' })
+  @ApiResponse({ status: 409, description: 'Session is not connected' })
+  async importFromWhatsApp(
+    @CurrentApiKey() apiKey: ApiKey,
+    @Body() dto: ImportFromWhatsAppDto,
+  ): Promise<PhonebookWhatsAppImportResultDto> {
+    return this.phonebookService.importFromWhatsApp(actorFromApiKey(apiKey), dto.sessionId);
   }
 
   @Get('contacts/export')

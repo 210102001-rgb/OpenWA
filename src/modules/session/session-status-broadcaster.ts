@@ -16,6 +16,16 @@ import { type createLogger } from '../../common/services/logger.service';
  * `this.sessionRepository` / `this.eventsGateway` / `this.webhookService` / `this.logger` against
  * the same-named fields assigned here.
  */
+/**
+ * Structural port for the disconnect-alert hook (DisconnectAlertService satisfies it).
+ * Declared here so the broadcaster needs no import of the mail module — the lifecycle
+ * passes the real service through its optional-deps channel, specs pass a stub or omit it.
+ */
+export interface DisconnectAlertPort {
+  maybeAlert(sessionId: string, status: SessionStatus): Promise<void>;
+  markIntentional(sessionId: string): void;
+}
+
 export class SessionStatusBroadcaster {
   // Last session.status value broadcast per session. Some engines signal one transition via BOTH
   // onStateChanged and a dedicated callback (onQRCode/onDisconnected), so this guards both the WS emit
@@ -27,6 +37,7 @@ export class SessionStatusBroadcaster {
   private readonly webhookService: WebhookService;
   private readonly logger: ReturnType<typeof createLogger>;
   private readonly deviceSettings?: DeviceSettingsService;
+  private readonly disconnectAlert?: DisconnectAlertPort;
 
   constructor(deps: {
     sessionRepository: Repository<Session>;
@@ -34,12 +45,14 @@ export class SessionStatusBroadcaster {
     webhookService: WebhookService;
     logger: ReturnType<typeof createLogger>;
     deviceSettings?: DeviceSettingsService;
+    disconnectAlert?: DisconnectAlertPort;
   }) {
     this.sessionRepository = deps.sessionRepository;
     this.eventsGateway = deps.eventsGateway;
     this.webhookService = deps.webhookService;
     this.logger = deps.logger;
     this.deviceSettings = deps.deviceSettings;
+    this.disconnectAlert = deps.disconnectAlert;
   }
 
   async updateStatus(id: string, status: SessionStatus): Promise<void> {
@@ -59,6 +72,13 @@ export class SessionStatusBroadcaster {
       this.eventsGateway.emitSessionStatus(id, status);
       if (await this.webhookOnStatus(id)) {
         void this.webhookService.dispatch(id, 'session.status', { sessionId: id, status });
+      }
+      // Disconnect alert email: only on an ACTUAL transition into a down state (this
+      // de-duped block), fire-and-forget so SMTP latency/failure can never disturb the
+      // status path. maybeAlert itself decides (intentional-stop mark, cooldown,
+      // recipients) and never throws; the catch is belt-and-braces for the port.
+      if (status === SessionStatus.DISCONNECTED || status === SessionStatus.FAILED) {
+        void this.disconnectAlert?.maybeAlert(id, status).catch(() => undefined);
       }
     }
   }

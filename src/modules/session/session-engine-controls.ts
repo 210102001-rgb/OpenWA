@@ -17,7 +17,7 @@ import { PresenceStore } from './presence-store.service';
 import { type createLogger } from '../../common/services/logger.service';
 import { HookManager } from '../../core/hooks';
 import { SessionLifecycleFences } from './session-lifecycle-fences';
-import { SessionStatusBroadcaster } from './session-status-broadcaster';
+import { DisconnectAlertPort, SessionStatusBroadcaster } from './session-status-broadcaster';
 // The two pure config resolvers stay exported from the lifecycle module (its export surface is
 // unchanged — session.service re-exports them from there), so this unit imports them back. The
 // resulting import cycle is deferred-usage only — the bindings are read inside method bodies,
@@ -56,6 +56,8 @@ export interface SessionEngineControlsHost {
   dataSource(): DataSource;
   fences: SessionLifecycleFences;
   broadcaster: SessionStatusBroadcaster;
+  /** Optional disconnect-alert port: deliberate teardowns mark their transition intentional. */
+  disconnectAlert?: DisconnectAlertPort;
   cancelReconnect(id: string): void;
   initializeEngine(id: string, session: Session): Promise<void>;
   isSessionRetired(id: string): Promise<boolean>;
@@ -92,6 +94,7 @@ export class SessionEngineControls {
   private readonly logger: ReturnType<typeof createLogger>;
   private readonly fences: SessionLifecycleFences;
   private readonly broadcaster: SessionStatusBroadcaster;
+  private readonly disconnectAlert?: DisconnectAlertPort;
   private readonly stoppingSessions: Set<string>;
   private readonly reconnectStates: Map<string, ReconnectState>;
   private readonly stuckAuthRecoveryUsed: Set<string>;
@@ -109,6 +112,7 @@ export class SessionEngineControls {
     this.logger = host.logger;
     this.fences = host.fences;
     this.broadcaster = host.broadcaster;
+    this.disconnectAlert = host.disconnectAlert;
     this.stoppingSessions = host.stoppingSessions;
     this.reconnectStates = host.reconnectStates;
     this.stuckAuthRecoveryUsed = host.stuckAuthRecoveryUsed;
@@ -255,6 +259,8 @@ export class SessionEngineControls {
 
     // Mark as tearing down BEFORE cleanup so an in-flight reconnect can't resurrect it.
     this.stoppingSessions.add(id);
+    // Deliberate teardown: the DISCONNECTED transition below must not raise an alert email.
+    this.disconnectAlert?.markIntentional(id);
     // Cancel any reconnection attempts
     this.host.cancelReconnect(id);
 
@@ -322,6 +328,8 @@ export class SessionEngineControls {
 
     // Mark as tearing down BEFORE cleanup so an in-flight reconnect can't resurrect it.
     this.stoppingSessions.add(id);
+    // Deliberate teardown: the DISCONNECTED transition below must not raise an alert email.
+    this.disconnectAlert?.markIntentional(id);
     // Cancel any reconnection attempts
     this.host.cancelReconnect(id);
 
@@ -390,6 +398,8 @@ export class SessionEngineControls {
 
     // Mark as tearing down BEFORE cleanup so an in-flight reconnect can't resurrect it.
     this.stoppingSessions.add(id);
+    // Deliberate teardown: the DISCONNECTED transition below must not raise an alert email.
+    this.disconnectAlert?.markIntentional(id);
     this.host.cancelReconnect(id);
 
     // Await THIS engine's in-flight INITIALIZING write before teardown / the final DISCONNECTED
@@ -420,6 +430,8 @@ export class SessionEngineControls {
 
     // Mark as tearing down BEFORE cleanup so an in-flight reconnect can't resurrect it.
     this.stoppingSessions.add(id);
+    // Deliberate teardown: the DISCONNECTED transition below must not raise an alert email.
+    this.disconnectAlert?.markIntentional(id);
     // Cancel any reconnection attempts
     this.host.cancelReconnect(id);
 
@@ -556,6 +568,12 @@ export class SessionEngineControls {
     }
     this.reconnectStates.clear();
 
+    // Process shutdown is deliberate: engines destroyed below must not raise alert emails
+    // for a disconnect the operator caused by stopping the service.
+    for (const [sessionId] of this.engines) {
+      this.disconnectAlert?.markIntentional(sessionId);
+    }
+
     await Promise.allSettled(
       [...this.engines].map(([sessionId, engine]) => this.fences.destroyEngineSafely(sessionId, engine)),
     );
@@ -592,6 +610,8 @@ export class SessionEngineControls {
       sessionIds.map(async id => {
         // Mark + cancel BEFORE teardown so a late reconnect cannot resurrect the id mid-teardown.
         this.stoppingSessions.add(id);
+        // Deliberate teardown: the DISCONNECTED transition below must not raise an alert email.
+        this.disconnectAlert?.markIntentional(id);
         this.host.cancelReconnect(id);
 
         const engine = this.engines.get(id);

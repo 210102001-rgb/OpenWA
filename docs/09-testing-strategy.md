@@ -203,6 +203,7 @@ authoritative gate. Current policy:
 | `src/modules/group/`           | 64%      | 47%       | 67%   | 67%        |
 | `src/modules/infra/`           | 73%      | 71%       | 87%   | 86%        |
 | `src/modules/integration/`     | 76%      | 83%       | 90%   | 89%        |
+| `src/modules/mail/`            | 80%      | 85%       | 88%   | 86%        |
 | `src/modules/mcp/`             | 62%      | 81%       | 78%   | 78%        |
 | `src/modules/media/`           | 71%      | 87%       | 89%   | 88%        |
 | `src/modules/message/`         | 57%      | 66%       | 81%   | 80%        |

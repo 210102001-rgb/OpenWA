@@ -1,4 +1,15 @@
-import { IsString, IsOptional, IsEnum, IsArray, IsBoolean, MinLength, MaxLength, Validate } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  Matches,
+  MinLength,
+  MaxLength,
+  Validate,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ToStrictBoolean } from '../../../common/utils/strict-boolean';
 import { ApiKeyRole } from '../entities/api-key.entity';
@@ -33,6 +44,9 @@ export class LoginResponseDto {
 
   @ApiPropertyOptional()
   displayName?: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Notification email, null when unset' })
+  email?: string | null;
 }
 
 export class CreateUserDto {
@@ -53,6 +67,19 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(100)
   displayName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Notification email (unique across users, case-insensitive). Send null to leave unset.',
+    example: 'operator@example.com',
+    nullable: true,
+    maxLength: 255,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @IsEmail()
+  @MaxLength(255)
+  email?: string | null;
 
   @ApiPropertyOptional({
     description: 'Role/permission level',
@@ -103,6 +130,19 @@ export class UpdateUserDto {
   @IsString()
   @MaxLength(100)
   displayName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Notification email (unique across users, case-insensitive). Send null to clear.',
+    example: 'operator@example.com',
+    nullable: true,
+    maxLength: 255,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @IsEmail()
+  @MaxLength(255)
+  email?: string | null;
 
   @ApiPropertyOptional({ enum: ApiKeyRole })
   @IsOptional()
@@ -155,6 +195,9 @@ export class UserResponseDto {
 
   @ApiPropertyOptional()
   displayName?: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Notification email, null when unset' })
+  email!: string | null;
 
   @ApiProperty({ enum: ApiKeyRole })
   role!: ApiKeyRole;

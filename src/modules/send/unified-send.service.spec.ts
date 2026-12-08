@@ -23,6 +23,7 @@ describe('UnifiedSendService', () => {
   let polls: { findOne: jest.Mock };
   let sessions: { findOne: jest.Mock };
   let groups: { getGroupInfo: jest.Mock };
+  let contacts: { getAllContacts: jest.Mock };
   let engines: { has: jest.Mock };
   let recurring: { create: jest.Mock };
   let followUps: { createFromSend: jest.Mock };
@@ -59,6 +60,7 @@ describe('UnifiedSendService', () => {
         ),
     };
     groups = { getGroupInfo: jest.fn() };
+    contacts = { getAllContacts: jest.fn().mockResolvedValue([]) };
     engines = { has: jest.fn().mockReturnValue(true) };
     recurring = {
       create: jest.fn().mockResolvedValue({ id: 'rec-1', nextRunAt: new Date('2026-12-06T02:00:00.000Z') }),
@@ -80,6 +82,7 @@ describe('UnifiedSendService', () => {
       engines as never,
       recurring as never,
       followUps as never,
+      contacts as never,
     );
   });
 
@@ -195,6 +198,66 @@ describe('UnifiedSendService', () => {
     expect(result.totalTargets).toBe(1);
     const messages = (bulk.createBatch.mock.calls[0] as [string, { messages: Array<{ chatId: string }> }])[1].messages;
     expect(messages[0].chatId).toBe('6281234567890@c.us');
+  });
+
+  it('resolves selected WA contacts with name variables, skipping self and undialable numbers', async () => {
+    contacts.getAllContacts.mockResolvedValue([
+      { id: '6289999999999@c.us', name: 'Me', number: '6289999999999', isMyContact: true, isBlocked: false },
+      { id: '6281234567890@c.us', name: 'Budi', number: '6281234567890', isMyContact: true, isBlocked: false },
+      { id: '14155551234@c.us', pushName: 'Sam', number: '14155551234', isMyContact: true, isBlocked: false },
+      { id: '123456@lid', name: 'LidOnly', number: '', isMyContact: true, isBlocked: false },
+    ]);
+    const result = await service.send(
+      dto({
+        targetSource: 'waContacts',
+        targets: undefined,
+        waContacts: {
+          sessionId: 's1',
+          contactIds: ['6289999999999@c.us', '6281234567890@c.us', '14155551234@c.us', '123456@lid'],
+        },
+      }),
+      actor,
+    );
+    expect(result.totalTargets).toBe(2);
+    const messages = (
+      bulk.createBatch.mock.calls[0] as [string, { messages: Array<{ chatId: string; variables: { name: string } }> }]
+    )[1].messages;
+    expect(messages.map(m => m.chatId)).toEqual(['6281234567890@c.us', '14155551234@c.us']);
+    expect(messages.map(m => m.variables.name)).toEqual(['Budi', 'Sam']);
+  });
+
+  it('rejects WA contact ids the session does not have, naming them', async () => {
+    contacts.getAllContacts.mockResolvedValue([
+      { id: '6281234567890@c.us', name: 'Budi', number: '6281234567890', isMyContact: true, isBlocked: false },
+    ]);
+    await expect(
+      service.send(
+        dto({
+          targetSource: 'waContacts',
+          targets: undefined,
+          waContacts: { sessionId: 's1', contactIds: ['6281234567890@c.us', 'gone@c.us'] },
+        }),
+        actor,
+      ),
+    ).rejects.toThrow(/WhatsApp contacts not found: gone@c\.us/);
+    expect(bulk.createBatch).not.toHaveBeenCalled();
+  });
+
+  it('enforces the session fence on the waContacts session and requires the waContacts block', async () => {
+    const scoped: ActorContext = { ownerId: 'user-a', isAdmin: false, allowedSessions: ['s1'] };
+    await expect(
+      service.send(
+        dto({
+          targetSource: 'waContacts',
+          targets: undefined,
+          waContacts: { sessionId: 's2', contactIds: ['6281234567890@c.us'] },
+        }),
+        scoped,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.send(dto({ targetSource: 'waContacts', targets: undefined }), actor)).rejects.toThrow(
+      /waContacts is required/,
+    );
   });
 
   it('builds poll batches from a poll template and from an inline poll', async () => {

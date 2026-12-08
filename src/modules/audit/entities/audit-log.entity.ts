@@ -71,6 +71,14 @@ export enum AuditAction {
   INFRA_DATA_IMPORTED = 'infra_data_imported',
   INFRA_STORAGE_EXPORTED = 'infra_storage_exported',
   INFRA_STORAGE_IMPORTED = 'infra_storage_imported',
+
+  // Notification email (SMTP sys_pref + session-disconnect alerts). Metadata carries
+  // counts/status only — never the SMTP password or recipient addresses.
+  EMAIL_SETTINGS_UPDATED = 'email_settings_updated',
+  EMAIL_TEST_SENT = 'email_test_sent',
+  EMAIL_TEST_FAILED = 'email_test_failed',
+  SESSION_DISCONNECT_ALERT_SENT = 'session_disconnect_alert_sent',
+  SESSION_DISCONNECT_ALERT_FAILED = 'session_disconnect_alert_failed',
 }
 
 export enum AuditSeverity {
