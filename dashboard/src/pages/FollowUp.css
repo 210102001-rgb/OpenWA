@@ -108,6 +108,25 @@
   font-weight: 600;
 }
 
+.followup-page .fu-filter-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.followup-page .fu-filter-field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.followup-page .fu-filter-field select {
+  min-height: 44px;
+  max-width: 100%;
+}
+
 .followup-page .fu-segmented {
   display: flex;
   flex-wrap: wrap;

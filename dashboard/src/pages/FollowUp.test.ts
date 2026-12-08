@@ -216,7 +216,7 @@ test('status filter refetches with the status query param', async () => {
   renderFollowUp();
 
   await screen.findByText('2 number(s)');
-  fireEvent.click(screen.getByRole('radio', { name: 'Sent' }));
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'sent' } });
 
   await waitFor(() => {
     assert.ok(findFetchCall('GET', '/api/follow-ups?status=sent'), 'expected status-filtered GET');

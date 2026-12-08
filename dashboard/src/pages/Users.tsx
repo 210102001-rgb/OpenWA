@@ -29,6 +29,7 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { Modal } from '../components/Modal';
 import { useToast } from '../hooks/useToast';
+import { isConflict, userEmailPayloadValue, validateUserEmail } from '../utils/emailForms';
 import './Users.css';
 
 const columnHelper = createColumnHelper<User>();
@@ -68,6 +69,7 @@ export function Users() {
     username: '',
     password: '',
     displayName: '',
+    email: '',
     role: 'operator',
     allowedSessions: [] as string[],
     isSuperAdmin: false,
@@ -78,11 +80,27 @@ export function Users() {
     username: string;
     password?: string;
     displayName: string;
+    email: string;
     role: string;
     allowedSessions: string[];
     isSuperAdmin: boolean;
     isActive: boolean;
   } | null>(null);
+
+  // Inline email-field error for whichever modal is open (client format check or
+  // the API's 409 duplicate-email message); cleared as soon as the field changes.
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  // A 409 whose message names the email is the duplicate-email conflict: show it
+  // inline under the field so the admin can fix it without losing the form.
+  // Any other failure (including a duplicate-username 409) keeps the toast path.
+  const handleEmailConflict = (err: unknown): boolean => {
+    if (!isConflict(err)) return false;
+    const message = err instanceof Error ? err.message : '';
+    if (!/email/i.test(message)) return false;
+    setEmailError(message || t('users.errors.emailDuplicate'));
+    return true;
+  };
 
   // Superadmin applies only to the Administrator role: checked = All Sessions (Unscoped) — no
   // session picker; unchecked = at least one session is mandatory. Operator/Viewer are always
@@ -110,6 +128,12 @@ export function Users() {
       toast.error('Validation Error', 'Username and password are required.');
       return;
     }
+    const emailValidation = validateUserEmail(newUser.email);
+    if (emailValidation) {
+      setEmailError(t(`users.errors.${emailValidation}`));
+      return;
+    }
+    setEmailError(null);
     if (!isNewSuperAdmin && newUser.allowedSessions.length === 0) {
       toast.error('Validation Error', 'Please select at least one session, or check Superadmin.');
       return;
@@ -119,6 +143,7 @@ export function Users() {
         username: newUser.username,
         password: newUser.password,
         displayName: newUser.displayName || undefined,
+        email: userEmailPayloadValue(newUser.email),
         role: newUser.role,
         allowedSessions: isNewSuperAdmin ? undefined : newUser.allowedSessions,
       });
@@ -127,6 +152,7 @@ export function Users() {
         username: '',
         password: '',
         displayName: '',
+        email: '',
         role: 'operator',
         allowedSessions: [],
         isSuperAdmin: false,
@@ -138,7 +164,9 @@ export function Users() {
       }
     } catch (err) {
       console.error('Failed to create:', err);
-      toast.error('Creation Failed', err instanceof Error ? err.message : 'Unknown error');
+      if (!handleEmailConflict(err)) {
+        toast.error('Creation Failed', err instanceof Error ? err.message : 'Unknown error');
+      }
     }
   };
 
@@ -148,6 +176,12 @@ export function Users() {
       toast.error('Validation Error', 'Username is required.');
       return;
     }
+    const emailValidation = validateUserEmail(editUser.email);
+    if (emailValidation) {
+      setEmailError(t(`users.errors.${emailValidation}`));
+      return;
+    }
+    setEmailError(null);
     if (!isEditSuperAdmin && editUser.allowedSessions.length === 0) {
       toast.error('Validation Error', 'Please select at least one session, or check Superadmin.');
       return;
@@ -158,6 +192,9 @@ export function Users() {
         data: {
           username: editUser.username,
           displayName: editUser.displayName || undefined,
+          // Always sent: an emptied field clears the stored email (null), an
+          // empty string would be rejected with 400.
+          email: userEmailPayloadValue(editUser.email),
           role: editUser.role,
           isActive: editUser.isActive,
           allowedSessions: isEditSuperAdmin ? null : editUser.allowedSessions,
@@ -169,7 +206,9 @@ export function Users() {
       setEditUser(null);
     } catch (err) {
       console.error('Failed to update:', err);
-      toast.error('Update Failed', err instanceof Error ? err.message : 'Unknown error');
+      if (!handleEmailConflict(err)) {
+        toast.error('Update Failed', err instanceof Error ? err.message : 'Unknown error');
+      }
     }
   };
 
@@ -237,6 +276,10 @@ export function Users() {
         header: t('common.name') || 'Name',
         cell: info => <span className="display-name-cell">{info.getValue() || '—'}</span>,
       }),
+      columnHelper.accessor('email', {
+        header: t('users.columns.email') || 'Email',
+        cell: info => <span className="email-cell">{info.getValue() || '—'}</span>,
+      }),
       columnHelper.accessor('role', {
         header: t('common.role') || 'Role',
         cell: info => {
@@ -295,10 +338,12 @@ export function Users() {
                 className="icon-btn-sm"
                 title="Edit User"
                 onClick={() => {
+                  setEmailError(null);
                   setEditUser({
                     id: u.id,
                     username: u.username,
                     displayName: u.displayName || '',
+                    email: u.email ?? '',
                     role: u.role,
                     isSuperAdmin: u.allowedSessions == null || u.allowedSessions?.length === 0,
                     allowedSessions: u.allowedSessions ?? [],
@@ -348,7 +393,13 @@ export function Users() {
         title={t('users.title') || 'User Management'}
         subtitle={t('users.subtitle') || 'Create and manage credentials for operator & viewer roles'}
         actions={
-          <button className="btn-primary" onClick={() => setShowAddModal(true)}>
+          <button
+            className="btn-primary"
+            onClick={() => {
+              setEmailError(null);
+              setShowAddModal(true);
+            }}
+          >
             <Plus size={18} />
             {t('users.addBtn') || 'Add User'}
           </button>
@@ -433,6 +484,29 @@ export function Users() {
             value={newUser.displayName}
             onChange={e => setNewUser({ ...newUser, displayName: e.target.value })}
           />
+        </div>
+        <div className="form-row">
+          <label htmlFor="new-user-email">{t('users.email.label') || 'Email'}</label>
+          <input
+            id="new-user-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder={t('users.email.placeholder') || 'e.g. budi@example.com'}
+            value={newUser.email}
+            aria-invalid={emailError !== null}
+            onChange={e => {
+              setNewUser({ ...newUser, email: e.target.value });
+              setEmailError(null);
+            }}
+          />
+          {emailError ? (
+            <span className="field-error" role="alert">
+              {emailError}
+            </span>
+          ) : (
+            <span className="field-hint">{t('users.email.hint')}</span>
+          )}
         </div>
         <div className="form-row">
           <label>Role</label>
@@ -530,6 +604,29 @@ export function Users() {
               value={editUser.displayName}
               onChange={e => setEditUser({ ...editUser, displayName: e.target.value })}
             />
+          </div>
+          <div className="form-row">
+            <label htmlFor="edit-user-email">{t('users.email.label') || 'Email'}</label>
+            <input
+              id="edit-user-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder={t('users.email.placeholder') || 'e.g. budi@example.com'}
+              value={editUser.email}
+              aria-invalid={emailError !== null}
+              onChange={e => {
+                setEditUser({ ...editUser, email: e.target.value });
+                setEmailError(null);
+              }}
+            />
+            {emailError ? (
+              <span className="field-error" role="alert">
+                {emailError}
+              </span>
+            ) : (
+              <span className="field-hint">{t('users.email.hint')}</span>
+            )}
           </div>
           <div className="form-row">
             <label>Role</label>

@@ -20,6 +20,16 @@ describe('ContactService', () => {
     await expect(makeService({ getContacts }).getContacts('s1')).resolves.toHaveLength(1000);
   });
 
+  it('returns the full contact set unpaginated for in-process consumers', async () => {
+    const big = Array.from({ length: 1500 }, (_, i) => ({ id: `${i}@c.us` }));
+    const getContacts = jest.fn().mockResolvedValue(big);
+    await expect(makeService({ getContacts }).getAllContacts('s1')).resolves.toHaveLength(1500);
+  });
+
+  it('throws 400 from getAllContacts when the session is not started', () => {
+    expect(() => makeService(undefined).getAllContacts('s1')).toThrow(BadRequestException);
+  });
+
   it('applies limit/offset to the contacts list', async () => {
     const big = Array.from({ length: 50 }, (_, i) => ({ id: `${i}@c.us` }));
     const getContacts = jest.fn().mockResolvedValue(big);

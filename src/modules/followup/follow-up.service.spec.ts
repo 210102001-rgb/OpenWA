@@ -43,7 +43,12 @@ describe('FollowUpService', () => {
     for (const id of ['sessA', 'sessB']) {
       await sessions.save(sessions.create({ id, name: id, status: SessionStatus.READY, config: {} }));
     }
-    phonebook = new PhonebookService(mainDs.getRepository(PhonebookGroup), mainDs.getRepository(PhonebookContact));
+    phonebook = new PhonebookService(
+      mainDs.getRepository(PhonebookGroup),
+      mainDs.getRepository(PhonebookContact),
+      { findOne: jest.fn() } as never,
+      { getAllContacts: jest.fn() } as never,
+    );
     bulk = { createBatch: jest.fn().mockResolvedValue({ batchId: 'batch_1' }) };
     service = new FollowUpService(mainDs.getRepository(FollowUp), sessions, bulk as never, phonebook);
   });

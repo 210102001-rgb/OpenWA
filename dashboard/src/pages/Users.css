@@ -75,6 +75,11 @@
   white-space: nowrap;
 }
 
+.users-page .email-cell {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .users-page .badge {
   display: inline-block;
   padding: 0.25rem 0.625rem;
@@ -161,6 +166,20 @@
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.1);
+}
+
+.users-page .form-row input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.users-page .field-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.users-page .field-error {
+  font-size: 0.8125rem;
+  color: var(--error);
 }
 
 .users-page .session-badges-list {

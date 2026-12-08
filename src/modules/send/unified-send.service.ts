@@ -6,9 +6,15 @@ import { PhonebookService, sanitizeVariables } from '../phonebook/phonebook.serv
 import { SessionService } from '../session/session.service';
 import { Session } from '../session/entities/session.entity';
 import { GroupService } from '../group/group.service';
+import { ContactService } from '../contact/contact.service';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { ActorContext } from '../auth/actor-context';
-import { DEFAULT_COUNTRY_CODE, tryNormalizePhone } from '../phonebook/phone.util';
+import {
+  DEFAULT_COUNTRY_CODE,
+  normalizeInternationalPhone,
+  tryNormalizePhone,
+  waContactPhone,
+} from '../phonebook/phone.util';
 import { distributeTargets } from './distribute-targets';
 import { fetchSpreadsheetRows } from './spreadsheet-targets';
 import { RecurringScheduleService } from './recurring-schedule.service';
@@ -110,6 +116,7 @@ export class UnifiedSendService {
     private readonly engines: EngineRegistry,
     private readonly recurringScheduleService: RecurringScheduleService,
     private readonly followUpService: FollowUpService,
+    private readonly contactService: ContactService,
   ) {}
 
   async send(dto: UnifiedSendDto, actor: ActorContext): Promise<UnifiedSendResult> {
@@ -221,6 +228,9 @@ export class UnifiedSendService {
       case 'waGroup':
         raw = await this.targetsFromWaGroup(dto, actor, sessions, countryCode);
         break;
+      case 'waContacts':
+        raw = await this.targetsFromWaContacts(dto, actor, sessions);
+        break;
       case 'spreadsheet':
         raw = await this.targetsFromSpreadsheet(dto, countryCode);
         break;
@@ -262,6 +272,28 @@ export class UnifiedSendService {
     return targets;
   }
 
+  /**
+   * Anti-mis-send guard for session-sourced targets (waContacts/waGroup): the source session
+   * must be one of THIS send's selected sender sessions. Contacts or group members are never
+   * taken from session A and sent through device B — with several sessions connected that is
+   * exactly how messages reach the wrong people. The scope fence runs first (403/404 for a
+   * session the actor cannot use at all); an accessible-but-not-selected source is a 400.
+   */
+  private async resolveSourceSession(
+    actor: ActorContext,
+    sessions: Session[],
+    sessionId: string,
+    source: 'waContacts' | 'waGroup',
+  ): Promise<Session> {
+    const selected = sessions.find(s => s.id === sessionId);
+    if (selected) return selected;
+    await this.assertSessionAccessible(actor, sessionId);
+    throw new BadRequestException(
+      `${source} sessionId must be one of the selected sender sessions for this send; ` +
+        `contacts are never taken from a session that is not sending`,
+    );
+  }
+
   private async targetsFromWaGroup(
     dto: UnifiedSendDto,
     actor: ActorContext,
@@ -272,7 +304,7 @@ export class UnifiedSendService {
       throw new BadRequestException('waGroup is required for targetSource "waGroup"');
     }
     const { sessionId, groupId } = dto.waGroup;
-    const session = sessions.find(s => s.id === sessionId) ?? (await this.assertSessionAccessible(actor, sessionId));
+    const session = await this.resolveSourceSession(actor, sessions, sessionId, 'waGroup');
     const info = await this.groupService.getGroupInfo(sessionId, groupId);
     const ownPhone = session.phone ? tryNormalizePhone(session.phone, countryCode) : null;
     const targets: ResolvedTarget[] = [];
@@ -281,6 +313,37 @@ export class UnifiedSendService {
       if (!phone) continue; // e.g. LID-only participants have no dialable number
       if (ownPhone && phone === ownPhone) continue; // never blast ourselves
       const name = participant.name ?? '';
+      targets.push({ phone, name, variables: { name } });
+    }
+    return targets;
+  }
+
+  private async targetsFromWaContacts(
+    dto: UnifiedSendDto,
+    actor: ActorContext,
+    sessions: Session[],
+  ): Promise<ResolvedTarget[]> {
+    if (!dto.waContacts) {
+      throw new BadRequestException('waContacts is required for targetSource "waContacts"');
+    }
+    const { sessionId, contactIds } = dto.waContacts;
+    const session = await this.resolveSourceSession(actor, sessions, sessionId, 'waContacts');
+    const contacts = await this.contactService.getAllContacts(sessionId);
+    const byId = new Map(contacts.map(contact => [contact.id, contact]));
+    const missing = contactIds.filter(id => !byId.has(id));
+    if (missing.length > 0) {
+      throw new BadRequestException(`WhatsApp contacts not found: ${missing.join(', ')}`);
+    }
+    const ownPhone = session.phone ? normalizeInternationalPhone(session.phone) : null;
+    const targets: ResolvedTarget[] = [];
+    for (const contactId of contactIds) {
+      const contact = byId.get(contactId) as NonNullable<ReturnType<typeof byId.get>>;
+      // Engine numbers are already international digits — never re-prefix them with a country
+      // code (that would rewrite a foreign number into a different subscriber).
+      const phone = waContactPhone(contact);
+      if (!phone) continue; // e.g. LID-only contacts have no dialable number
+      if (ownPhone && phone === ownPhone) continue; // never blast ourselves
+      const name = contact.name?.trim() || contact.pushName?.trim() || '';
       targets.push({ phone, name, variables: { name } });
     }
     return targets;

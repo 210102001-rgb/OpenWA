@@ -201,6 +201,26 @@ export class UserService implements OnModuleInit {
    * Create a user and auto-generate its bound API key (role + allowedSessions mirror the user).
    * The raw key is returned ONCE so the operator can hand it to the customer; only its hash is stored.
    */
+  /** Normalize a notification email for storage/comparison: trimmed + lowercased, null when unset. */
+  private normalizeEmail(email: string | null | undefined): string | null {
+    if (email === undefined || email === null) return null;
+    const normalized = email.trim().toLowerCase();
+    return normalized === '' ? null : normalized;
+  }
+
+  /**
+   * Email uniqueness is case-insensitive: addresses are stored lowercased, so a plain
+   * equality lookup on the normalized value is the case-insensitive check. The unique
+   * index (IDX_users_email) is the race backstop; this pre-check produces the clear 409.
+   */
+  private async assertEmailAvailable(email: string | null, excludeUserId?: string): Promise<void> {
+    if (!email) return;
+    const existing = await this.userRepository.findOne({ where: { email } });
+    if (existing && existing.id !== excludeUserId) {
+      throw new ConflictException(`Email '${email}' is already used by another user`);
+    }
+  }
+
   async createUser(dto: CreateUserDto): Promise<{ user: User; apiKey: string }> {
     const existing = await this.userRepository.findOne({
       where: { username: dto.username.toLowerCase() },
@@ -209,10 +229,14 @@ export class UserService implements OnModuleInit {
       throw new ConflictException(`User with username '${dto.username}' already exists`);
     }
 
+    const email = this.normalizeEmail(dto.email);
+    await this.assertEmailAvailable(email);
+
     const user = this.userRepository.create({
       username: dto.username.toLowerCase(),
       passwordHash: this.hashPassword(dto.password),
       displayName: dto.displayName || null,
+      email,
       role: dto.role || ApiKeyRole.OPERATOR,
       allowedSessions: dto.allowedSessions || null,
       allowedIps: dto.allowedIps || null,
@@ -390,6 +414,13 @@ export class UserService implements OnModuleInit {
     }
 
     if (dto.displayName !== undefined) user.displayName = dto.displayName;
+    if (dto.email !== undefined) {
+      // null clears the address; a string is normalized before the uniqueness check so
+      // re-saving one's own email (any casing) is not a conflict with oneself.
+      const email = this.normalizeEmail(dto.email);
+      await this.assertEmailAvailable(email, id);
+      user.email = email;
+    }
     if (dto.role) user.role = dto.role;
     if (dto.allowedSessions !== undefined) user.allowedSessions = dto.allowedSessions;
     if (dto.allowedIps !== undefined) user.allowedIps = dto.allowedIps;

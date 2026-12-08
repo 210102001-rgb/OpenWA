@@ -16,6 +16,14 @@ export class User {
   @Column({ type: 'varchar', length: 100, nullable: true })
   displayName!: string | null;
 
+  // Notification address (e.g. session-disconnect alert emails). Stored normalized
+  // (trimmed + lowercased by UserService) so the unique index enforces case-insensitive
+  // uniqueness; SQLite/Postgres unique indexes admit any number of NULLs, so users
+  // without an email never collide.
+  @Index('IDX_users_email', { unique: true })
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  email!: string | null;
+
   @Column({
     type: 'varchar',
     length: 20,

@@ -74,7 +74,8 @@
     "autoreply": "Autoreply",
     "rotator": "Rotator",
     "flow": "Flow",
-    "ai": "AI Reply"
+    "ai": "AI Reply",
+    "emailSettings": "電郵設定"
   },
   "errorBoundary": {
     "title": "發生問題",
@@ -588,7 +589,8 @@
       "group": "Group",
       "waGroup": "Whatsapp Group",
       "import": "Import",
-      "spreadsheet": "Spreadsheet"
+      "spreadsheet": "Spreadsheet",
+      "waContacts": "WhatsApp 聯絡人"
     },
     "country": "Country",
     "inputPlaceholder": "1 number per line\n081234567890|Budi|Jakarta\n081234567891|Sari|Bandung",
@@ -758,7 +760,8 @@
       "recurringFrom": "Choose the annual start date",
       "recurringRange": "The From date must be before the To date",
       "followUpDelay": "Follow-up delay must be between 0.01 and 8760 hours",
-      "followUpMessage": "Enter the follow-up message"
+      "followUpMessage": "Enter the follow-up message",
+      "noWaContact": "請至少選擇一個 WhatsApp 聯絡人"
     },
     "toasts": {
       "sent": "Send started",
@@ -770,7 +773,8 @@
       "runStarted": "Recurring send started",
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "templateDownloaded": "範本已下載"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -780,7 +784,16 @@
     "followUpMessagePlaceholder": "Sudah dicek promonya?",
     "followUpHint": "One follow-up per device batch, sent to the same recipients after the delay. Variables {name} and {var1} work per recipient.",
     "followUpsCreated": "{{count}} follow-up(s) created",
-    "viewFollowUps": "View follow ups"
+    "viewFollowUps": "View follow ups",
+    "waContactsTitle": "WhatsApp 聯絡人 — {{session}}",
+    "waContactSearch": "搜尋 WhatsApp 聯絡人",
+    "loadingWaContacts": "正在載入 WhatsApp 聯絡人...",
+    "noWaContacts": "找不到此工作階段的 WhatsApp 聯絡人",
+    "waContactsNotReady": "此工作階段尚未連接。連接後即可載入其 WhatsApp 聯絡人。",
+    "waContactsLoadError": "無法載入此工作階段的 WhatsApp 聯絡人。請檢查連接後再試。",
+    "downloadTemplateXlsx": "下載範例 (XLSX)",
+    "downloadTemplateCsv": "下載範例 (CSV)",
+    "spreadsheetHelp": "欄位：name、phone、var1、var2 — 電話使用國際數字格式（例如 6281234567890）。填寫範例後上載到 Google Sheets，分享為「知道連結的任何人」，然後將連結貼到下方。訊息中的 name、var1 和 var2 佔位符會按收件人取代。"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -836,7 +849,14 @@
       "importSubmit": "Import",
       "importNoFile": "Choose a spreadsheet file to import",
       "importNoGroupForSend": "Select a group to send to after import",
-      "importEmpty": "Import created no contacts and the selected group is empty"
+      "importEmpty": "Import created no contacts and the selected group is empty",
+      "importFromWhatsApp": "從 WhatsApp 匯入",
+      "waImportTitle": "從 WhatsApp 匯入",
+      "waImportSession": "來源工作階段",
+      "waImportHint": "僅匯入所選已連接工作階段的通訊錄聯絡人。已在電話簿中的聯絡人會被略過且永不覆寫；新聯絡人會標記其來源工作階段。",
+      "waImportSubmit": "匯入聯絡人",
+      "waImportNoSession": "沒有可用的已連接工作階段。請先連接一個工作階段。",
+      "waImportResult": "已從 {{session}} 匯入：共 {{total}} 個聯絡人，建立 {{created}} 個，略過 {{skipped}} 個。"
     },
     "group": {
       "addTitle": "Add Group",
@@ -872,7 +892,8 @@
       "imported": "Spreadsheet imported",
       "exported": "Export downloaded",
       "templateDownloaded": "Template downloaded",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "waImported": "WhatsApp 聯絡人已匯入"
     }
   },
   "infrastructure": {
@@ -1156,7 +1177,17 @@
     "addBtn": "新增用戶",
     "addTitle": "建立用戶",
     "columns": {
-      "allowedSessions": "允許的工作階段"
+      "allowedSessions": "允許的工作階段",
+      "email": "電郵"
+    },
+    "email": {
+      "label": "電郵",
+      "placeholder": "例如 budi@example.com",
+      "hint": "可選。斷線提示電郵會傳送到此地址；留空則不傳送。"
+    },
+    "errors": {
+      "emailInvalid": "請輸入有效的電郵地址。",
+      "emailDuplicate": "此電郵地址已被其他用戶使用。"
     }
   },
   "messagesHistory": {
@@ -2182,6 +2213,58 @@
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
       "knowledgeUpdated": "Knowledge entry updated"
+    }
+  },
+  "emailSettings": {
+    "title": "電郵設定",
+    "subtitle": "斷線提示電郵的 SMTP 設定",
+    "form": {
+      "title": "SMTP 設定",
+      "enabledBadge": "已啟用",
+      "disabledBadge": "已停用",
+      "enabled": "啟用電郵提示",
+      "enabledHint": "當 WhatsApp 工作階段斷線時傳送電郵",
+      "hostPlaceholder": "例如 smtp.gmail.com",
+      "secure": "安全連線 (TLS/SSL)",
+      "secureHint": "使用隱含 TLS/SSL，通常為 465 連接埠。STARTTLS 請關閉，通常為 587 連接埠。",
+      "usernamePlaceholder": "SMTP 用戶名稱",
+      "passwordPlaceholder": "請輸入 SMTP 密碼",
+      "removePassword": "移除密碼",
+      "keepPassword": "保留密碼",
+      "passwordWillBeRemoved": "儲存時將移除已儲存的密碼。",
+      "passwordSetHint": "已儲存密碼。留空可保留，輸入新密碼可取代。",
+      "passwordHint": "尚未儲存密碼。如果 SMTP 伺服器不需要驗證，請留空。",
+      "fromName": "寄件人名稱",
+      "fromNamePlaceholder": "例如 OpenWA 提示",
+      "fromAddress": "寄件人地址",
+      "fromAddressPlaceholder": "例如 alerts@example.com",
+      "cooldown": "提示間隔（分鐘）",
+      "cooldownHint": "同一工作階段兩封提示電郵之間的最短分鐘數。0 表示每次都傳送。",
+      "save": "儲存設定",
+      "envOverrideNote": "由環境變數設定——在移除該變數之前，此處的變更不會生效。",
+      "fromAddressHint": "留空則使用 SMTP 用戶名稱作為寄件人。"
+    },
+    "test": {
+      "title": "傳送測試電郵",
+      "hint": "使用已儲存的設定傳送一封測試電郵。請先儲存變更，再進行測試。",
+      "recipient": "收件人",
+      "recipientPlaceholder": "例如 you@example.com",
+      "send": "傳送測試",
+      "success": "測試電郵已傳送",
+      "failed": "測試電郵傳送失敗"
+    },
+    "errors": {
+      "hostRequired": "請輸入 SMTP 主機。",
+      "portRange": "連接埠必須是 1 至 65535 之間的整數。",
+      "fromAddressInvalid": "請輸入有效的寄件人電郵地址。",
+      "cooldownRange": "間隔必須是 0 至 1440 之間的整數分鐘。",
+      "testRecipientRequired": "請輸入測試收件人地址。",
+      "testRecipientInvalid": "請輸入有效的測試收件人電郵地址。",
+      "passwordBlank": "密碼不能只有空格。留空可保留已儲存的密碼。"
+    },
+    "toasts": {
+      "saved": "電郵設定已儲存",
+      "actionFailed": "操作失敗：{{message}}"
     }
   }
 }

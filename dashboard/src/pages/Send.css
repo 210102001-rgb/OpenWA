@@ -62,6 +62,12 @@
   min-width: 0;
 }
 
+.send-page .send-select {
+  width: 100%;
+  max-width: 420px;
+  min-height: 44px;
+}
+
 .send-page .send-grid {
   display: grid;
   gap: 1rem;
@@ -239,6 +245,21 @@
 }
 
 .send-page .send-multiselect-actions .btn-secondary {
+  min-height: 34px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.send-page .send-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.send-page .send-template-actions .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   min-height: 34px;
   padding: 0.45rem 0.7rem;
   font-size: 0.8125rem;

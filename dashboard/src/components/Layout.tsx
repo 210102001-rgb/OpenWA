@@ -31,6 +31,7 @@ import {
   Shuffle,
   Workflow,
   Bot,
+  Mail,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -64,6 +65,8 @@ const allNavItems = [
   { to: '/packages', icon: Package, key: 'packages' as const, adminOnly: true, scopedHidden: true },
   // Backend /infra/* is ADMIN-only; hide the nav item from non-admins (UX + defense-in-depth).
   { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, adminOnly: true, scopedHidden: true },
+  // Backend /settings/email is ADMIN-only; hide the nav item like the other admin settings surfaces.
+  { to: '/settings/email', icon: Mail, key: 'emailSettings' as const, adminOnly: true, scopedHidden: true },
   { to: '/plugins', icon: Puzzle, key: 'plugins' as const, adminOnly: true, scopedHidden: true },
   { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: true, scopedHidden: false },
 ];

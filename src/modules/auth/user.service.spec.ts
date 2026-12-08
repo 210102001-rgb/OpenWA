@@ -17,6 +17,7 @@ describe('UserService', () => {
     username: 'admin',
     passwordHash: 'salt:hash',
     displayName: 'Default Admin',
+    email: null,
     role: ApiKeyRole.ADMIN,
     allowedSessions: null,
     allowedIps: null,
@@ -346,6 +347,265 @@ describe('UserService', () => {
       mockUserRepository.count.mockResolvedValue(2);
       mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
       await expect(service.update('other-admin', { isActive: false }, null)).resolves.toHaveProperty('isActive', false);
+    });
+  });
+
+  describe('user email', () => {
+    const findOneByWhere = (handlers: { username?: unknown; email?: unknown; id?: unknown }) =>
+      jest.fn(({ where }: { where: Record<string, unknown> }) => {
+        if ('username' in where) return Promise.resolve(handlers.username ?? null);
+        if ('email' in where) return Promise.resolve(handlers.email ?? null);
+        if ('id' in where) return Promise.resolve(handlers.id ?? null);
+        return Promise.resolve(null);
+      });
+
+    it('createUser stores the email normalized (trimmed + lowercased)', async () => {
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({}));
+      mockUserRepository.create.mockImplementation((u: Partial<User>) => u);
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve({ ...u, id: 'new-id' }));
+
+      const { user } = await service.createUser({
+        username: 'newuser',
+        password: 'password123',
+        email: '  Operator@Example.COM ',
+      });
+
+      expect(user.email).toBe('operator@example.com');
+      expect(mockUserRepository.findOne).toHaveBeenCalledWith({ where: { email: 'operator@example.com' } });
+    });
+
+    it('createUser without an email stores null and skips the email lookup', async () => {
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({}));
+      mockUserRepository.create.mockImplementation((u: Partial<User>) => u);
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve({ ...u, id: 'new-id' }));
+
+      const { user } = await service.createUser({ username: 'newuser', password: 'password123' });
+
+      expect(user.email).toBeNull();
+      expect(mockUserRepository.findOne).toHaveBeenCalledTimes(1);
+    });
+
+    it('createUser rejects a duplicate email case-insensitively with 409', async () => {
+      mockUserRepository.findOne.mockImplementation(
+        findOneByWhere({ email: { ...mockUser, id: 'other-id', email: 'taken@example.com' } }),
+      );
+
+      await expect(
+        service.createUser({ username: 'newuser', password: 'password123', email: 'TAKEN@example.com' }),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        service.createUser({ username: 'newuser', password: 'password123', email: 'TAKEN@example.com' }),
+      ).rejects.toThrow(/already used by another user/);
+      expect(mockAuthService.createUserApiKey).not.toHaveBeenCalled();
+    });
+
+    it('update sets and normalizes the email', async () => {
+      const target = { ...mockUser, email: null };
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({ id: target }));
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
+
+      const saved = await service.update('user-uuid', { email: 'Me@Example.com' }, null);
+      expect(saved.email).toBe('me@example.com');
+    });
+
+    it('update with email null clears the address', async () => {
+      const target = { ...mockUser, email: 'me@example.com' };
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({ id: target }));
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
+
+      const saved = await service.update('user-uuid', { email: null }, null);
+      expect(saved.email).toBeNull();
+    });
+
+    it("update re-saving one's own email (any casing) is not a conflict", async () => {
+      const target = { ...mockUser, email: 'me@example.com' };
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({ id: target, email: target }));
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
+
+      await expect(service.update('user-uuid', { email: 'ME@example.com' }, null)).resolves.toHaveProperty(
+        'email',
+        'me@example.com',
+      );
+    });
+
+    it("update rejects another user's email with 409", async () => {
+      const target = { ...mockUser, email: null };
+      mockUserRepository.findOne.mockImplementation(
+        findOneByWhere({ id: target, email: { ...mockUser, id: 'other-id', email: 'taken@example.com' } }),
+      );
+
+      await expect(service.update('user-uuid', { email: 'taken@example.com' }, null)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('a whitespace-only email normalizes to null at the service layer (DTO rejects it earlier over HTTP)', async () => {
+      const target = { ...mockUser, email: 'me@example.com' };
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({ id: target }));
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
+
+      const saved = await service.update('user-uuid', { email: '   ' }, null);
+      expect(saved.email).toBeNull();
+    });
+
+    it('createUser with an empty-string email stores null', async () => {
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({}));
+      mockUserRepository.create.mockImplementation((u: Partial<User>) => u);
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve({ ...u, id: 'new-id' }));
+
+      const { user } = await service.createUser({ username: 'newuser', password: 'password123', email: '' });
+      expect(user.email).toBeNull();
+    });
+
+    it('update without an email field leaves the stored address untouched', async () => {
+      const target = { ...mockUser, email: 'keep@example.com' };
+      mockUserRepository.findOne.mockImplementation(findOneByWhere({ id: target }));
+      mockUserRepository.save.mockImplementation((u: User) => Promise.resolve(u));
+
+      const saved = await service.update('user-uuid', { displayName: 'Renamed' }, null);
+      expect(saved.email).toBe('keep@example.com');
+    });
+  });
+
+  describe('token validation and lifecycle guards', () => {
+    const tokenFor = (user: User) => service.issueAccessToken(user);
+
+    it('validateUserToken accepts a fresh token for an active user', async () => {
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, credentialsUpdatedAt: new Date(0) });
+      await expect(service.validateUserToken(tokenFor(mockUser))).resolves.toMatchObject({ id: 'user-uuid' });
+    });
+
+    it('validateUserToken rejects inactive or missing users', async () => {
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, isActive: false });
+      await expect(service.validateUserToken(tokenFor(mockUser))).rejects.toThrow(/inactive/);
+      mockUserRepository.findOne.mockResolvedValue(null);
+      await expect(service.validateUserToken(tokenFor(mockUser))).rejects.toThrow(/inactive/);
+    });
+
+    it('validateUserToken rejects tokens issued before a credential change', async () => {
+      const token = tokenFor(mockUser);
+      mockUserRepository.findOne.mockResolvedValue({
+        ...mockUser,
+        credentialsUpdatedAt: new Date(Date.now() + 60_000),
+      });
+      await expect(service.validateUserToken(token)).rejects.toThrow(/revoked/);
+    });
+
+    it('validateUserToken enforces the per-user IP whitelist fail-closed', async () => {
+      mockUserRepository.findOne.mockResolvedValue({
+        ...mockUser,
+        credentialsUpdatedAt: new Date(0),
+        allowedIps: ['10.0.0.0/8'],
+      });
+      const token = tokenFor(mockUser);
+      await expect(service.validateUserToken(token, undefined, '192.168.1.9')).rejects.toThrow(/Client IP/);
+      await expect(service.validateUserToken(token)).rejects.toThrow(/Client IP/);
+      await expect(service.validateUserToken(token, undefined, '10.1.2.3')).resolves.toMatchObject({ id: 'user-uuid' });
+    });
+
+    it('validateUserToken enforces the session restriction', async () => {
+      mockUserRepository.findOne.mockResolvedValue({
+        ...mockUser,
+        credentialsUpdatedAt: new Date(0),
+        allowedSessions: ['session-1'],
+      });
+      const token = tokenFor(mockUser);
+      await expect(service.validateUserToken(token, 'session-2')).rejects.toThrow(/not authorized/);
+      await expect(service.validateUserToken(token, 'session-1')).resolves.toMatchObject({ id: 'user-uuid' });
+    });
+
+    it('findOne throws NotFound for a missing user', async () => {
+      mockUserRepository.findOne.mockResolvedValue(null);
+      await expect(service.findOne('nope')).rejects.toThrow(NotFoundException);
+    });
+
+    it('update rejects a username taken by another user', async () => {
+      mockUserRepository.findOne.mockImplementation(
+        jest.fn(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve('username' in where ? { ...mockUser, id: 'other-id' } : { ...mockUser }),
+        ),
+      );
+      await expect(service.update('user-uuid', { username: 'taken-name' }, null)).rejects.toThrow(ConflictException);
+    });
+
+    it('delete refuses to remove the last active admin', async () => {
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, id: 'other-admin' });
+      mockUserRepository.count.mockResolvedValue(1);
+      await expect(service.delete('other-admin', 'someone-else')).rejects.toThrow(/last active admin/);
+    });
+
+    it('changeOwnPassword rejects inactive accounts and wrong current passwords', async () => {
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, isActive: false });
+      await expect(
+        service.changeOwnPassword('user-uuid', { currentPassword: 'x', newPassword: 'new-password-1' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, passwordHash: hashPassword('current-pass') });
+      await expect(
+        service.changeOwnPassword('user-uuid', { currentPassword: 'wrong', newPassword: 'new-password-1' }),
+      ).rejects.toThrow(/Current password is incorrect/);
+    });
+
+    it('revokeAllTokens throws NotFound when no row was updated', async () => {
+      mockUserRepository.update.mockResolvedValue({ affected: 0 });
+      await expect(service.revokeAllTokens('ghost')).rejects.toThrow(NotFoundException);
+    });
+
+    it('onModuleInit seeds the default admin from DEFAULT_ADMIN_PASSWORD', async () => {
+      const prev = process.env.DEFAULT_ADMIN_PASSWORD;
+      process.env.DEFAULT_ADMIN_PASSWORD = 'env-admin-pass';
+      try {
+        mockUserRepository.count.mockResolvedValue(0);
+        mockUserRepository.findOne.mockResolvedValue(null);
+        mockUserRepository.create.mockImplementation((u: Partial<User>) => u);
+        mockUserRepository.save.mockImplementation((u: User) => Promise.resolve({ ...u, id: 'seeded-id' }));
+
+        await service.onModuleInit();
+
+        expect(mockAuthService.createUserApiKey).toHaveBeenCalledWith(
+          'seeded-id',
+          expect.objectContaining({ role: ApiKeyRole.ADMIN }),
+        );
+      } finally {
+        if (prev === undefined) delete process.env.DEFAULT_ADMIN_PASSWORD;
+        else process.env.DEFAULT_ADMIN_PASSWORD = prev;
+      }
+    });
+
+    it('onModuleInit generates and files a random admin password when no env password is set', async () => {
+      const prevPass = process.env.DEFAULT_ADMIN_PASSWORD;
+      const prevFile = process.env.ADMIN_PASSWORD_FILE;
+      const { mkdtempSync, readFileSync, rmSync } = await import('fs');
+      const { tmpdir } = await import('os');
+      const { join } = await import('path');
+      const dir = mkdtempSync(join(tmpdir(), 'owa-admin-'));
+      delete process.env.DEFAULT_ADMIN_PASSWORD;
+      process.env.ADMIN_PASSWORD_FILE = join(dir, '.admin-password');
+      try {
+        mockUserRepository.count.mockResolvedValue(0);
+        mockUserRepository.findOne.mockResolvedValue(null);
+        mockUserRepository.create.mockImplementation((u: Partial<User>) => u);
+        mockUserRepository.save.mockImplementation((u: User) => Promise.resolve({ ...u, id: 'seeded-id' }));
+
+        await service.onModuleInit();
+
+        const written = readFileSync(join(dir, '.admin-password'), 'utf8');
+        expect(written.length).toBeGreaterThan(10);
+        expect(mockAuthService.createUserApiKey).toHaveBeenCalled();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+        if (prevPass === undefined) delete process.env.DEFAULT_ADMIN_PASSWORD;
+        else process.env.DEFAULT_ADMIN_PASSWORD = prevPass;
+        if (prevFile === undefined) delete process.env.ADMIN_PASSWORD_FILE;
+        else process.env.ADMIN_PASSWORD_FILE = prevFile;
+      }
+    });
+
+    it('onModuleInit does nothing when users already exist', async () => {
+      mockUserRepository.count.mockResolvedValue(3);
+      await service.onModuleInit();
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
   });
 });

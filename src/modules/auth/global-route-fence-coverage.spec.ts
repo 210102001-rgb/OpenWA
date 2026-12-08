@@ -75,6 +75,10 @@ const ALLOWLIST = new Map<string, string>([
   ['phonebook.controller.ts :: updateContact', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['phonebook.controller.ts :: deleteContact', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['phonebook.controller.ts :: importContacts', 'writes rows owned by the calling key only'],
+  [
+    'phonebook.controller.ts :: importFromWhatsApp',
+    'enforces allowedSessions on the body sessionId (403 outside scope) before reading contacts; writes rows owned by the calling key only',
+  ],
   ['phonebook.controller.ts :: exportContacts', 'owner-scoped rows only; no session resource touched'],
   ['phonebook.controller.ts :: importTemplate', 'static CSV template; no resource access'],
   ['poll-template.controller.ts :: list', 'owner-scoped rows only; no session resource touched'],
@@ -98,6 +102,7 @@ const ALLOWLIST = new Map<string, string>([
     'send.controller.ts :: send',
     'enforces allowedSessions on every body sessionId (403 outside scope) before creating batches',
   ],
+  ['send.controller.ts :: spreadsheetTemplate', 'static template; no resource access'],
   // Submission forms and follow-ups are owner-scoped account resources bound to a session:
   // every handler re-scopes itself — lookups filter by the key's ownerId AND its session
   // fence (out-of-scope ⇒ 404), creation rejects an out-of-fence sessionId with 403, and

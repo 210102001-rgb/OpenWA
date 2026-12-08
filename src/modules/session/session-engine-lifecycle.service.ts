@@ -28,6 +28,7 @@ import { DeviceSettingsService } from '../device-settings/device-settings.servic
 import { HookManager } from '../../core/hooks';
 import { SessionLifecycleFences } from './session-lifecycle-fences';
 import { SessionStatusBroadcaster } from './session-status-broadcaster';
+import { DisconnectAlertService } from '../mail/disconnect-alert.service';
 import { SessionEngineLeafEvents } from './session-engine-leaf-events';
 import { SessionEngineEventWiring, SessionEngineWiringHost } from './session-engine-event-wiring';
 import { SessionEngineControls } from './session-engine-controls';
@@ -259,6 +260,10 @@ export class SessionEngineLifecycle {
     // @Optional for the same reason; absent means the default device settings (webhooks on).
     @Optional()
     private readonly deviceSettings?: DeviceSettingsService,
+    // @Optional trailing dep on the deviceSettings precedent: absent (spec constructions)
+    // means no disconnect-alert email; SessionModule provides the real service.
+    @Optional()
+    private readonly disconnectAlert?: DisconnectAlertService,
   ) {
     // The fence Maps are handed over BY REFERENCE: they stay lifecycle fields (specs poke them
     // through the lifecycle), while the fence logic operates on the same instances.
@@ -274,6 +279,7 @@ export class SessionEngineLifecycle {
       webhookService: this.webhookService,
       logger: this.logger,
       deviceSettings: this.deviceSettings,
+      disconnectAlert: this.disconnectAlert,
     });
     this.leafEvents = new SessionEngineLeafEvents({
       sessionRepository: this.sessionRepository,
@@ -341,6 +347,7 @@ export class SessionEngineLifecycle {
       dataSource: () => this.dataSource,
       fences: this.fences,
       broadcaster: this.broadcaster,
+      disconnectAlert: this.disconnectAlert,
       cancelReconnect: id => this.cancelReconnect(id),
       initializeEngine: (id, session) => this.initializeEngine(id, session),
       isSessionRetired: id => this.isSessionRetired(id),

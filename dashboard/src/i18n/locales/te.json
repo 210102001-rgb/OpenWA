@@ -74,7 +74,8 @@
     "autoreply": "Autoreply",
     "rotator": "Rotator",
     "flow": "Flow",
-    "ai": "AI Reply"
+    "ai": "AI Reply",
+    "emailSettings": "ఇమెయిల్ సెట్టింగ్‌లు"
   },
   "errorBoundary": {
     "title": "ఏదో తప్పు జరిగింది",
@@ -588,7 +589,8 @@
       "group": "Group",
       "waGroup": "Whatsapp Group",
       "import": "Import",
-      "spreadsheet": "Spreadsheet"
+      "spreadsheet": "Spreadsheet",
+      "waContacts": "WhatsApp పరిచయాలు"
     },
     "country": "Country",
     "inputPlaceholder": "1 number per line\n081234567890|Budi|Jakarta\n081234567891|Sari|Bandung",
@@ -758,7 +760,8 @@
       "recurringFrom": "Choose the annual start date",
       "recurringRange": "The From date must be before the To date",
       "followUpDelay": "Follow-up delay must be between 0.01 and 8760 hours",
-      "followUpMessage": "Enter the follow-up message"
+      "followUpMessage": "Enter the follow-up message",
+      "noWaContact": "కనీసం ఒక WhatsApp పరిచయాన్ని ఎంచుకోండి"
     },
     "toasts": {
       "sent": "Send started",
@@ -770,7 +773,8 @@
       "runStarted": "Recurring send started",
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "templateDownloaded": "టెంప్లేట్ డౌన్‌లోడ్ అయింది"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -780,7 +784,16 @@
     "followUpMessagePlaceholder": "Sudah dicek promonya?",
     "followUpHint": "One follow-up per device batch, sent to the same recipients after the delay. Variables {name} and {var1} work per recipient.",
     "followUpsCreated": "{{count}} follow-up(s) created",
-    "viewFollowUps": "View follow ups"
+    "viewFollowUps": "View follow ups",
+    "waContactsTitle": "WhatsApp పరిచయాలు — {{session}}",
+    "waContactSearch": "WhatsApp పరిచయాన్ని వెతకండి",
+    "loadingWaContacts": "WhatsApp పరిచయాలను లోడ్ చేస్తోంది...",
+    "noWaContacts": "ఈ సెషన్ కోసం WhatsApp పరిచయాలు కనుగొనబడలేదు",
+    "waContactsNotReady": "ఈ సెషన్ కనెక్ట్ కాలేదు. దాని WhatsApp పరిచయాలను లోడ్ చేయడానికి దాన్ని కనెక్ట్ చేయండి.",
+    "waContactsLoadError": "ఈ సెషన్ WhatsApp పరిచయాలను లోడ్ చేయలేకపోయింది. కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
+    "downloadTemplateXlsx": "ఉదాహరణను డౌన్‌లోడ్ చేయండి (XLSX)",
+    "downloadTemplateCsv": "ఉదాహరణను డౌన్‌లోడ్ చేయండి (CSV)",
+    "spreadsheetHelp": "నిలువు వరుసలు: name, phone, var1, var2 — ఫోన్ అంతర్జాతీయ అంకెల్లో (ఉదా. 6281234567890). ఉదాహరణను నింపి, Google Sheetsకు అప్‌లోడ్ చేసి, «లింక్ ఉన్న ఎవరైనా»గా భాగస్వామ్యం చేసి, కింద లింక్‌ను అతికించండి. మీ సందేశంలోని name, var1, var2 ప్లేస్‌హోల్డర్లు ప్రతి గ్రహీత కోసం భర్తీ చేయబడతాయి."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -836,7 +849,14 @@
       "importSubmit": "Import",
       "importNoFile": "Choose a spreadsheet file to import",
       "importNoGroupForSend": "Select a group to send to after import",
-      "importEmpty": "Import created no contacts and the selected group is empty"
+      "importEmpty": "Import created no contacts and the selected group is empty",
+      "importFromWhatsApp": "WhatsApp నుండి దిగుమతి చేయండి",
+      "waImportTitle": "WhatsApp నుండి దిగుమతి చేయండి",
+      "waImportSession": "మూల సెషన్",
+      "waImportHint": "ఎంచుకున్న కనెక్ట్ అయిన సెషన్ చిరునామా పుస్తక పరిచయాలను మాత్రమే దిగుమతి చేస్తుంది. ఫోన్‌బుక్‌లో ఇప్పటికే ఉన్న పరిచయాలు దాటవేయబడతాయి మరియు ఎప్పుడూ ఓవర్‌రైట్ చేయబడవు; కొత్త పరిచయాలు వాటి మూల సెషన్‌తో గుర్తించబడతాయి.",
+      "waImportSubmit": "పరిచయాలను దిగుమతి చేయండి",
+      "waImportNoSession": "కనెక్ట్ అయిన సెషన్ అందుబాటులో లేదు. ముందుగా సెషన్‌ను కనెక్ట్ చేయండి.",
+      "waImportResult": "{{session}} నుండి దిగుమతి అయింది: {{total}} పరిచయాలలో {{created}} సృష్టించబడ్డాయి, {{skipped}} దాటవేయబడ్డాయి."
     },
     "group": {
       "addTitle": "Add Group",
@@ -872,7 +892,8 @@
       "imported": "Spreadsheet imported",
       "exported": "Export downloaded",
       "templateDownloaded": "Template downloaded",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "waImported": "WhatsApp పరిచయాలు దిగుమతి అయ్యాయి"
     }
   },
   "infrastructure": {
@@ -1156,7 +1177,17 @@
     "addBtn": "వినియోగదారుని జోడించండి",
     "addTitle": "వినియోగదారుని సృష్టించండి",
     "columns": {
-      "allowedSessions": "అనుమతించిన సెషన్లు"
+      "allowedSessions": "అనుమతించిన సెషన్లు",
+      "email": "ఇమెయిల్"
+    },
+    "email": {
+      "label": "ఇమెయిల్",
+      "placeholder": "ఉదా. budi@example.com",
+      "hint": "ఐచ్ఛికం. డిస్‌కనెక్ట్ హెచ్చరిక ఇమెయిల్‌లు ఈ చిరునామాకు పంపబడతాయి; ఏదీ వద్దంటే ఖాళీగా వదిలేయండి."
+    },
+    "errors": {
+      "emailInvalid": "చెల్లుబాటు అయ్యే ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
+      "emailDuplicate": "ఈ ఇమెయిల్ చిరునామాను మరో వినియోగదారు ఇప్పటికే ఉపయోగిస్తున్నారు."
     }
   },
   "messagesHistory": {
@@ -2182,6 +2213,58 @@
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
       "knowledgeUpdated": "Knowledge entry updated"
+    }
+  },
+  "emailSettings": {
+    "title": "ఇమెయిల్ సెట్టింగ్‌లు",
+    "subtitle": "డిస్‌కనెక్ట్ హెచ్చరిక ఇమెయిల్‌ల కోసం SMTP సెట్టింగ్‌లు",
+    "form": {
+      "title": "SMTP కాన్ఫిగరేషన్",
+      "enabledBadge": "ప్రారంభించబడింది",
+      "disabledBadge": "నిలిపివేయబడింది",
+      "enabled": "ఇమెయిల్ హెచ్చరికలను ప్రారంభించు",
+      "enabledHint": "WhatsApp సెషన్ డిస్‌కనెక్ట్ అయినప్పుడు ఇమెయిల్ పంపు",
+      "hostPlaceholder": "ఉదా. smtp.gmail.com",
+      "secure": "సురక్షిత కనెక్షన్ (TLS/SSL)",
+      "secureHint": "అంతర్లీన TLS/SSL వాడండి, సాధారణంగా పోర్ట్ 465. STARTTLS కోసం ఆపివేయండి, సాధారణంగా పోర్ట్ 587.",
+      "usernamePlaceholder": "SMTP వినియోగదారు పేరు",
+      "passwordPlaceholder": "SMTP పాస్‌వర్డ్‌ను నమోదు చేయండి",
+      "removePassword": "పాస్‌వర్డ్‌ను తీసివేయి",
+      "keepPassword": "పాస్‌వర్డ్‌ను ఉంచు",
+      "passwordWillBeRemoved": "సేవ్ చేసినప్పుడు సేవ్ చేసిన పాస్‌వర్డ్ తీసివేయబడుతుంది.",
+      "passwordSetHint": "పాస్‌వర్డ్ సేవ్ చేయబడింది. ఉంచాలంటే ఖాళీగా వదిలేయండి, మార్చాలంటే కొత్తది టైప్ చేయండి.",
+      "passwordHint": "ఇంకా పాస్‌వర్డ్ సేవ్ చేయలేదు. SMTP సర్వర్‌కు ప్రమాణీకరణ అవసరం లేకపోతే ఖాళీగా వదిలేయండి.",
+      "fromName": "పంపినవారి పేరు",
+      "fromNamePlaceholder": "ఉదా. OpenWA హెచ్చరికలు",
+      "fromAddress": "పంపినవారి చిరునామా",
+      "fromAddressPlaceholder": "ఉదా. alerts@example.com",
+      "cooldown": "హెచ్చరిక విరామం (నిమిషాలు)",
+      "cooldownHint": "ఒకే సెషన్ కోసం రెండు హెచ్చరిక ఇమెయిల్‌ల మధ్య కనీస నిమిషాలు. 0 ప్రతి హెచ్చరికను పంపుతుంది.",
+      "save": "సెట్టింగ్‌లను సేవ్ చేయి",
+      "envOverrideNote": "పర్యావరణ వేరియబుల్ ద్వారా సెట్ చేయబడింది — ఆ వేరియబుల్ తీసివేసే వరకు ఇక్కడి మార్పులు అమలు కావు.",
+      "fromAddressHint": "SMTP వినియోగదారు పేరు నుండి పంపాలంటే ఖాళీగా వదిలేయండి."
+    },
+    "test": {
+      "title": "పరీక్ష ఇమెయిల్ పంపు",
+      "hint": "సేవ్ చేసిన సెట్టింగ్‌లతో ఒక పరీక్ష సందేశాన్ని పంపుతుంది. ముందు మీ మార్పులను సేవ్ చేసి, తర్వాత పరీక్షించండి.",
+      "recipient": "స్వీకర్త",
+      "recipientPlaceholder": "ఉదా. you@example.com",
+      "send": "పరీక్ష పంపు",
+      "success": "పరీక్ష ఇమెయిల్ పంపబడింది",
+      "failed": "పరీక్ష ఇమెయిల్ విఫలమైంది"
+    },
+    "errors": {
+      "hostRequired": "SMTP హోస్ట్‌ను నమోదు చేయండి.",
+      "portRange": "పోర్ట్ 1 నుండి 65535 మధ్య పూర్ణ సంఖ్యగా ఉండాలి.",
+      "fromAddressInvalid": "చెల్లుబాటు అయ్యే పంపినవారి ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
+      "cooldownRange": "విరామం 0 నుండి 1440 మధ్య పూర్ణ సంఖ్య నిమిషాలుగా ఉండాలి.",
+      "testRecipientRequired": "పరీక్ష స్వీకర్త చిరునామాను నమోదు చేయండి.",
+      "testRecipientInvalid": "చెల్లుబాటు అయ్యే పరీక్ష స్వీకర్త ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
+      "passwordBlank": "పాస్‌వర్డ్ ఖాళీలు మాత్రమే కాకూడదు. సేవ్ చేసిన పాస్‌వర్డ్‌ను ఉంచాలంటే ఖాళీగా వదిలేయండి."
+    },
+    "toasts": {
+      "saved": "ఇమెయిల్ సెట్టింగ్‌లు సేవ్ చేయబడ్డాయి",
+      "actionFailed": "చర్య విఫలమైంది: {{message}}"
     }
   }
 }

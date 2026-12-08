@@ -134,7 +134,12 @@ describe('Flow runtime + service', () => {
       ds.getRepository(QuickReply),
       ds.getRepository(Session),
     );
-    const phonebook = new PhonebookService(ds.getRepository(PhonebookGroup), ds.getRepository(PhonebookContact));
+    const phonebook = new PhonebookService(
+      ds.getRepository(PhonebookGroup),
+      ds.getRepository(PhonebookContact),
+      { findOne: jest.fn() } as never,
+      { getAllContacts: jest.fn() } as never,
+    );
 
     // ModuleRef stub resolving by token name, like the real graph would.
     const registry = new Map<string, unknown>();

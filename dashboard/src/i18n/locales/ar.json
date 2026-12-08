@@ -74,7 +74,8 @@
     "autoreply": "Autoreply",
     "rotator": "Rotator",
     "flow": "Flow",
-    "ai": "AI Reply"
+    "ai": "AI Reply",
+    "emailSettings": "إعدادات البريد الإلكتروني"
   },
   "errorBoundary": {
     "title": "حدث خطأ ما",
@@ -592,7 +593,8 @@
       "group": "Group",
       "waGroup": "Whatsapp Group",
       "import": "Import",
-      "spreadsheet": "Spreadsheet"
+      "spreadsheet": "Spreadsheet",
+      "waContacts": "جهات اتصال واتساب"
     },
     "country": "Country",
     "inputPlaceholder": "1 number per line\n081234567890|Budi|Jakarta\n081234567891|Sari|Bandung",
@@ -762,7 +764,8 @@
       "recurringFrom": "Choose the annual start date",
       "recurringRange": "The From date must be before the To date",
       "followUpDelay": "Follow-up delay must be between 0.01 and 8760 hours",
-      "followUpMessage": "Enter the follow-up message"
+      "followUpMessage": "Enter the follow-up message",
+      "noWaContact": "اختر جهة اتصال واتساب واحدة على الأقل"
     },
     "toasts": {
       "sent": "Send started",
@@ -774,7 +777,8 @@
       "runStarted": "Recurring send started",
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "templateDownloaded": "تم تنزيل القالب"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -784,7 +788,16 @@
     "followUpMessagePlaceholder": "Sudah dicek promonya?",
     "followUpHint": "One follow-up per device batch, sent to the same recipients after the delay. Variables {name} and {var1} work per recipient.",
     "followUpsCreated": "{{count}} follow-up(s) created",
-    "viewFollowUps": "View follow ups"
+    "viewFollowUps": "View follow ups",
+    "waContactsTitle": "جهات اتصال واتساب — {{session}}",
+    "waContactSearch": "ابحث في جهات اتصال واتساب",
+    "loadingWaContacts": "جارٍ تحميل جهات اتصال واتساب...",
+    "noWaContacts": "لم يتم العثور على جهات اتصال واتساب لهذه الجلسة",
+    "waContactsNotReady": "هذه الجلسة غير متصلة. اتصل بها لتحميل جهات اتصال واتساب الخاصة بها.",
+    "waContactsLoadError": "تعذّر تحميل جهات اتصال واتساب لهذه الجلسة. تحقق من الاتصال وحاول مرة أخرى.",
+    "downloadTemplateXlsx": "تنزيل المثال (XLSX)",
+    "downloadTemplateCsv": "تنزيل المثال (CSV)",
+    "spreadsheetHelp": "الأعمدة: name وphone وvar1 وvar2 — رقم الهاتف بالأرقام الدولية (مثال: 6281234567890). املأ المثال، وارفعه إلى جداول بيانات Google، وشاركه بخيار «أي شخص لديه الرابط»، ثم الصق الرابط أدناه. تُستبدل عناصر name وvar1 وvar2 في رسالتك لكل مستلم."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -840,7 +853,14 @@
       "importSubmit": "Import",
       "importNoFile": "Choose a spreadsheet file to import",
       "importNoGroupForSend": "Select a group to send to after import",
-      "importEmpty": "Import created no contacts and the selected group is empty"
+      "importEmpty": "Import created no contacts and the selected group is empty",
+      "importFromWhatsApp": "الاستيراد من واتساب",
+      "waImportTitle": "الاستيراد من واتساب",
+      "waImportSession": "جلسة المصدر",
+      "waImportHint": "يستورد جهات اتصال دفتر العناوين من الجلسة المتصلة المختارة فقط. تُتخطى جهات الاتصال الموجودة في دفتر الهاتف ولا تُستبدل أبدًا، وتُميَّز جهات الاتصال الجديدة بجلسة مصدرها.",
+      "waImportSubmit": "استيراد جهات الاتصال",
+      "waImportNoSession": "لا توجد جلسة متصلة متاحة. اتصل بجلسة أولًا.",
+      "waImportResult": "تم الاستيراد من {{session}}: أُنشئ {{created}} وتُخطي {{skipped}} من أصل {{total}} جهة اتصال."
     },
     "group": {
       "addTitle": "Add Group",
@@ -876,7 +896,8 @@
       "imported": "Spreadsheet imported",
       "exported": "Export downloaded",
       "templateDownloaded": "Template downloaded",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "waImported": "تم استيراد جهات اتصال واتساب"
     }
   },
   "infrastructure": {
@@ -1160,7 +1181,17 @@
     "addBtn": "إضافة مستخدم",
     "addTitle": "إنشاء مستخدم",
     "columns": {
-      "allowedSessions": "الجلسات المسموحة"
+      "allowedSessions": "الجلسات المسموحة",
+      "email": "البريد الإلكتروني"
+    },
+    "email": {
+      "label": "البريد الإلكتروني",
+      "placeholder": "مثال: budi@example.com",
+      "hint": "اختياري. تُرسل رسائل تنبيه انقطاع الاتصال إلى هذا العنوان؛ اتركه فارغًا لعدم الإرسال."
+    },
+    "errors": {
+      "emailInvalid": "أدخل عنوان بريد إلكتروني صالحًا.",
+      "emailDuplicate": "عنوان البريد الإلكتروني هذا مستخدم بالفعل من قبل مستخدم آخر."
     }
   },
   "messagesHistory": {
@@ -2186,6 +2217,58 @@
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
       "knowledgeUpdated": "Knowledge entry updated"
+    }
+  },
+  "emailSettings": {
+    "title": "إعدادات البريد الإلكتروني",
+    "subtitle": "إعدادات SMTP لرسائل تنبيه انقطاع الاتصال",
+    "form": {
+      "title": "إعدادات SMTP",
+      "enabledBadge": "مفعّل",
+      "disabledBadge": "معطّل",
+      "enabled": "تفعيل تنبيهات البريد الإلكتروني",
+      "enabledHint": "إرسال بريد إلكتروني عند انقطاع اتصال جلسة واتساب",
+      "hostPlaceholder": "مثال: smtp.gmail.com",
+      "secure": "اتصال آمن (TLS/SSL)",
+      "secureHint": "استخدم TLS/SSL الضمني، عادةً المنفذ 465. عطّله لاستخدام STARTTLS، عادةً المنفذ 587.",
+      "usernamePlaceholder": "اسم مستخدم SMTP",
+      "passwordPlaceholder": "أدخل كلمة مرور SMTP",
+      "removePassword": "إزالة كلمة المرور",
+      "keepPassword": "الاحتفاظ بكلمة المرور",
+      "passwordWillBeRemoved": "ستُزال كلمة المرور المحفوظة عند الحفظ.",
+      "passwordSetHint": "هناك كلمة مرور محفوظة. اترك الحقل فارغًا للاحتفاظ بها، أو اكتب كلمة جديدة لاستبدالها.",
+      "passwordHint": "لا توجد كلمة مرور محفوظة بعد. اترك الحقل فارغًا إذا لم يكن خادم SMTP يحتاج إلى مصادقة.",
+      "fromName": "اسم المرسل",
+      "fromNamePlaceholder": "مثال: تنبيهات OpenWA",
+      "fromAddress": "عنوان المرسل",
+      "fromAddressPlaceholder": "مثال: alerts@example.com",
+      "cooldown": "فترة التهدئة بين التنبيهات (دقائق)",
+      "cooldownHint": "الحد الأدنى من الدقائق بين رسالتي تنبيه للجلسة نفسها. 0 يعني إرسال كل تنبيه.",
+      "save": "حفظ الإعدادات",
+      "envOverrideNote": "مُعيّن بواسطة متغير بيئة — لن تسري التغييرات هنا حتى يُزال ذلك المتغير.",
+      "fromAddressHint": "اتركه فارغًا للإرسال من اسم مستخدم SMTP بدلًا من ذلك."
+    },
+    "test": {
+      "title": "إرسال بريد اختباري",
+      "hint": "يرسل رسالة اختبار واحدة بالإعدادات المحفوظة. احفظ تغييراتك أولًا ثم اختبر.",
+      "recipient": "المستلم",
+      "recipientPlaceholder": "مثال: you@example.com",
+      "send": "إرسال الاختبار",
+      "success": "تم إرسال البريد الاختباري",
+      "failed": "فشل البريد الاختباري"
+    },
+    "errors": {
+      "hostRequired": "أدخل مضيف SMTP.",
+      "portRange": "يجب أن يكون المنفذ عددًا صحيحًا بين 1 و65535.",
+      "fromAddressInvalid": "أدخل عنوان مرسل صالحًا.",
+      "cooldownRange": "يجب أن تكون فترة التهدئة عددًا صحيحًا من الدقائق بين 0 و1440.",
+      "testRecipientRequired": "أدخل عنوان مستلم الاختبار.",
+      "testRecipientInvalid": "أدخل عنوانًا صالحًا لمستلم الاختبار.",
+      "passwordBlank": "لا يمكن أن تكون كلمة المرور مسافات فقط. اترك الحقل فارغًا للاحتفاظ بكلمة المرور المحفوظة."
+    },
+    "toasts": {
+      "saved": "تم حفظ إعدادات البريد الإلكتروني",
+      "actionFailed": "فشل الإجراء: {{message}}"
     }
   }
 }

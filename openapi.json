@@ -51,7 +51,12 @@
                 "infra_data_exported",
                 "infra_data_imported",
                 "infra_storage_exported",
-                "infra_storage_imported"
+                "infra_storage_imported",
+                "email_settings_updated",
+                "email_test_sent",
+                "email_test_failed",
+                "session_disconnect_alert_sent",
+                "session_disconnect_alert_failed"
               ],
               "type": "string"
             }
@@ -2547,6 +2552,113 @@
         "summary": "Delete a quick reply",
         "tags": [
           "sessions"
+        ]
+      }
+    },
+    "/api/settings/email": {
+      "get": {
+        "operationId": "EmailSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Effective settings (password never returned)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get effective email (SMTP) settings; env-overridden fields are marked",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "EmailSettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved effective settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid field, or enabled without a host"
+          }
+        },
+        "summary": "Update email (SMTP) settings (partial upsert; password write-only)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/email/test": {
+      "post": {
+        "operationId": "EmailSettingsController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test email accepted by the SMTP server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmailResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Email disabled or not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmailResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "SMTP send failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Send a test email through the configured SMTP server",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -9794,6 +9906,47 @@
         ]
       }
     },
+    "/api/phonebook/import-from-whatsapp": {
+      "post": {
+        "operationId": "PhonebookController_importFromWhatsApp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFromWhatsAppDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Import counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonebookWhatsAppImportResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Session not found"
+          },
+          "403": {
+            "description": "Session outside the API key scope"
+          },
+          "409": {
+            "description": "Session is not connected"
+          }
+        },
+        "summary": "Import a connected session's WhatsApp address-book contacts (isMyContact) into the caller's phonebook; duplicates are skipped, never overwritten",
+        "tags": [
+          "phonebook"
+        ]
+      }
+    },
     "/api/phonebook/contacts/export": {
       "get": {
         "operationId": "PhonebookController_exportContacts",
@@ -9888,7 +10041,36 @@
             "description": "Invalid target, session, message, or schedule"
           }
         },
-        "summary": "Fonnte-style unified send: resolve recipients (input/contacts/group/WA group/spreadsheet), distribute across sessions, create one bulk batch per session — or create a recurring schedule",
+        "summary": "Fonnte-style unified send: resolve recipients (input/contacts/group/WA group/WA contacts/spreadsheet), distribute across sessions, create one bulk batch per session — or create a recurring schedule",
+        "tags": [
+          "send"
+        ]
+      }
+    },
+    "/api/messages/send/spreadsheet-template": {
+      "get": {
+        "operationId": "SendController_spreadsheetTemplate",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Template format (default xlsx)",
+            "schema": {
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "XLSX or CSV template download"
+          }
+        },
+        "summary": "Download the spreadsheet target example (XLSX by default, like Fonnte): header name,phone,var1,var2 with example rows whose phones are international digits as text",
         "tags": [
           "send"
         ]
@@ -11587,6 +11769,11 @@
           "displayName": {
             "type": "string"
           },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Notification email, null when unset"
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -11626,6 +11813,7 @@
         "required": [
           "id",
           "username",
+          "email",
           "role",
           "isActive",
           "createdAt",
@@ -11705,6 +11893,11 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Notification email, null when unset"
           }
         },
         "required": [
@@ -11730,6 +11923,13 @@
             "type": "string",
             "description": "Display name",
             "example": "John Doe"
+          },
+          "email": {
+            "type": "object",
+            "description": "Notification email (unique across users, case-insensitive). Send null to leave unset.",
+            "example": "operator@example.com",
+            "nullable": true,
+            "maxLength": 255
           },
           "role": {
             "type": "string",
@@ -11878,6 +12078,13 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "email": {
+            "type": "object",
+            "description": "Notification email (unique across users, case-insensitive). Send null to clear.",
+            "example": "operator@example.com",
+            "nullable": true,
+            "maxLength": 255
           },
           "role": {
             "type": "string",
@@ -13284,6 +13491,163 @@
             "maxLength": 4096
           }
         }
+      },
+      "EmailSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Effective enabled flag (EMAIL_ENABLED env wins over the stored value)"
+          },
+          "host": {
+            "type": "string",
+            "nullable": true
+          },
+          "port": {
+            "type": "number"
+          },
+          "secure": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "passwordSet": {
+            "type": "boolean",
+            "description": "Whether an SMTP password is in effect (the password itself is never returned)"
+          },
+          "passwordLast4": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last 4 characters of the effective password"
+          },
+          "fromName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "alertCooldownMinutes": {
+            "type": "number"
+          },
+          "envOverrides": {
+            "description": "Field names currently overridden by environment variables (SMTP_* / EMAIL_ENABLED); stored values for these fields are kept but do not take effect until the env var is removed",
+            "example": [
+              "host",
+              "password"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "port",
+          "secure",
+          "passwordSet",
+          "alertCooldownMinutes",
+          "envOverrides"
+        ]
+      },
+      "UpdateEmailSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether notification email (incl. disconnect alerts) is sent",
+            "default": false
+          },
+          "host": {
+            "type": "object",
+            "description": "SMTP host. Required (stored or via SMTP_HOST) while enabled. Send null to clear.",
+            "example": "smtp.example.com",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "port": {
+            "type": "number",
+            "description": "SMTP port",
+            "default": 587,
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "secure": {
+            "type": "boolean",
+            "description": "Implicit TLS (usually port 465); false negotiates STARTTLS",
+            "default": false
+          },
+          "username": {
+            "type": "object",
+            "description": "SMTP username. Send null to clear.",
+            "example": "alerts@example.com",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "password": {
+            "type": "object",
+            "description": "SMTP password (write-only: stored, never returned). Omit to keep, send null to clear.",
+            "writeOnly": true,
+            "nullable": true,
+            "maxLength": 512
+          },
+          "fromName": {
+            "type": "object",
+            "description": "Display name on outgoing mail. Send null to clear.",
+            "example": "OpenWA",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "fromAddress": {
+            "type": "object",
+            "description": "Sender address. Falls back to username when unset. Send null to clear.",
+            "example": "alerts@example.com",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "alertCooldownMinutes": {
+            "type": "number",
+            "description": "Minimum minutes between two disconnect alerts for the same session (0 = no cooldown)",
+            "default": 15,
+            "minimum": 0,
+            "maximum": 1440
+          }
+        }
+      },
+      "TestEmailDto": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Recipient of the test email",
+            "example": "admin@example.com",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "to"
+        ]
+      },
+      "TestEmailResponseDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "True when the SMTP server accepted the test email"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable outcome (never contains the SMTP password)"
+          }
+        },
+        "required": [
+          "ok",
+          "message"
+        ]
       },
       "CustomLinkPreviewDto": {
         "type": "object",
@@ -15950,6 +16314,45 @@
           }
         }
       },
+      "ImportFromWhatsAppDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Connected session whose WhatsApp address book is imported"
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "PhonebookWhatsAppImportResultDto": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "number",
+            "description": "New phonebook contacts created"
+          },
+          "skipped": {
+            "type": "number",
+            "description": "Candidates skipped: already in the phonebook (same normalized phone, never overwritten) or without a dialable number"
+          },
+          "total": {
+            "type": "number",
+            "description": "WhatsApp address-book contacts considered (isMyContact only); created + skipped = total"
+          },
+          "sessionName": {
+            "type": "string",
+            "description": "Name of the source session the contacts came from; created contacts carry it as their waSource variable"
+          }
+        },
+        "required": [
+          "created",
+          "skipped",
+          "total",
+          "sessionName"
+        ]
+      },
       "SendTargetDto": {
         "type": "object",
         "properties": {
@@ -15990,6 +16393,26 @@
         "required": [
           "sessionId",
           "groupId"
+        ]
+      },
+      "WaContactsTargetDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session whose WhatsApp contacts supply the recipients"
+          },
+          "contactIds": {
+            "description": "WhatsApp contact ids from that session (e.g. 6281234567890@c.us), 1–10000",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "contactIds"
         ]
       },
       "SendMessageDto": {
@@ -16187,6 +16610,7 @@
               "contacts",
               "group",
               "waGroup",
+              "waContacts",
               "spreadsheet"
             ]
           },
@@ -16213,6 +16637,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/WaGroupTargetDto"
+              }
+            ]
+          },
+          "waContacts": {
+            "description": "WhatsApp address-book contacts of a session (targetSource waContacts)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WaContactsTargetDto"
               }
             ]
           },

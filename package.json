@@ -90,6 +90,7 @@
     "helmet": "^8.3.0",
     "https-proxy-agent": "^7.0.6",
     "ioredis": "^5.11.1",
+    "nodemailer": "^10.6.4",
     "pdfkit": "^0.20.2",
     "pg": "^8.22.0",
     "qrcode": "^1.5.4",
@@ -115,6 +116,7 @@
     "@types/jest": "^30.0.0",
     "@types/multer": "^2.2.0",
     "@types/node": "^26.1.2",
+    "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.6",
     "@types/qrcode": "^1.5.5",
     "@types/supertest": "^7.2.1",
@@ -321,6 +323,12 @@
         "functions": 83,
         "lines": 90,
         "statements": 89
+      },
+      "./src/modules/mail/": {
+        "branches": 80,
+        "functions": 85,
+        "lines": 88,
+        "statements": 86
       },
       "./src/modules/mcp/": {
         "branches": 62,

@@ -192,3 +192,32 @@ export class PhonebookCreateContactsResultDto {
   @ApiProperty({ type: [PhonebookImportErrorDto] })
   errors!: PhonebookImportErrorDto[];
 }
+
+export class ImportFromWhatsAppDto {
+  @ApiProperty({ description: 'Connected session whose WhatsApp address book is imported' })
+  @IsString()
+  @IsNotEmpty()
+  sessionId!: string;
+}
+
+export class PhonebookWhatsAppImportResultDto {
+  @ApiProperty({ description: 'New phonebook contacts created' })
+  created!: number;
+
+  @ApiProperty({
+    description:
+      'Candidates skipped: already in the phonebook (same normalized phone, never overwritten) or without a dialable number',
+  })
+  skipped!: number;
+
+  @ApiProperty({
+    description: 'WhatsApp address-book contacts considered (isMyContact only); created + skipped = total',
+  })
+  total!: number;
+
+  @ApiProperty({
+    description:
+      'Name of the source session the contacts came from; created contacts carry it as their waSource variable',
+  })
+  sessionName!: string;
+}

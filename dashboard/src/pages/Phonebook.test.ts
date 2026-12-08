@@ -22,7 +22,27 @@ const SESSIONS: Session[] = [
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
+  {
+    id: 'sess-2',
+    name: 'Backup Device',
+    status: 'ready',
+    engineLoaded: true,
+    phone: '628222222222',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'sess-3',
+    name: 'Offline Device',
+    status: 'disconnected',
+    engineLoaded: false,
+    phone: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
 ];
+
+let waImportConflict = false;
 
 interface ContactFixture {
   id: string;
@@ -159,6 +179,55 @@ function installFetchStub(): void {
         updatedAt: '2026-01-01T00:00:00.000Z',
       });
       return Promise.resolve(jsonResponse({ created: 1, skipped: 0, errors: [] }));
+    }
+
+    if (method === 'POST' && pathname === '/api/phonebook/import-from-whatsapp') {
+      const sessionId = (body as { sessionId?: string } | undefined)?.sessionId;
+      if (waImportConflict) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              message: `Session '${sessionId}' is not connected (status: disconnected); connect it before importing WhatsApp contacts`,
+            },
+            409,
+          ),
+        );
+      }
+      const imported =
+        sessionId === 'sess-2'
+          ? {
+              name: 'Backup WA',
+              phone: '6288888888888',
+              sessionName: 'Backup Device',
+              created: 1,
+              skipped: 0,
+              total: 1,
+            }
+          : {
+              name: 'WA Imported',
+              phone: '6287777777777',
+              sessionName: 'Main Device',
+              created: 1,
+              skipped: 2,
+              total: 3,
+            };
+      contacts.push({
+        id: `contact-${contacts.length + 1}`,
+        name: imported.name,
+        phone: imported.phone,
+        variables: { waSource: imported.sessionName },
+        groupId: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+      return Promise.resolve(
+        jsonResponse({
+          created: imported.created,
+          skipped: imported.skipped,
+          total: imported.total,
+          sessionName: imported.sessionName,
+        }),
+      );
     }
 
     if (method === 'GET' && pathname === '/api/phonebook/import-template') {
@@ -310,7 +379,7 @@ test('XLSX import with Import and Send hands off to the Send page group target',
   renderPhonebook();
 
   await screen.findByText('Budi');
-  fireEvent.click(screen.getByRole('button', { name: /Import/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
   const dialog = await screen.findByRole('dialog');
   const fileInput = within(dialog).getByLabelText('File');
   assert.equal(fileInput.getAttribute('accept'), '.xlsx,.csv,.txt');
@@ -355,6 +424,49 @@ test('export downloads XLSX and the WA Group tab hands off to Send', async () =>
   fireEvent.click(within(row).getByRole('button', { name: /Send/ }));
 
   await screen.findByText(/Send probe \?target=waGroup&sessionId=sess-1&groupId=/);
+});
+
+test('Import from WhatsApp imports only the chosen connected session and names it in the result', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  waImportConflict = false;
+  renderPhonebook();
+
+  await screen.findByText('Budi');
+  fireEvent.click(screen.getByRole('button', { name: /Import from WhatsApp/ }));
+  const dialog = await screen.findByRole('dialog');
+
+  // Only connected sessions are offered as the source.
+  const sessionSelect = within(dialog).getByLabelText('Source session');
+  const optionLabels = [...sessionSelect.querySelectorAll('option')].map(option => option.textContent);
+  assert.deepEqual(optionLabels, ['Select Session', 'Main Device', 'Backup Device']);
+
+  fireEvent.change(sessionSelect, { target: { value: 'sess-2' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: /Import contacts/ }));
+
+  await within(dialog).findByText(/Imported from Backup Device: 1 created, 0 skipped of 1 contacts\./);
+  const call = findFetchCall('POST', '/api/phonebook/import-from-whatsapp');
+  assert.ok(call, 'expected POST /api/phonebook/import-from-whatsapp');
+  assert.deepEqual(call!.body, { sessionId: 'sess-2' });
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await screen.findByText('Backup WA');
+  assert.equal(screen.queryByText('WA Imported'), null);
+});
+
+test('Import from WhatsApp surfaces a not-connected refusal clearly', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  waImportConflict = true;
+  renderPhonebook();
+
+  await screen.findByText('Budi');
+  fireEvent.click(screen.getByRole('button', { name: /Import from WhatsApp/ }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: /Import contacts/ }));
+
+  await within(dialog).findByText(/is not connected \(status: disconnected\)/);
+  waImportConflict = false;
 });
 
 test('routes and nav expose the Phonebook page', () => {
