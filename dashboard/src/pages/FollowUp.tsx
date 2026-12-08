@@ -213,18 +213,19 @@ export function FollowUp() {
 
       <section className="fu-card">
         <div className="fu-toolbar">
-          <div className="fu-segmented" role="radiogroup" aria-label={t('followUp.status')}>
-            {STATUS_FILTERS.map(status => (
-              <label key={status} className={statusFilter === status ? 'active' : ''}>
-                <input
-                  type="radio"
-                  name="fu-status-filter"
-                  checked={statusFilter === status}
-                  onChange={() => setStatusFilter(status)}
-                />
-                {t(`followUp.filters.${status}`)}
-              </label>
-            ))}
+          <div className="fu-filter-field">
+            <label htmlFor="fu-status-filter">{t('followUp.status')}</label>
+            <select
+              id="fu-status-filter"
+              value={statusFilter}
+              onChange={event => setStatusFilter(event.target.value as StatusFilter)}
+            >
+              {STATUS_FILTERS.map(status => (
+                <option key={status} value={status}>
+                  {t(`followUp.filters.${status}`)}
+                </option>
+              ))}
+            </select>
           </div>
           <span className="fu-count">{followUps.length}</span>
         </div>

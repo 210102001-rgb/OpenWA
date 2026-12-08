@@ -924,21 +924,23 @@ export function Send() {
         </section>
 
         <section className="send-section">
-          <span className="send-label">{t('send.selectTarget')}</span>
-          <div className="send-segmented" role="radiogroup" aria-label={t('send.selectTarget')}>
-            {targetOptions.map(option => (
-              <label key={option.value} className={targetKind === option.value ? 'active' : ''}>
-                <input
-                  type="radio"
-                  name="send-target"
-                  value={option.value}
-                  checked={targetKind === option.value}
-                  onChange={() => setTargetKind(option.value)}
-                  disabled={!canWrite}
-                />
-                {option.label}
-              </label>
-            ))}
+          <div className="send-field">
+            <label className="send-label" htmlFor="send-target-source">
+              {t('send.selectTarget')}
+            </label>
+            <select
+              id="send-target-source"
+              className="send-select"
+              value={targetKind}
+              onChange={event => setTargetKind(event.target.value as TargetKind)}
+              disabled={!canWrite}
+            >
+              {targetOptions.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {targetKind === 'input' && (

@@ -62,6 +62,12 @@
   min-width: 0;
 }
 
+.send-page .send-select {
+  width: 100%;
+  max-width: 420px;
+  min-height: 44px;
+}
+
 .send-page .send-grid {
   display: grid;
   gap: 1rem;

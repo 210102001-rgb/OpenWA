@@ -43,7 +43,9 @@ export function waContactDigits(contact: Contact): string {
 }
 
 export function waContactDisplayName(contact: Contact): string {
-  return contact.name?.trim() || contact.pushName?.trim() || contact.number?.trim() || waContactDigits(contact) || contact.id;
+  return (
+    contact.name?.trim() || contact.pushName?.trim() || contact.number?.trim() || waContactDigits(contact) || contact.id
+  );
 }
 
 /**

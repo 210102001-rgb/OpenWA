@@ -476,7 +476,7 @@ test('WhatsApp contacts source is bound to the chosen session and switching clea
   renderSend();
 
   await screen.findByText('Select Target');
-  fireEvent.click(screen.getByRole('radio', { name: 'WhatsApp Contacts' }));
+  fireEvent.change(screen.getByLabelText('Select Target'), { target: { value: 'waContacts' } });
 
   // Only sess-1 address-book contacts with a dialable number appear; the panel names its session.
   await screen.findByText('Budi WA');
@@ -525,7 +525,7 @@ test('WhatsApp contacts source shows a clear empty state for a disconnected sess
   renderSend();
 
   await screen.findByText('Select Target');
-  fireEvent.click(screen.getByRole('radio', { name: 'WhatsApp Contacts' }));
+  fireEvent.change(screen.getByLabelText('Select Target'), { target: { value: 'waContacts' } });
   await screen.findByText('Budi WA');
 
   fireEvent.change(screen.getByLabelText('Session'), { target: { value: 'sess-2' } });
@@ -544,7 +544,7 @@ test('spreadsheet source offers the example template download in XLSX and CSV', 
   renderSend();
 
   await screen.findByText('Select Target');
-  fireEvent.click(screen.getByRole('radio', { name: 'Spreadsheet' }));
+  fireEvent.change(screen.getByLabelText('Select Target'), { target: { value: 'spreadsheet' } });
   await screen.findByText(/Columns: name, phone, var1, var2/);
 
   fireEvent.click(screen.getByRole('button', { name: /Download example \(XLSX\)/ }));
