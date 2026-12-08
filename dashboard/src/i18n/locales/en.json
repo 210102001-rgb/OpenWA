@@ -209,7 +209,11 @@
       "preparing": "Preparing QR code...",
       "showQr": "Show QR",
       "loading": "Loading...",
-      "scanToConnect": "Scan QR code to connect"
+      "scanToConnect": "Scan QR code to connect",
+      "timeoutTitle": "QR code not available yet",
+      "timeoutDesc": "The session has not produced a QR code yet. Try again, or check the session status.",
+      "unavailableTitle": "Session not found",
+      "unavailableDesc": "This session no longer exists. Close this dialog and refresh the session list."
     },
     "details": {
       "title": "Session Details",

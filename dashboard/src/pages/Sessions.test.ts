@@ -60,6 +60,12 @@ const SESSION_TIMELOCKED: Session = {
 
 const SESSIONS = [SESSION_QR, SESSION_STALE_ENGINE, SESSION_TIMELOCKED];
 
+// Mutable per-test roster + start-response queue: the QR-modal status tests drive the session
+// through ready/failed transitions by swapping what the stubbed API reports, the same way the
+// live page learns them from the websocket/poll. Reset in afterEach.
+let sessionRows: Session[] = SESSIONS;
+let startQueue: Session[] = [];
+
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -103,7 +109,7 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && path === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && path === '/api/sessions') return Promise.resolve(jsonResponse(sessionRows));
 
     if (method === 'POST' && path === '/api/sessions') {
       const name = (body as { name?: string } | undefined)?.name ?? 'unnamed';
@@ -120,7 +126,7 @@ function installFetchStub(): void {
 
     const sessionIdMatch = path.match(/^\/api\/sessions\/([^/]+)$/);
     if (method === 'GET' && sessionIdMatch) {
-      const found = SESSIONS.find(s => s.id === sessionIdMatch[1]);
+      const found = sessionRows.find(s => s.id === sessionIdMatch[1]);
       return found
         ? Promise.resolve(jsonResponse(found))
         : Promise.resolve(jsonResponse({ message: 'not found' }, 404));
@@ -131,8 +137,22 @@ function installFetchStub(): void {
 
     const qrMatch = path.match(/^\/api\/sessions\/([^/]+)\/qr$/);
     if (method === 'GET' && qrMatch) {
-      const found = SESSIONS.find(s => s.id === qrMatch[1]);
+      const found = sessionRows.find(s => s.id === qrMatch[1]);
       if (!found) return Promise.resolve(jsonResponse({ message: 'not found' }, 404));
+      // Mirror the real endpoint: a QR exists only in qr_ready; ready and pending states 400.
+      if (found.status !== 'qr_ready') {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              message:
+                found.status === 'ready'
+                  ? 'Session is already authenticated, no QR code needed'
+                  : 'QR code is not ready yet. Please wait...',
+            },
+            400,
+          ),
+        );
+      }
       return Promise.resolve(jsonResponse({ qrCode: 'data:image/png;base64,FAKE', status: found.status }));
     }
 
@@ -143,7 +163,12 @@ function installFetchStub(): void {
 
     const lifecycleMatch = path.match(/^\/api\/sessions\/([^/]+)\/(start|stop|logout|force-kill)$/);
     if (method === 'POST' && lifecycleMatch) {
-      const found = SESSIONS.find(s => s.id === lifecycleMatch[1]);
+      if (lifecycleMatch[2] === 'start' && startQueue.length > 0) {
+        const next = startQueue.shift()!;
+        sessionRows = sessionRows.map(s => (s.id === next.id ? next : s));
+        return Promise.resolve(jsonResponse(next));
+      }
+      const found = sessionRows.find(s => s.id === lifecycleMatch[1]);
       const base = found ?? SESSION_STALE_ENGINE;
       return Promise.resolve(jsonResponse({ ...base, status: 'disconnected', engineLoaded: false }));
     }
@@ -232,6 +257,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionRows = SESSIONS;
+  startQueue = [];
 });
 
 function renderSessions(): { container: HTMLElement } {
@@ -349,6 +376,79 @@ test('stopping a session dismisses its own open QR modal', async () => {
     // instead of failing fast. Reduce to a boolean first.
     assert.ok(!screen.queryByRole('dialog'), 'the QR modal stayed open after its session stopped');
   });
+});
+
+test('starting a session that is already ready shows the connected confirmation, never the QR spinner', async () => {
+  const { screen, fireEvent, within, waitFor } = rtl;
+  resetFetchCalls();
+  // Persisted-login race: Start returns (and the refetch confirms) `ready` without any QR ever
+  // existing. The old flow opened the modal from the stale pre-start snapshot and spun on
+  // "Generating QR code..." over a connected session.
+  sessionRows = [{ ...SESSION_QR, status: 'disconnected', engineLoaded: false }];
+  startQueue = [{ ...SESSION_QR, status: 'ready', engineLoaded: true, phone: '15550007777' }];
+  renderSessions();
+
+  const card = (await screen.findByText('new-device')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Start' }));
+
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('Session Ready');
+  assert.equal(within(dialog).queryByText('Generating QR code...'), null, 'the QR spinner showed for a ready session');
+
+  // The confirmation auto-closes the modal instead of leaving it hanging.
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog'), 'the connected modal did not auto-close'), {
+    timeout: 4_000,
+  });
+});
+
+test('the QR modal reacts when the session becomes ready while it is open', async () => {
+  const { screen, fireEvent, within, waitFor } = rtl;
+  resetFetchCalls();
+  sessionRows = [{ ...SESSION_QR, status: 'disconnected', engineLoaded: false }];
+  startQueue = [{ ...SESSION_QR, status: 'initializing', engineLoaded: true }];
+  renderSessions();
+
+  const card = (await screen.findByText('new-device')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Start' }));
+
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('Generating QR code...');
+
+  // The engine finishes authenticating from its persisted login: no QR push ever arrives, only
+  // the status moves. The modal's authoritative poll must pick that up and swap the spinner for
+  // the connected confirmation.
+  sessionRows = [{ ...SESSION_QR, status: 'ready', engineLoaded: true, phone: '15550007777' }];
+
+  await within(dialog).findByText('Session Ready', undefined, { timeout: 9_000 });
+  assert.equal(within(dialog).queryByText('Generating QR code...'), null, 'the spinner survived the ready transition');
+
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog'), 'the connected modal did not auto-close'), {
+    timeout: 4_000,
+  });
+});
+
+test('a failed session shows a clear modal message, and Retry restarts it to a QR', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  sessionRows = [{ ...SESSION_QR, status: 'disconnected', engineLoaded: false }];
+  startQueue = [
+    { ...SESSION_QR, status: 'failed', engineLoaded: false, lastError: 'engine exploded' },
+    { ...SESSION_QR, status: 'qr_ready', engineLoaded: true },
+  ];
+  renderSessions();
+
+  const card = (await screen.findByText('new-device')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Start' }));
+
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('Session Failed');
+  within(dialog).getByText('engine exploded');
+  assert.equal(within(dialog).queryByText('Generating QR code...'), null, 'the spinner showed for a failed session');
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+
+  await within(dialog).findByAltText('QR');
+  assert.ok(findFetchCall('POST', '/api/sessions/sess-qr-1/start'), 'Retry did not restart the session');
 });
 
 test('a restricted session shows the restriction on its card, even while it is ready', async () => {

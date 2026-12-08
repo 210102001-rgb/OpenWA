@@ -205,7 +205,11 @@
       "preparing": "Preparando código QR...",
       "showQr": "Mostrar QR",
       "loading": "Carregando...",
-      "scanToConnect": "Escaneie o código QR para conectar"
+      "scanToConnect": "Escaneie o código QR para conectar",
+      "timeoutTitle": "Código QR ainda não disponível",
+      "timeoutDesc": "A sessão ainda não gerou um código QR. Tente novamente ou verifique o status da sessão.",
+      "unavailableTitle": "Sessão não encontrada",
+      "unavailableDesc": "Esta sessão não existe mais. Feche esta caixa de diálogo e atualize a lista de sessões."
     },
     "details": {
       "title": "Detalhes da sessão",

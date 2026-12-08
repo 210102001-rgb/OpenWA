@@ -205,7 +205,11 @@
       "preparing": "Préparation du code QR...",
       "showQr": "Afficher le QR",
       "loading": "Chargement...",
-      "scanToConnect": "Scannez le code QR pour vous connecter"
+      "scanToConnect": "Scannez le code QR pour vous connecter",
+      "timeoutTitle": "Code QR pas encore disponible",
+      "timeoutDesc": "La session n'a pas encore produit de code QR. Réessayez ou vérifiez l'état de la session.",
+      "unavailableTitle": "Session introuvable",
+      "unavailableDesc": "Cette session n'existe plus. Fermez cette boîte de dialogue et actualisez la liste des sessions."
     },
     "details": {
       "title": "Détails de la session",

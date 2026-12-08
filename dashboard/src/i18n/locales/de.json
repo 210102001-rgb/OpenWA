@@ -205,7 +205,11 @@
       "preparing": "QR-Code wird vorbereitet...",
       "showQr": "QR-Code anzeigen",
       "loading": "Wird geladen...",
-      "scanToConnect": "QR-Code scannen, um die Verbindung herzustellen"
+      "scanToConnect": "QR-Code scannen, um die Verbindung herzustellen",
+      "timeoutTitle": "QR-Code noch nicht verfügbar",
+      "timeoutDesc": "Die Sitzung hat noch keinen QR-Code erzeugt. Versuchen Sie es erneut oder prüfen Sie den Sitzungsstatus.",
+      "unavailableTitle": "Sitzung nicht gefunden",
+      "unavailableDesc": "Diese Sitzung existiert nicht mehr. Schließen Sie diesen Dialog und aktualisieren Sie die Sitzungsliste."
     },
     "details": {
       "title": "Sitzungsdetails",

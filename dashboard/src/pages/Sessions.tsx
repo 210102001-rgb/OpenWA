@@ -19,6 +19,8 @@ import {
   Package,
   ChevronDown,
   Settings2,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import { sessionApi, billingApi, type Session, type AccountRestriction, type BillingPackage } from '../services/api';
 import { queryKeys } from '../hooks/queries';
@@ -35,6 +37,7 @@ import { canCreateSession, filterSessions, isValidPairingPhone, sessionNameIssue
 import { useToast } from '../hooks/useToast';
 import { useRole } from '../hooks/useRole';
 import { useSessionPairing } from '../hooks/useSessionPairing';
+import { isTerminalQrModalView } from '../utils/qrModalState';
 import type { TFunction } from 'i18next';
 import { useSessionFeed } from '../hooks/useSessionFeed';
 import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
@@ -122,16 +125,21 @@ export function Sessions() {
 
   const {
     qrData,
+    qrSession,
+    qrModalView,
     pairingMode,
     phoneNumber,
     pairingCode,
     requestingPairing,
     pairingError,
+    retryingQr,
+    qrRetryError,
     setPhoneNumber,
     selectPairingTab,
     handleChangeNumber,
     handleGeneratePairingCode,
     handleShowQR,
+    handleRetryQr,
     handleCloseQRModal,
     applyQrPush,
     dismissQrForSession,
@@ -250,7 +258,7 @@ export function Sessions() {
   const handleStart = async (id: string) => {
     const session = sessions.find(s => s.id === id);
     if (session && ['initializing', 'qr_ready'].includes(session.status)) {
-      handleShowQR(id);
+      handleShowQR(id, session);
       return;
     }
 
@@ -261,8 +269,10 @@ export function Sessions() {
       // Start for a session that just acquired an engine.
       const started = await sessionApi.start(id);
       setSessions(current => replaceSession(current, started));
-      await fetchSessions();
-      handleShowQR(id);
+      const fresh = await fetchSessions();
+      // Pass the just-fetched row: a persisted login can already be `ready` here, and the
+      // pairing hook must see that instead of this closure's pre-start snapshot.
+      handleShowQR(id, fresh.find(s => s.id === id) ?? started);
     } catch (err) {
       console.error('Failed to start:', err);
       // A credential teardown for this name is still settling — the backend fails closed with 409 +
@@ -278,7 +288,7 @@ export function Sessions() {
       }
       const fresh = await fetchSessions();
       const current = fresh.find(s => s.id === id);
-      if (current?.status !== 'ready') handleShowQR(id);
+      handleShowQR(id, current);
     }
   };
 
@@ -511,7 +521,7 @@ export function Sessions() {
         </Modal>
       )}
 
-      {qrData && (
+      {qrData && qrModalView && (
         <Modal
           open
           onClose={handleCloseQRModal}
@@ -519,136 +529,212 @@ export function Sessions() {
           closeLabel={t('common.close')}
           title={
             <span className="modal-title">
-              {pairingMode ? t('sessions.pairing.tabPhone') : t('sessions.qr.title')}
+              {pairingMode && !isTerminalQrModalView(qrModalView)
+                ? t('sessions.pairing.tabPhone')
+                : t('sessions.qr.title')}
               <span className="session-name">{qrData.sessionName}</span>
             </span>
           }
         >
           <div style={{ textAlign: 'center' }}>
-            {!pairingCode && (
-              <div className="pairing-tabs" role="tablist">
-                <button
-                  role="tab"
-                  aria-selected={!pairingMode}
-                  className={`pairing-tab-btn ${!pairingMode ? 'active' : ''}`}
-                  onClick={() => selectPairingTab(false)}
-                >
-                  {t('sessions.pairing.tabQr')}
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={pairingMode}
-                  className={`pairing-tab-btn ${pairingMode ? 'active' : ''}`}
-                  onClick={() => selectPairingTab(true)}
-                >
-                  {t('sessions.pairing.tabPhone')}
-                </button>
-              </div>
-            )}
-
-            {!pairingMode ? (
-              // QR Code Content
-              qrData.qrCode ? (
-                <>
-                  <img src={qrData.qrCode} alt="QR" style={{ maxWidth: '280px', borderRadius: '12px' }} />
-                  <div className="qr-instructions">
-                    <p className="qr-step">
-                      <Trans i18nKey="sessions.qr.step1" components={{ strong: <strong /> }} />
-                    </p>
-                    <p className="qr-step">
-                      <Trans i18nKey="sessions.qr.step2" components={{ strong: <strong /> }} />
-                    </p>
-                    <p className="qr-step">
-                      <Trans i18nKey="sessions.qr.step3" components={{ strong: <strong /> }} />
-                    </p>
-                  </div>
-                  <p className="qr-auto-refresh">
-                    <RefreshCw size={14} className="spin-slow" /> {t('sessions.qr.autoRefresh')}
-                  </p>
-                </>
-              ) : (
-                <div style={{ padding: '2rem' }}>
-                  <Loader2 className="animate-spin" size={48} />
-                  <p>{t('sessions.qr.generating')}</p>
+            {qrModalView === 'connected' ? (
+              <div className="qr-status-panel" role="status">
+                <CheckCircle2 className="qr-status-icon success" size={56} />
+                <h3>{t('sessions.toasts.readyTitle')}</h3>
+                <p>{t('sessions.toasts.readyDesc')}</p>
+                {qrSession?.phone && <p className="qr-status-detail">{qrSession.phone}</p>}
+                <div className="qr-status-actions">
+                  <button className="btn-primary" onClick={handleCloseQRModal}>
+                    {t('common.close')}
+                  </button>
                 </div>
-              )
+              </div>
+            ) : isTerminalQrModalView(qrModalView) ? (
+              <div className="qr-status-panel" role="alert">
+                <AlertTriangle
+                  className={`qr-status-icon ${qrModalView === 'failed' ? 'error' : 'warning'}`}
+                  size={56}
+                />
+                <h3>
+                  {qrModalView === 'failed'
+                    ? t('sessions.toasts.failedTitle')
+                    : qrModalView === 'disconnected'
+                      ? t('sessions.toasts.disconnectedTitle')
+                      : qrModalView === 'action_required'
+                        ? t('sessions.toasts.actionRequiredTitle')
+                        : t('sessions.qr.unavailableTitle')}
+                </h3>
+                <p>
+                  {qrModalView === 'failed'
+                    ? t('sessions.toasts.failedDesc')
+                    : qrModalView === 'disconnected'
+                      ? t('sessions.toasts.disconnectedDesc')
+                      : qrModalView === 'action_required'
+                        ? t('sessions.toasts.actionRequiredDesc')
+                        : t('sessions.qr.unavailableDesc')}
+                </p>
+                {qrSession?.lastError && <p className="qr-status-detail">{qrSession.lastError}</p>}
+                {qrRetryError && <p className="qr-status-detail error">{qrRetryError}</p>}
+                <div className="qr-status-actions">
+                  {qrModalView !== 'unavailable' && (
+                    <button className="btn-primary" onClick={handleRetryQr} disabled={retryingQr}>
+                      {retryingQr ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
+                      {t('common.retry')}
+                    </button>
+                  )}
+                  <button className="btn-secondary" onClick={handleCloseQRModal}>
+                    {t('common.close')}
+                  </button>
+                </div>
+              </div>
             ) : (
-              // Pairing Code Content
-              <div className="pairing-container" role="tabpanel">
-                {pairingError && <div className="pairing-error">{pairingError}</div>}
-
-                {!pairingCode ? (
-                  <div className="pairing-form">
-                    <label htmlFor="pairing-phone" className="pairing-label">
-                      {t('sessions.pairing.phoneLabel')}
-                    </label>
-                    <input
-                      id="pairing-phone"
-                      className="pairing-input"
-                      type="tel"
-                      inputMode="numeric"
-                      maxLength={15}
-                      placeholder={t('sessions.pairing.phonePlaceholder')}
-                      value={phoneNumber}
-                      onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                      onKeyDown={e => e.key === 'Enter' && handleGeneratePairingCode()}
-                    />
-                    <p className="input-hint" style={{ marginBottom: '1.5rem' }}>
-                      {t('sessions.pairing.phoneHint')}
-                    </p>
+              <>
+                {!pairingCode && (
+                  <div className="pairing-tabs" role="tablist">
                     <button
-                      className="btn-primary"
-                      onClick={handleGeneratePairingCode}
-                      disabled={requestingPairing || !isValidPairingPhone(phoneNumber)}
-                      style={{ width: '100%', justifyContent: 'center' }}
+                      role="tab"
+                      aria-selected={!pairingMode}
+                      className={`pairing-tab-btn ${!pairingMode ? 'active' : ''}`}
+                      onClick={() => selectPairingTab(false)}
                     >
-                      {requestingPairing ? (
-                        <>
-                          <Loader2 className="animate-spin" size={16} />
-                          <span style={{ marginLeft: '0.5rem' }}>{t('sessions.pairing.generating')}</span>
-                        </>
-                      ) : (
-                        t('sessions.pairing.generateButton')
-                      )}
+                      {t('sessions.pairing.tabQr')}
+                    </button>
+                    <button
+                      role="tab"
+                      aria-selected={pairingMode}
+                      className={`pairing-tab-btn ${pairingMode ? 'active' : ''}`}
+                      onClick={() => selectPairingTab(true)}
+                    >
+                      {t('sessions.pairing.tabPhone')}
                     </button>
                   </div>
-                ) : (
-                  <>
-                    <label style={{ display: 'block', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                      {t('sessions.pairing.codeLabel')}
-                    </label>
-                    <div className="pairing-code-display">
-                      {pairingCode.substring(0, 4)} - {pairingCode.substring(4)}
-                    </div>
-
-                    <div className="qr-instructions">
-                      <p className="pairing-instructions-title">{t('sessions.pairing.instructions')}</p>
-                      <p className="qr-step">
-                        <Trans i18nKey="sessions.pairing.step1" components={{ strong: <strong /> }} />
-                      </p>
-                      <p className="qr-step">
-                        <Trans i18nKey="sessions.pairing.step2" components={{ strong: <strong /> }} />
-                      </p>
-                      <p className="qr-step">
-                        <Trans i18nKey="sessions.pairing.step3" components={{ strong: <strong /> }} />
-                      </p>
-                      <p className="qr-step">
-                        <Trans i18nKey="sessions.pairing.step4" components={{ strong: <strong /> }} />
-                      </p>
-                    </div>
-
-                    <div style={{ marginTop: '1.5rem' }}>
-                      <button className="btn-secondary" onClick={handleChangeNumber} style={{ width: '100%' }}>
-                        {t('sessions.pairing.changeNumber')}
-                      </button>
-                    </div>
-
-                    <p className="qr-auto-refresh">
-                      <RefreshCw size={14} className="spin-slow" /> {t('sessions.pairing.waitingConnection')}
-                    </p>
-                  </>
                 )}
-              </div>
+
+                {!pairingMode ? (
+                  // QR Code Content — status-driven: QR, bounded wait, or timeout+Retry.
+                  qrModalView === 'qr' ? (
+                    <>
+                      <img src={qrData.qrCode} alt="QR" style={{ maxWidth: '280px', borderRadius: '12px' }} />
+                      <div className="qr-instructions">
+                        <p className="qr-step">
+                          <Trans i18nKey="sessions.qr.step1" components={{ strong: <strong /> }} />
+                        </p>
+                        <p className="qr-step">
+                          <Trans i18nKey="sessions.qr.step2" components={{ strong: <strong /> }} />
+                        </p>
+                        <p className="qr-step">
+                          <Trans i18nKey="sessions.qr.step3" components={{ strong: <strong /> }} />
+                        </p>
+                      </div>
+                      <p className="qr-auto-refresh">
+                        <RefreshCw size={14} className="spin-slow" /> {t('sessions.qr.autoRefresh')}
+                      </p>
+                    </>
+                  ) : qrModalView === 'timeout' ? (
+                    <div className="qr-status-panel" role="alert">
+                      <AlertTriangle className="qr-status-icon warning" size={56} />
+                      <h3>{t('sessions.qr.timeoutTitle')}</h3>
+                      <p>{t('sessions.qr.timeoutDesc')}</p>
+                      {qrRetryError && <p className="qr-status-detail error">{qrRetryError}</p>}
+                      <div className="qr-status-actions">
+                        <button className="btn-primary" onClick={handleRetryQr} disabled={retryingQr}>
+                          {retryingQr ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
+                          {t('common.retry')}
+                        </button>
+                        <button className="btn-secondary" onClick={handleCloseQRModal}>
+                          {t('common.close')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ padding: '2rem' }}>
+                      <Loader2 className="animate-spin" size={48} />
+                      <p>
+                        {qrModalView === 'authenticating'
+                          ? t('sessionStatus.authenticating')
+                          : t('sessions.qr.generating')}
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  // Pairing Code Content
+                  <div className="pairing-container" role="tabpanel">
+                    {pairingError && <div className="pairing-error">{pairingError}</div>}
+
+                    {!pairingCode ? (
+                      <div className="pairing-form">
+                        <label htmlFor="pairing-phone" className="pairing-label">
+                          {t('sessions.pairing.phoneLabel')}
+                        </label>
+                        <input
+                          id="pairing-phone"
+                          className="pairing-input"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={15}
+                          placeholder={t('sessions.pairing.phonePlaceholder')}
+                          value={phoneNumber}
+                          onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                          onKeyDown={e => e.key === 'Enter' && handleGeneratePairingCode()}
+                        />
+                        <p className="input-hint" style={{ marginBottom: '1.5rem' }}>
+                          {t('sessions.pairing.phoneHint')}
+                        </p>
+                        <button
+                          className="btn-primary"
+                          onClick={handleGeneratePairingCode}
+                          disabled={requestingPairing || !isValidPairingPhone(phoneNumber)}
+                          style={{ width: '100%', justifyContent: 'center' }}
+                        >
+                          {requestingPairing ? (
+                            <>
+                              <Loader2 className="animate-spin" size={16} />
+                              <span style={{ marginLeft: '0.5rem' }}>{t('sessions.pairing.generating')}</span>
+                            </>
+                          ) : (
+                            t('sessions.pairing.generateButton')
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <label style={{ display: 'block', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          {t('sessions.pairing.codeLabel')}
+                        </label>
+                        <div className="pairing-code-display">
+                          {pairingCode.substring(0, 4)} - {pairingCode.substring(4)}
+                        </div>
+
+                        <div className="qr-instructions">
+                          <p className="pairing-instructions-title">{t('sessions.pairing.instructions')}</p>
+                          <p className="qr-step">
+                            <Trans i18nKey="sessions.pairing.step1" components={{ strong: <strong /> }} />
+                          </p>
+                          <p className="qr-step">
+                            <Trans i18nKey="sessions.pairing.step2" components={{ strong: <strong /> }} />
+                          </p>
+                          <p className="qr-step">
+                            <Trans i18nKey="sessions.pairing.step3" components={{ strong: <strong /> }} />
+                          </p>
+                          <p className="qr-step">
+                            <Trans i18nKey="sessions.pairing.step4" components={{ strong: <strong /> }} />
+                          </p>
+                        </div>
+
+                        <div style={{ marginTop: '1.5rem' }}>
+                          <button className="btn-secondary" onClick={handleChangeNumber} style={{ width: '100%' }}>
+                            {t('sessions.pairing.changeNumber')}
+                          </button>
+                        </div>
+
+                        <p className="qr-auto-refresh">
+                          <RefreshCw size={14} className="spin-slow" /> {t('sessions.pairing.waitingConnection')}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </Modal>

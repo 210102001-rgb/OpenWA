@@ -205,7 +205,11 @@
       "preparing": "正在准备 QR 码...",
       "showQr": "显示 QR",
       "loading": "正在加载...",
-      "scanToConnect": "扫描 QR 码以连接"
+      "scanToConnect": "扫描 QR 码以连接",
+      "timeoutTitle": "二维码尚不可用",
+      "timeoutDesc": "该会话尚未生成二维码。请重试，或检查会话状态。",
+      "unavailableTitle": "未找到会话",
+      "unavailableDesc": "此会话已不存在。请关闭此对话框并刷新会话列表。"
     },
     "details": {
       "title": "会话详情",

@@ -205,7 +205,11 @@
       "preparing": "正在準備 QR 碼...",
       "showQr": "顯示 QR",
       "loading": "正在載入...",
-      "scanToConnect": "掃描 QR 碼以連線"
+      "scanToConnect": "掃描 QR 碼以連線",
+      "timeoutTitle": "QR 碼尚未可用",
+      "timeoutDesc": "此工作階段尚未產生 QR 碼。請重試，或檢查工作階段狀態。",
+      "unavailableTitle": "找不到工作階段",
+      "unavailableDesc": "此工作階段已不存在。請關閉此對話框並重新整理工作階段清單。"
     },
     "details": {
       "title": "工作階段詳情",
