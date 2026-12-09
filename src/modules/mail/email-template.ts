@@ -24,6 +24,10 @@ import { formatPhoneForDisplay } from '../phonebook/phone.util';
 export const BRAND_NAME = 'Goffi Beacon';
 export const BRAND_TAGLINE = 'WhatsApp API Gateway';
 export const LOGO_CID = 'goffi-beacon-logo';
+/** Email-sized logo variant (96px, palette-quantized) shipped next to the full dashboard logo. */
+export const EMAIL_LOGO_FILENAME = 'goffi-beacon-logo-email.png';
+/** Public path of the full logo on a hosted dashboard (Vite serves dashboard/public at the root). */
+export const HOSTED_LOGO_PATH = '/goffi-beacon-logo.png';
 
 const COLORS = {
   page: '#d7e5f0',
@@ -60,13 +64,15 @@ export interface DisconnectAlertEmailInput {
   reason?: string | null;
   cooldownMinutes: number;
   dashboardUrl?: string | null;
-  logoCid?: string | null;
+  /** Full img src for the header logo: `cid:…` (inline attachment) or an https URL (hosted). */
+  logoSrc?: string | null;
 }
 
 export interface TestEmailInput {
   sentAtIso: string;
   dashboardUrl?: string | null;
-  logoCid?: string | null;
+  /** Full img src for the header logo: `cid:…` (inline attachment) or an https URL (hosted). */
+  logoSrc?: string | null;
 }
 
 /** Escape a dynamic value for HTML text/attribute contexts. */
@@ -107,15 +113,21 @@ export interface ResolvedLogo {
 let logoCache: ResolvedLogo | null | undefined;
 
 /**
- * Locate the Goffi Beacon logo shipped with the dashboard (built output
- * first, then the source public dir for dev) so it can ride along as a CID
- * attachment — no public hosting needed for the logo to render. Returns
- * null when the asset is absent; templates then fall back to the text
- * wordmark alone.
+ * Locate the email-sized Goffi Beacon logo shipped with the dashboard
+ * (built output first, then the source public dir for dev) so it can ride
+ * along as an inline CID attachment — no public hosting needed for the
+ * logo to render. The 96px email variant is preferred (the header shows
+ * it at 44px; 96px covers retina); the full-size dashboard logo is the
+ * fallback when the variant is absent. Returns null when no asset is
+ * found; templates then fall back to the text wordmark alone.
  */
 export function resolveLogo(): ResolvedLogo | null {
   if (logoCache !== undefined) return logoCache;
   const candidates = [
+    path.resolve(__dirname, `../../../dashboard/dist/${EMAIL_LOGO_FILENAME}`),
+    path.resolve(__dirname, `../../../dashboard/public/${EMAIL_LOGO_FILENAME}`),
+    path.join(process.cwd(), `dashboard/dist/${EMAIL_LOGO_FILENAME}`),
+    path.join(process.cwd(), `dashboard/public/${EMAIL_LOGO_FILENAME}`),
     path.resolve(__dirname, '../../../dashboard/dist/goffi-beacon-logo.png'),
     path.resolve(__dirname, '../../../dashboard/public/goffi-beacon-logo.png'),
     path.join(process.cwd(), 'dashboard/dist/goffi-beacon-logo.png'),
@@ -139,6 +151,23 @@ export function resetLogoCache(): void {
   logoCache = undefined;
 }
 
+/**
+ * Header logo source for rendered emails. With a public HTTPS dashboard
+ * URL the hosted logo is referenced directly and nothing is attached —
+ * the lightest, most reliable rendering path. Otherwise the logo rides
+ * as an inline CID attachment (MailService attaches it with
+ * Content-Disposition: inline when the HTML references the cid). Returns
+ * null when neither is available; the text wordmark then stands alone.
+ */
+export function resolveLogoSrc(env: NodeJS.ProcessEnv = process.env): string | null {
+  const dashboardUrl = resolveDashboardUrl(env);
+  if (dashboardUrl && dashboardUrl.startsWith('https://')) {
+    return `${dashboardUrl}${HOSTED_LOGO_PATH}`;
+  }
+  const logo = resolveLogo();
+  return logo ? `cid:${logo.cid}` : null;
+}
+
 function triColorBar(): string {
   // Segmented cells (not a CSS gradient) so Outlook renders the bar too.
   const segments: Array<[string, string]> = [
@@ -156,9 +185,9 @@ function triColorBar(): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${cells}</tr></table>`;
 }
 
-function header(logoCid: string | null | undefined): string {
-  const logoCell = logoCid
-    ? `<td width="52" valign="middle" style="padding-right:12px;"><img src="cid:${escapeHtml(logoCid)}" width="44" height="44" alt="${BRAND_NAME} logo" style="display:block;width:44px;height:44px;border:0;" /></td>`
+function header(logoSrc: string | null | undefined): string {
+  const logoCell = logoSrc
+    ? `<td width="52" valign="middle" style="padding-right:12px;"><img src="${escapeHtml(logoSrc)}" width="44" height="44" alt="${BRAND_NAME} logo" style="display:block;width:44px;height:44px;border:0;" /></td>`
     : '';
   return `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -202,7 +231,7 @@ function ctaButton(url: string, label: string): string {
 
 function layout(options: {
   preheader: string;
-  logoCid?: string | null;
+  logoSrc?: string | null;
   title: string;
   pill: string;
   bodyHtml: string;
@@ -236,7 +265,7 @@ function layout(options: {
         <tr>
           <td bgcolor="${COLORS.card}" style="border:1px solid ${COLORS.border};border-radius:12px;overflow:hidden;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr><td class="card-pad" style="padding:20px 28px 16px 28px;">${header(options.logoCid)}</td></tr>
+              <tr><td class="card-pad" style="padding:20px 28px 16px 28px;">${header(options.logoSrc)}</td></tr>
               <tr><td>${triColorBar()}</td></tr>
               <tr>
                 <td class="card-pad" style="padding:24px 28px 8px 28px;">
@@ -313,7 +342,7 @@ export function renderDisconnectAlertEmail(input: DisconnectAlertEmailInput): Re
 
   const html = layout({
     preheader: `Sesi ${input.sessionName} ${failed ? 'gagal' : 'terputus'} — buka dashboard untuk menyambungkan lagi.`,
-    logoCid: input.logoCid,
+    logoSrc: input.logoSrc,
     title: failed ? 'Sesi WhatsApp Gagal' : 'Sesi WhatsApp Terputus',
     pill: statusPill(statusLabel, failed ? '#fdecec' : COLORS.warningBg, failed ? COLORS.danger : COLORS.warningText),
     bodyHtml,
@@ -365,7 +394,7 @@ export function renderTestEmail(input: TestEmailInput): RenderedEmail {
 
   const html = layout({
     preheader: 'Pengaturan email berfungsi — alert sesi terputus siap dikirim.',
-    logoCid: input.logoCid,
+    logoSrc: input.logoSrc,
     title: 'Pengaturan Email Berfungsi',
     pill: statusPill('Tes berhasil', COLORS.successBg, COLORS.successText),
     bodyHtml,

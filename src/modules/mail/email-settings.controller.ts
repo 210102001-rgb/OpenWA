@@ -6,7 +6,7 @@ import { AuditAction } from '../audit/entities/audit-log.entity';
 import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { EmailSettingsService } from './email-settings.service';
-import { renderTestEmail, resolveDashboardUrl, resolveLogo } from './email-template';
+import { renderTestEmail, resolveDashboardUrl, resolveLogoSrc } from './email-template';
 import { MailService } from './mail.service';
 import {
   EmailSettingsResponseDto,
@@ -78,7 +78,7 @@ export class EmailSettingsController {
     const rendered = renderTestEmail({
       sentAtIso: new Date().toISOString(),
       dashboardUrl: resolveDashboardUrl(),
-      logoCid: resolveLogo()?.cid ?? null,
+      logoSrc: resolveLogoSrc(),
     });
     const result = await this.mailService.send(dto.to, rendered.subject, rendered.text, { html: rendered.html });
 

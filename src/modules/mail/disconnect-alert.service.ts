@@ -8,7 +8,7 @@ import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { User } from '../auth/entities/user.entity';
 import { Session, SessionStatus } from '../session/entities/session.entity';
 import { EmailSettingsService } from './email-settings.service';
-import { renderDisconnectAlertEmail, resolveDashboardUrl, resolveLogo } from './email-template';
+import { renderDisconnectAlertEmail, resolveDashboardUrl, resolveLogoSrc } from './email-template';
 import { MailService } from './mail.service';
 
 /** How long an intentional-stop mark suppresses the alert for its disconnect transition. */
@@ -175,7 +175,7 @@ export class DisconnectAlertService {
       reason: session.lastDisconnectReason,
       cooldownMinutes,
       dashboardUrl: resolveDashboardUrl(),
-      logoCid: resolveLogo()?.cid ?? null,
+      logoSrc: resolveLogoSrc(),
     });
   }
 }

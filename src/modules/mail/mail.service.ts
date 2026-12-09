@@ -80,9 +80,14 @@ export class MailService {
       });
       const from = settings.fromName ? `"${settings.fromName.replace(/"/g, "'")}" <${fromAddress}>` : fromAddress;
       // Balanced multipart: the HTML part always travels with the full text
-      // part (never image-only). The brand logo rides as a small CID
-      // attachment when the HTML references it and the asset exists.
-      const logo = options.html?.includes('cid:') ? resolveLogo() : null;
+      // part (never image-only). The brand logo rides as a small inline CID
+      // attachment when the HTML references its cid (hosted-logo HTML has
+      // no cid reference and attaches nothing). The disposition MUST be
+      // inline: nodemailer defaults attachments to "attachment", which
+      // makes Gmail hide the header logo and list the PNG as a separate
+      // downloadable file instead of rendering it in the body.
+      const logoCandidate = options.html?.includes('cid:') ? resolveLogo() : null;
+      const logo = logoCandidate && options.html?.includes(`cid:${logoCandidate.cid}`) ? logoCandidate : null;
       const info = await transport.sendMail({
         from,
         to: recipients,
@@ -92,7 +97,13 @@ export class MailService {
         ...(logo
           ? {
               attachments: [
-                { filename: logo.filename, content: logo.content, contentType: logo.contentType, cid: logo.cid },
+                {
+                  filename: logo.filename,
+                  content: logo.content,
+                  contentType: logo.contentType,
+                  cid: logo.cid,
+                  contentDisposition: 'inline' as const,
+                },
               ],
             }
           : {}),

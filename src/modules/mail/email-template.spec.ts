@@ -4,6 +4,7 @@ import {
   renderTestEmail,
   resolveDashboardUrl,
   resolveLogo,
+  resolveLogoSrc,
 } from './email-template';
 
 const baseAlert = {
@@ -16,7 +17,7 @@ const baseAlert = {
   reason: 'logged out',
   cooldownMinutes: 15,
   dashboardUrl: 'https://wa.example.com',
-  logoCid: 'goffi-beacon-logo',
+  logoSrc: 'cid:goffi-beacon-logo',
 };
 
 describe('email-template', () => {
@@ -62,7 +63,7 @@ describe('email-template', () => {
       reason: null,
       cooldownMinutes: 0,
       dashboardUrl: null,
-      logoCid: null,
+      logoSrc: null,
     });
 
     expect(rendered.subject).toBe('[Goffi Beacon] Sesi toko-utama gagal');
@@ -81,7 +82,7 @@ describe('email-template', () => {
     const rendered = renderTestEmail({
       sentAtIso: '2026-12-09T01:30:00.000Z',
       dashboardUrl: 'https://wa.example.com',
-      logoCid: 'goffi-beacon-logo',
+      logoSrc: 'cid:goffi-beacon-logo',
     });
 
     expect(rendered.subject).toBe('[Goffi Beacon] Email tes');
@@ -106,5 +107,41 @@ describe('email-template', () => {
     expect(logo?.cid).toBe('goffi-beacon-logo');
     expect(logo?.contentType).toBe('image/png');
     expect(logo?.content.length).toBeGreaterThan(0);
+  });
+
+  it('resolves the email-sized logo variant (96px, under 10KB)', () => {
+    const logo = resolveLogo();
+    expect(logo).not.toBeNull();
+    // The email variant ships in dashboard/public; the 480px dashboard
+    // logo (20KB) must not be what rides along in every alert.
+    expect(logo?.content.length).toBeLessThan(10_000);
+    // PNG IHDR: width is the big-endian uint32 at offset 16.
+    expect(logo?.content.readUInt32BE(16)).toBe(96);
+    expect(logo?.content.readUInt32BE(20)).toBe(96);
+  });
+
+  it('prefers the hosted logo URL with a public HTTPS dashboard, else the inline CID', () => {
+    expect(resolveLogoSrc({ DASHBOARD_URL: 'https://wa.example.com' })).toBe(
+      'https://wa.example.com/goffi-beacon-logo.png',
+    );
+    expect(resolveLogoSrc({ BASE_URL: 'https://wa.example.com/' })).toBe(
+      'https://wa.example.com/goffi-beacon-logo.png',
+    );
+    // Plain HTTP (local/tunnel deployments) keeps the CID path — a hosted
+    // http logo would be blocked as mixed content by webmail clients.
+    expect(resolveLogoSrc({ DASHBOARD_URL: 'http://localhost:2785' })).toBe('cid:goffi-beacon-logo');
+    expect(resolveLogoSrc({})).toBe('cid:goffi-beacon-logo');
+  });
+
+  it('renders the hosted logo URL without any cid reference', () => {
+    const rendered = renderTestEmail({
+      sentAtIso: '2026-12-09T01:30:00.000Z',
+      dashboardUrl: 'https://wa.example.com',
+      logoSrc: 'https://wa.example.com/goffi-beacon-logo.png',
+    });
+
+    expect(rendered.html).toContain('src="https://wa.example.com/goffi-beacon-logo.png"');
+    expect(rendered.html).not.toContain('cid:');
+    expect(rendered.html).toContain('alt="Goffi Beacon logo"');
   });
 });
