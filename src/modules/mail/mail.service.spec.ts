@@ -54,7 +54,37 @@ describe('MailService', () => {
       to: ['admin@example.com'],
       subject: '[OpenWA] Tes',
       text: 'Isi email',
+      headers: { 'List-Unsubscribe': '<mailto:alerts@example.com?subject=unsubscribe>' },
     });
+  });
+
+  it('sends balanced multipart with the CID logo attachment when html is given', async () => {
+    const html = '<p>Halo</p><img src="cid:goffi-beacon-logo" alt="Goffi Beacon logo" />';
+    const result = await service.send('admin@example.com', 's', 'Halo teks', { html });
+
+    expect(result.ok).toBe(true);
+    const calls = sendMail.mock.calls as unknown as Array<
+      [
+        {
+          text: string;
+          html?: string;
+          attachments?: Array<{ cid?: string; filename?: string; contentType?: string }>;
+          headers?: Record<string, string>;
+        },
+      ]
+    >;
+    const call = calls[0][0];
+    expect(call.text).toBe('Halo teks');
+    expect(call.html).toBe(html);
+    expect(call.headers?.['List-Unsubscribe']).toBe('<mailto:alerts@example.com?subject=unsubscribe>');
+    // The logo asset ships with the repo dashboard, so the CID attachment is present.
+    expect(call.attachments).toEqual([
+      expect.objectContaining({
+        cid: 'goffi-beacon-logo',
+        filename: 'goffi-beacon-logo.png',
+        contentType: 'image/png',
+      }),
+    ]);
   });
 
   it('falls back to the username as sender and omits auth without a username', async () => {

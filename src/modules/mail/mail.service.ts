@@ -2,6 +2,12 @@ import { Injectable } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { createLogger } from '../../common/services/logger.service';
 import { EffectiveEmailSettings, EmailSettingsService } from './email-settings.service';
+import { resolveLogo } from './email-template';
+
+export interface MailSendOptions {
+  /** Branded HTML part; sent as multipart/alternative alongside the text part. */
+  html?: string;
+}
 
 export type MailFailureKind = 'disabled' | 'not_configured' | 'send_failed';
 
@@ -26,7 +32,12 @@ export class MailService {
 
   constructor(private readonly emailSettingsService: EmailSettingsService) {}
 
-  async send(to: string | string[], subject: string, text: string): Promise<MailSendResult> {
+  async send(
+    to: string | string[],
+    subject: string,
+    text: string,
+    options: MailSendOptions = {},
+  ): Promise<MailSendResult> {
     const recipients = (Array.isArray(to) ? to : [to]).filter(address => address.trim() !== '');
     if (recipients.length === 0) {
       return { ok: false, message: 'No recipient address given', failureKind: 'not_configured' };
@@ -68,7 +79,30 @@ export class MailService {
         socketTimeout: 20_000,
       });
       const from = settings.fromName ? `"${settings.fromName.replace(/"/g, "'")}" <${fromAddress}>` : fromAddress;
-      const info = await transport.sendMail({ from, to: recipients, subject, text });
+      // Balanced multipart: the HTML part always travels with the full text
+      // part (never image-only). The brand logo rides as a small CID
+      // attachment when the HTML references it and the asset exists.
+      const logo = options.html?.includes('cid:') ? resolveLogo() : null;
+      const info = await transport.sendMail({
+        from,
+        to: recipients,
+        subject,
+        text,
+        ...(options.html ? { html: options.html } : {}),
+        ...(logo
+          ? {
+              attachments: [
+                { filename: logo.filename, content: logo.content, contentType: logo.contentType, cid: logo.cid },
+              ],
+            }
+          : {}),
+        // A real List-Unsubscribe (mailto to the sender) is a positive
+        // legitimacy signal for mailbox providers and gives recipients a
+        // working opt-out path. List-Unsubscribe-Post (one-click) is only
+        // valid with an HTTPS endpoint, which this deployment does not
+        // expose, so it is deliberately not sent.
+        headers: { 'List-Unsubscribe': `<mailto:${fromAddress}?subject=unsubscribe>` },
+      });
       this.logger.log('Email sent', { recipients: recipients.length, subject, messageId: info.messageId });
       return { ok: true, message: `Email sent to ${recipients.join(', ')}` };
     } catch (error) {
