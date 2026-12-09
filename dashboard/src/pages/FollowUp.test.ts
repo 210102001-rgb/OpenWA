@@ -65,6 +65,9 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+// Stage-2 audit controls: transient sessions failure + one derived-query failure.
+let sessionsFailuresRemaining = 0;
+let groupsFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
@@ -92,9 +95,16 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(SESSIONS));
+    }
 
     if (method === 'GET' && pathname === '/api/phonebook/groups') {
+      if (groupsFail) return Promise.resolve(jsonResponse({ message: 'groups boom' }, 500));
       return Promise.resolve(
         jsonResponse([
           {
@@ -167,6 +177,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  groupsFail = false;
 });
 
 function renderFollowUp(): { container: HTMLElement } {
@@ -287,4 +299,31 @@ test('run-now, edit and cancel hit their endpoints with exact bodies', async () 
   await waitFor(() => {
     assert.ok(findFetchCall('DELETE', '/api/follow-ups/fu-pending'), 'expected DELETE (cancel)');
   });
+});
+
+test('a failed sessions load shows an error with Retry instead of an empty page', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderFollowUp();
+
+  await screen.findByText('Could not load sessions.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('2 number(s)');
+});
+
+test('a failed groups query shows a retryable error in the create form', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  groupsFail = true;
+  renderFollowUp();
+
+  await screen.findByText('2 number(s)');
+  fireEvent.click(screen.getByRole('button', { name: /New Follow Up/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Group' }));
+
+  await screen.findByText('Could not load this data.');
+  groupsFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByRole('option', { name: /VIP/ });
 });

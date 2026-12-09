@@ -17,6 +17,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import {
   buildChainingPayload,
@@ -529,6 +530,16 @@ export function Autoreply() {
     );
   }
 
+  // A failed GET /sessions is not "no devices": surface it with a retry (RISIKO-3.4).
+  if (sessionsQuery.isError && sessions.length === 0) {
+    return (
+      <div className="autoreply-page">
+        <PageHeader title={t('autoreply.title')} subtitle={t('autoreply.subtitle')} />
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
+      </div>
+    );
+  }
+
   return (
     <div className="autoreply-page">
       <PageHeader
@@ -927,7 +938,11 @@ export function Autoreply() {
                       <option value={formState.quickReplyId}>{formState.quickReplyId}</option>
                     )}
                   </select>
-                  <p className="ar-hint">{t('autoreply.quickReply.hint')}</p>
+                  {quickRepliesQuery.isError ? (
+                    <QueryErrorNotice onRetry={() => void quickRepliesQuery.refetch()} />
+                  ) : (
+                    <p className="ar-hint">{t('autoreply.quickReply.hint')}</p>
+                  )}
                 </div>
 
                 <div className="ar-field">
@@ -1054,6 +1069,7 @@ export function Autoreply() {
                       <option value={formState.forwardRotatorId}>{formState.forwardRotatorId}</option>
                     )}
                   </select>
+                  {rotatorsQuery.isError && <QueryErrorNotice onRetry={() => void rotatorsQuery.refetch()} />}
                 </div>
               </div>
               <p className="ar-hint">{t('autoreply.forward.hint')}</p>

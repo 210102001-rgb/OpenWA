@@ -9,7 +9,7 @@ import { useRole, type UserRole } from './hooks/useRole';
 import { RoleProvider } from './components/RoleProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { API_BASE_URL } from './services/api';
-import { clearActorState, resolveStartupValidation } from './utils/authLifecycle';
+import { clearActorState, resolveStartupValidation, shouldHoldRoutesForStartupValidation } from './utils/authLifecycle';
 import './App.css';
 
 const Login = lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
@@ -49,6 +49,9 @@ function AppContent() {
   const savedKey = sessionStorage.getItem('openwa_api_key');
   const savedAuthType = sessionStorage.getItem('openwa_auth_type') as 'apiKey' | 'jwt' | null;
   const [isAuthenticated, setIsAuthenticated] = useState(!!savedKey);
+  // Until the startup /auth/validate settles, a missing cached role must not let the
+  // catch-all route redirect an admin deep-link to `/` (see authLifecycle).
+  const [startupValidationSettled, setStartupValidationSettled] = useState(!savedKey);
   const [, setApiKey] = useState(savedKey || '');
   const { setRole, setScoped, role, scoped } = useRole();
 
@@ -128,6 +131,9 @@ function AppContent() {
       .catch(() => {
         // Network failure (API unreachable): keep the cached role so a transient outage at
         // page load doesn't eject the user — an explicit 401/403 above still logs out.
+      })
+      .finally(() => {
+        setStartupValidationSettled(true);
       });
   }, [savedKey, savedAuthType, setRole, setScoped, handleLogout]);
 
@@ -143,6 +149,10 @@ function AppContent() {
         <Login onLogin={handleLogin} />
       </Suspense>
     );
+  }
+
+  if (shouldHoldRoutesForStartupValidation(!!savedKey, startupValidationSettled, role)) {
+    return loadingFallback;
   }
 
   return (

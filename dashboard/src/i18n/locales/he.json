@@ -42,7 +42,11 @@
     "refresh": "רענון",
     "errorGeneric": "אירעה שגיאה",
     "unknownError": "שגיאה לא ידועה",
-    "retry": "נסה שוב"
+    "retry": "נסה שוב",
+    "realtimeDisconnected": "החיבור בזמן אמת נותק. העדכונים החיים מושהים — התחבר מחדש כדי להמשיך.",
+    "reconnect": "התחבר מחדש",
+    "sessionsLoadError": "לא ניתן לטעון את ההפעלות.",
+    "dataLoadError": "לא ניתן לטעון נתונים אלה."
   },
   "theme": {
     "light": "בהיר",
@@ -143,7 +147,8 @@
       "messages": "הודעות",
       "empty": "אין פעילות הודעות בתקופה זו.",
       "error": "לא ניתן לטעון את ניתוח ההודעות. בדקו את יומני השרת."
-    }
+    },
+    "disconnectError": "ניתוק ההפעלה נכשל"
   },
   "sessionStatus": {
     "created": "חדש",
@@ -412,7 +417,9 @@
       "session.disconnected": "כאשר Session מתנתק",
       "session.qr": "כאשר נוצר קוד QR",
       "all": "כל האירועים"
-    }
+    },
+    "sessionsLoadError": "לא ניתן לטעון את ההפעלות.",
+    "filterOptionsLoadError": "לא ניתן לטעון אנשי קשר/קבוצות לבוחר המסננים."
   },
   "templates": {
     "title": "תבניות",
@@ -575,7 +582,8 @@
       "description": "הלוגים יופיעו כאן ככל שיבוצעו פעולות"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "הייצוא נכשל — לא הורד קובץ."
   },
   "send": {
     "title": "Send",
@@ -799,7 +807,9 @@
     "waContactsLoadError": "לא ניתן לטעון את אנשי הקשר בוואטסאפ עבור הפעלה זו. בדקו את החיבור ונסו שוב.",
     "downloadTemplateXlsx": "הורדת דוגמה (XLSX)",
     "downloadTemplateCsv": "הורדת דוגמה (CSV)",
-    "spreadsheetHelp": "עמודות: name, phone, var1, var2 — טלפון בספרות בינלאומיות (למשל 6281234567890). מלאו את הדוגמה, העלו אותה ל-Google Sheets, שתפו אותה כ«כל מי שיש לו את הקישור» והדביקו את הקישור למטה. מצייני המיקום name, var1 ו-var2 בהודעה שלכם מוחלפים עבור כל נמען."
+    "spreadsheetHelp": "עמודות: name, phone, var1, var2 — טלפון בספרות בינלאומיות (למשל 6281234567890). מלאו את הדוגמה, העלו אותה ל-Google Sheets, שתפו אותה כ«כל מי שיש לו את הקישור» והדביקו את הקישור למטה. מצייני המיקום name, var1 ו-var2 בהודעה שלכם מוחלפים עבור כל נמען.",
+    "batchStatusStopped": "בדיקת מצב האצווה הופסקה: {{message}}",
+    "batchStatusTimeout": "בדיקת מצב האצווה פגה. רענן את הדף כדי לראות את המצב האחרון."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -886,7 +896,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "הפעלה זו עדיין לא מחוברת. חבר אותה תחילה כדי לטעון את קבוצות הוואטסאפ שלה.",
+      "participantsLoadError": "לא ניתן לטעון את המשתתפים"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1023,7 +1035,8 @@
       "invalidFile": "הקובץ הזה אינו גיבוי נתונים תקין של OpenWA.",
       "importTooLarge": "הגיבוי גדול מדי עבור מגבלת הבקשה. הגדילו את BODY_SIZE_LIMIT בשרת ונסו שוב."
     },
-    "statusLoadError": "לא ניתן לטעון את מצב התשתית הנוכחי. רעננו כדי לנסות שוב."
+    "statusLoadError": "לא ניתן לטעון את מצב התשתית הנוכחי. רעננו כדי לנסות שוב.",
+    "configLoadError": "לא ניתן לטעון את ההגדרות השמורות, ולכן העריכה מושבתת כדי לא לדרוס אותן בערכי ברירת מחדל."
   },
   "plugins": {
     "title": "תוספים",
@@ -1194,7 +1207,8 @@
     "errors": {
       "emailInvalid": "הזן כתובת דוא״ל תקפה.",
       "emailDuplicate": "כתובת דוא״ל זו כבר בשימוש של משתמש אחר."
-    }
+    },
+    "apiKeyLoadError": "לא ניתן לטעון את מפתח ה-API של משתמש זה. ייתכן שהמפתח עדיין קיים — נסו שוב לפני יצירה מחדש."
   },
   "messagesHistory": {
     "title": "היסטוריית הודעות",
@@ -1292,7 +1306,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "ההודעה נמחקה",
+      "deletedDesc": "הודעה זו אינה עוד ברשימת ההיסטוריה. ייתכן שהיא נמחקה."
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -1351,7 +1367,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "לא ניתן לטעון את הגדרות התשלום הנוכחיות. השמירה מושבתת עד שייטענו, כדי לא לדרוס את ה-VA השמור בערכים ריקים."
     },
     "packages": {
       "title": "Packages",
@@ -1383,7 +1400,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "טעינת החבילות נכשלה"
     },
     "scope": {
       "device": "Device",
@@ -2053,7 +2071,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "תוצאה זו מיושנת — הגדרת הזרימה או קלטי הסימולציה השתנו מאז הרצתה. הפעל את הסימולציה שוב."
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2088,17 +2107,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "לא ניתן לטעון את הגדרות הספק.",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "לא ניתן לטעון את מאגרי הרוטציה.",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",

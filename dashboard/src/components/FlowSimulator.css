@@ -196,3 +196,7 @@
     grid-column: 2;
   }
 }
+
+.flow-simulator .fs-result.stale {
+  opacity: 0.6;
+}

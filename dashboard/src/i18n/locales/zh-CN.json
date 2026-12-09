@@ -42,7 +42,11 @@
     "refresh": "刷新",
     "errorGeneric": "发生错误",
     "unknownError": "未知错误",
-    "retry": "重试"
+    "retry": "重试",
+    "realtimeDisconnected": "实时连接已断开。实时更新已暂停 — 请重新连接以继续。",
+    "reconnect": "重新连接",
+    "sessionsLoadError": "无法加载会话。",
+    "dataLoadError": "无法加载此数据。"
   },
   "theme": {
     "light": "浅色",
@@ -143,7 +147,8 @@
       "messages": "消息",
       "empty": "此期间没有消息活动。",
       "error": "无法加载消息分析数据。请检查服务器日志。"
-    }
+    },
+    "disconnectError": "断开会话失败"
   },
   "sessionStatus": {
     "created": "新建",
@@ -410,7 +415,9 @@
       "session.disconnected": "会话断开时",
       "session.qr": "生成 QR 码时",
       "all": "所有事件"
-    }
+    },
+    "sessionsLoadError": "无法加载会话。",
+    "filterOptionsLoadError": "无法加载筛选器选择器所需的联系人/群组。"
   },
   "templates": {
     "title": "模板",
@@ -573,7 +580,8 @@
       "description": "执行操作后，审计日志将显示在这里"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "导出失败——未下载任何文件。"
   },
   "send": {
     "title": "Send",
@@ -797,7 +805,9 @@
     "waContactsLoadError": "无法加载此会话的 WhatsApp 联系人。请检查连接后重试。",
     "downloadTemplateXlsx": "下载示例 (XLSX)",
     "downloadTemplateCsv": "下载示例 (CSV)",
-    "spreadsheetHelp": "列：name、phone、var1、var2 — 电话使用国际数字格式（例如 6281234567890）。填写示例后上传到 Google Sheets，共享为「知道链接的任何人」，然后将链接粘贴到下方。消息中的 name、var1 和 var2 占位符会按收件人替换。"
+    "spreadsheetHelp": "列：name、phone、var1、var2 — 电话使用国际数字格式（例如 6281234567890）。填写示例后上传到 Google Sheets，共享为「知道链接的任何人」，然后将链接粘贴到下方。消息中的 name、var1 和 var2 占位符会按收件人替换。",
+    "batchStatusStopped": "已停止检查批次状态：{{message}}",
+    "batchStatusTimeout": "批次状态检查超时。刷新页面查看最新状态。"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -884,7 +894,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "此会话尚未连接。请先连接它以加载其 WhatsApp 群组。",
+      "participantsLoadError": "无法加载参与者"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1021,7 +1033,8 @@
       "invalidFile": "该文件不是有效的 OpenWA 数据备份。",
       "importTooLarge": "备份超出请求大小限制。请在服务器上调高 BODY_SIZE_LIMIT 后重试。"
     },
-    "statusLoadError": "无法加载当前基础设施状态。请刷新重试。"
+    "statusLoadError": "无法加载当前基础设施状态。请刷新重试。",
+    "configLoadError": "无法加载已保存的配置，因此已禁用编辑，以免用默认值覆盖它。"
   },
   "plugins": {
     "title": "插件",
@@ -1192,7 +1205,8 @@
     "errors": {
       "emailInvalid": "请输入有效的邮箱地址。",
       "emailDuplicate": "此邮箱地址已被其他用户使用。"
-    }
+    },
+    "apiKeyLoadError": "无法加载此用户的 API 密钥。该密钥可能仍然存在——请在重新生成前重试。"
   },
   "messagesHistory": {
     "title": "消息历史记录",
@@ -1290,7 +1304,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "消息已删除",
+      "deletedDesc": "此消息已不在历史列表中，可能已被删除。"
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -1349,7 +1365,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "无法加载当前付款设置。在加载完成前禁用保存，以免用空白覆盖已保存的虚拟账号。"
     },
     "packages": {
       "title": "Packages",
@@ -1381,7 +1398,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "加载套餐失败"
     },
     "scope": {
       "device": "Device",
@@ -2051,7 +2069,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "此结果已过期 — 自运行以来，流程定义或模拟输入已更改。请重新运行模拟。"
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2086,17 +2105,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "无法加载服务商预设。",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "无法加载轮换池。",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",

@@ -42,7 +42,11 @@
     "refresh": "تحديث",
     "errorGeneric": "حدث خطأ",
     "unknownError": "خطأ غير معروف",
-    "retry": "إعادة المحاولة"
+    "retry": "إعادة المحاولة",
+    "realtimeDisconnected": "انقطع الاتصال الفوري. توقفت التحديثات المباشرة — أعد الاتصال للاستئناف.",
+    "reconnect": "إعادة الاتصال",
+    "sessionsLoadError": "تعذر تحميل الجلسات.",
+    "dataLoadError": "تعذر تحميل هذه البيانات."
   },
   "theme": {
     "light": "فاتح",
@@ -143,7 +147,8 @@
       "messages": "الرسائل",
       "empty": "لا يوجد نشاط رسائل في هذه الفترة.",
       "error": "تعذّر تحميل تحليلات الرسائل. تحقّق من سجلّات الخادم."
-    }
+    },
+    "disconnectError": "فشل قطع اتصال الجلسة"
   },
   "sessionStatus": {
     "created": "جديد",
@@ -414,7 +419,9 @@
       "session.disconnected": "عند انقطاع جلسة",
       "session.qr": "عند إنشاء رمز QR",
       "all": "كل الأحداث"
-    }
+    },
+    "sessionsLoadError": "تعذّر تحميل الجلسات.",
+    "filterOptionsLoadError": "تعذّر تحميل جهات الاتصال/المجموعات لمنتقي الفلاتر."
   },
   "templates": {
     "title": "القوالب",
@@ -577,7 +584,8 @@
       "description": "ستظهر سجلات التدقيق هنا عند تنفيذ الإجراءات"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "فشل التصدير — لم يتم تنزيل أي ملف."
   },
   "send": {
     "title": "Send",
@@ -801,7 +809,9 @@
     "waContactsLoadError": "تعذّر تحميل جهات اتصال واتساب لهذه الجلسة. تحقق من الاتصال وحاول مرة أخرى.",
     "downloadTemplateXlsx": "تنزيل المثال (XLSX)",
     "downloadTemplateCsv": "تنزيل المثال (CSV)",
-    "spreadsheetHelp": "الأعمدة: name وphone وvar1 وvar2 — رقم الهاتف بالأرقام الدولية (مثال: 6281234567890). املأ المثال، وارفعه إلى جداول بيانات Google، وشاركه بخيار «أي شخص لديه الرابط»، ثم الصق الرابط أدناه. تُستبدل عناصر name وvar1 وvar2 في رسالتك لكل مستلم."
+    "spreadsheetHelp": "الأعمدة: name وphone وvar1 وvar2 — رقم الهاتف بالأرقام الدولية (مثال: 6281234567890). املأ المثال، وارفعه إلى جداول بيانات Google، وشاركه بخيار «أي شخص لديه الرابط»، ثم الصق الرابط أدناه. تُستبدل عناصر name وvar1 وvar2 في رسالتك لكل مستلم.",
+    "batchStatusStopped": "توقف التحقق من حالة الدفعة: {{message}}",
+    "batchStatusTimeout": "انتهت مهلة التحقق من حالة الدفعة. حدّث الصفحة لرؤية أحدث حالة."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -888,7 +898,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "هذه الجلسة غير متصلة بعد. صِلها أولاً لتحميل مجموعات واتساب الخاصة بها.",
+      "participantsLoadError": "تعذر تحميل المشاركين"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1025,7 +1037,8 @@
       "invalidFile": "هذا الملفّ ليس نسخة احتياطية صالحة لبيانات OpenWA.",
       "importTooLarge": "النسخة الاحتياطية أكبر من حدّ الطلب. زِد قيمة BODY_SIZE_LIMIT على الخادم ثم أعد المحاولة."
     },
-    "statusLoadError": "تعذّر تحميل حالة البنية التحتية الحالية. حدّث الصفحة لإعادة المحاولة."
+    "statusLoadError": "تعذّر تحميل حالة البنية التحتية الحالية. حدّث الصفحة لإعادة المحاولة.",
+    "configLoadError": "تعذّر تحميل الإعدادات المحفوظة، لذا تم تعطيل التحرير لتجنّب استبدالها بالقيم الافتراضية."
   },
   "plugins": {
     "title": "الإضافات",
@@ -1196,7 +1209,8 @@
     "errors": {
       "emailInvalid": "أدخل عنوان بريد إلكتروني صالحًا.",
       "emailDuplicate": "عنوان البريد الإلكتروني هذا مستخدم بالفعل من قبل مستخدم آخر."
-    }
+    },
+    "apiKeyLoadError": "تعذّر تحميل مفتاح API لهذا المستخدم. قد يكون المفتاح موجودًا — أعد المحاولة قبل إعادة الإنشاء."
   },
   "messagesHistory": {
     "title": "سجل الرسائل",
@@ -1294,7 +1308,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "تم حذف الرسالة",
+      "deletedDesc": "لم تعد هذه الرسالة في قائمة السجل. ربما تم حذفها."
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -1353,7 +1369,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "تعذّر تحميل إعدادات الدفع الحالية. تم تعطيل الحفظ حتى يتم تحميلها، حتى لا يُستبدل الحساب الافتراضي المحفوظ بفراغات."
     },
     "packages": {
       "title": "Packages",
@@ -1385,7 +1402,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "فشل تحميل الباقات"
     },
     "scope": {
       "device": "Device",
@@ -2055,7 +2073,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "هذه النتيجة قديمة — تغيّر تعريف التدفق أو مدخلات المحاكاة منذ تشغيلها. شغّل المحاكاة مرة أخرى."
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2090,17 +2109,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "تعذّر تحميل إعدادات المزوّد المسبقة.",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "تعذّر تحميل مجموعات التدوير.",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",

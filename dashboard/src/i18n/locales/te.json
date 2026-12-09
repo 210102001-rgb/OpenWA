@@ -42,7 +42,11 @@
     "refresh": "రిఫ్రెష్",
     "errorGeneric": "ఒక లోపం సంభవించింది",
     "unknownError": "తెలియని లోపం",
-    "retry": "మళ్లీ ప్రయత్నించండి"
+    "retry": "మళ్లీ ప్రయత్నించండి",
+    "realtimeDisconnected": "రియల్‌టైమ్ కనెక్షన్ పోయింది. లైవ్ అప్‌డేట్‌లు నిలిపివేయబడ్డాయి — కొనసాగించడానికి మళ్లీ కనెక్ట్ చేయండి.",
+    "reconnect": "మళ్లీ కనెక్ట్ చేయండి",
+    "sessionsLoadError": "సెషన్‌లను లోడ్ చేయలేకపోయాము.",
+    "dataLoadError": "ఈ డేటాను లోడ్ చేయలేకపోయాము."
   },
   "theme": {
     "light": "లైట్",
@@ -143,7 +147,8 @@
       "messages": "సందేశాలు",
       "empty": "ఈ వ్యవధిలో సందేశ కార్యకలాపం లేదు.",
       "error": "సందేశ విశ్లేషణలను లోడ్ చేయలేకపోయాం. సర్వర్ లాగ్‌లను తనిఖీ చేయండి."
-    }
+    },
+    "disconnectError": "సెషన్‌ను డిస్‌కనెక్ట్ చేయడం విఫలమైంది"
   },
   "sessionStatus": {
     "created": "కొత్తది",
@@ -410,7 +415,9 @@
       "session.disconnected": "సెషన్ డిస్‌కనెక్ట్ అయినప్పుడు",
       "session.qr": "QR కోడ్ రూపొందించబడినప్పుడు",
       "all": "అన్ని ఈవెంట్స్"
-    }
+    },
+    "sessionsLoadError": "సెషన్‌లను లోడ్ చేయలేకపోయాము.",
+    "filterOptionsLoadError": "ఫిల్టర్ పికర్ కోసం కాంటాక్ట్‌లు/గ్రూపులను లోడ్ చేయలేకపోయాము."
   },
   "templates": {
     "title": "టెంప్లేట్‌లు",
@@ -573,7 +580,8 @@
       "description": "చర్యలు జరిగినప్పుడు ఆడిట్ లాగ్‌లు ఇక్కడ కనిపిస్తాయి"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "ఎగుమతి విఫలమైంది — ఫైల్ డౌన్‌లోడ్ కాలేదు."
   },
   "send": {
     "title": "Send",
@@ -797,7 +805,9 @@
     "waContactsLoadError": "ఈ సెషన్ WhatsApp పరిచయాలను లోడ్ చేయలేకపోయింది. కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
     "downloadTemplateXlsx": "ఉదాహరణను డౌన్‌లోడ్ చేయండి (XLSX)",
     "downloadTemplateCsv": "ఉదాహరణను డౌన్‌లోడ్ చేయండి (CSV)",
-    "spreadsheetHelp": "నిలువు వరుసలు: name, phone, var1, var2 — ఫోన్ అంతర్జాతీయ అంకెల్లో (ఉదా. 6281234567890). ఉదాహరణను నింపి, Google Sheetsకు అప్‌లోడ్ చేసి, «లింక్ ఉన్న ఎవరైనా»గా భాగస్వామ్యం చేసి, కింద లింక్‌ను అతికించండి. మీ సందేశంలోని name, var1, var2 ప్లేస్‌హోల్డర్లు ప్రతి గ్రహీత కోసం భర్తీ చేయబడతాయి."
+    "spreadsheetHelp": "నిలువు వరుసలు: name, phone, var1, var2 — ఫోన్ అంతర్జాతీయ అంకెల్లో (ఉదా. 6281234567890). ఉదాహరణను నింపి, Google Sheetsకు అప్‌లోడ్ చేసి, «లింక్ ఉన్న ఎవరైనా»గా భాగస్వామ్యం చేసి, కింద లింక్‌ను అతికించండి. మీ సందేశంలోని name, var1, var2 ప్లేస్‌హోల్డర్లు ప్రతి గ్రహీత కోసం భర్తీ చేయబడతాయి.",
+    "batchStatusStopped": "బ్యాచ్ స్థితి తనిఖీ ఆగిపోయింది: {{message}}",
+    "batchStatusTimeout": "బ్యాచ్ స్థితి తనిఖీ సమయం ముగిసింది. తాజా స్థితిని చూడటానికి పేజీని రిఫ్రెష్ చేయండి."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -884,7 +894,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "ఈ సెషన్ ఇంకా కనెక్ట్ కాలేదు. దాని WhatsApp గ్రూపులను లోడ్ చేయడానికి ముందు కనెక్ట్ చేయండి.",
+      "participantsLoadError": "పాల్గొనేవారిని లోడ్ చేయలేకపోయాము"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1021,7 +1033,8 @@
       "invalidFile": "ఆ ఫైల్ చెల్లుబాటు అయ్యే OpenWA డేటా బ్యాకప్ కాదు.",
       "importTooLarge": "బ్యాకప్ అభ్యర్థన పరిమితి కంటే పెద్దది. సర్వర్‌లో BODY_SIZE_LIMIT పెంచి మళ్లీ ప్రయత్నించండి."
     },
-    "statusLoadError": "ప్రస్తుత ఇన్‌ఫ్రాస్ట్రక్చర్ స్థితిని లోడ్ చేయడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించడానికి రిఫ్రెష్ చేయండి."
+    "statusLoadError": "ప్రస్తుత ఇన్‌ఫ్రాస్ట్రక్చర్ స్థితిని లోడ్ చేయడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించడానికి రిఫ్రెష్ చేయండి.",
+    "configLoadError": "సేవ్ చేసిన కాన్ఫిగరేషన్‌ను లోడ్ చేయలేకపోయాము, కాబట్టి డిఫాల్ట్‌లతో దానిని భర్తీ చేయకుండా సవరణ నిలిపివేయబడింది."
   },
   "plugins": {
     "title": "ప్లగిన్స్",
@@ -1192,7 +1205,8 @@
     "errors": {
       "emailInvalid": "చెల్లుబాటు అయ్యే ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
       "emailDuplicate": "ఈ ఇమెయిల్ చిరునామాను మరో వినియోగదారు ఇప్పటికే ఉపయోగిస్తున్నారు."
-    }
+    },
+    "apiKeyLoadError": "ఈ వినియోగదారు API కీని లోడ్ చేయలేకపోయాము. కీ ఇంకా ఉండవచ్చు — పునరుత్పత్తి చేయడానికి ముందు మళ్లీ ప్రయత్నించండి."
   },
   "messagesHistory": {
     "title": "సందేశ చరిత్ర",
@@ -1290,7 +1304,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "సందేశం తొలగించబడింది",
+      "deletedDesc": "ఈ సందేశం ఇక చరిత్ర జాబితాలో లేదు. ఇది తొలగించబడి ఉండవచ్చు."
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -1349,7 +1365,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "ప్రస్తుత చెల్లింపు సెట్టింగ్‌లను లోడ్ చేయలేకపోయాము. సేవ్ చేసిన VA ఖాళీలతో భర్తీ కాకుండా, అవి లోడ్ అయ్యే వరకు సేవ్ నిలిపివేయబడింది."
     },
     "packages": {
       "title": "Packages",
@@ -1381,7 +1398,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "ప్యాకేజీలను లోడ్ చేయడం విఫలమైంది"
     },
     "scope": {
       "device": "Device",
@@ -2051,7 +2069,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "ఈ ఫలితం పాతది — అది నడిచినప్పటి నుండి ఫ్లో నిర్వచనం లేదా సిమ్యులేషన్ ఇన్‌పుట్‌లు మారాయి. సిమ్యులేషన్‌ను మళ్లీ నడపండి."
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2086,17 +2105,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "ప్రొవైడర్ ప్రీసెట్‌లను లోడ్ చేయలేకపోయాము.",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "రొటేటర్ పూల్‌లను లోడ్ చేయలేకపోయాము.",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",

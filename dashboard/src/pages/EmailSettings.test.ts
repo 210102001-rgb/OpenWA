@@ -40,11 +40,15 @@ interface FetchCall {
 const fetchCalls: FetchCall[] = [];
 let testShouldFail = false;
 let envOverrides: string[] = [];
+let settingsLoadShouldFail = false;
+let serverHost = SETTINGS.host;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
   testShouldFail = false;
   envOverrides = [];
+  settingsLoadShouldFail = false;
+  serverHost = SETTINGS.host;
 }
 
 function findFetchCall(method: string, path: string): FetchCall | undefined {
@@ -68,8 +72,10 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/settings/email')
-      return Promise.resolve(jsonResponse({ ...SETTINGS, envOverrides }));
+    if (method === 'GET' && pathname === '/api/settings/email') {
+      if (settingsLoadShouldFail) return Promise.resolve(jsonResponse({ message: 'settings store down' }, 500));
+      return Promise.resolve(jsonResponse({ ...SETTINGS, host: serverHost, envOverrides }));
+    }
     if (method === 'PUT' && pathname === '/api/settings/email') {
       const sent = body as { password?: string | null };
       return Promise.resolve(
@@ -279,4 +285,33 @@ test('test panel validates the recipient, then reports the API outcome', async (
   fireEvent.click(screen.getByRole('button', { name: /Send test/ }));
   assert.ok(await screen.findByText('Test email failed'));
   assert.ok(screen.getByText('SMTP connection refused'));
+});
+
+test('a failed settings load shows the error with Retry instead of spinning forever', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  settingsLoadShouldFail = true;
+  renderPage();
+
+  await screen.findByText('settings store down');
+  settingsLoadShouldFail = false;
+  fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+
+  assert.equal(((await screen.findByLabelText('Host')) as HTMLInputElement).value, 'smtp.example.com');
+});
+
+test('a background refetch does not clobber unsaved edits', async () => {
+  const { screen, fireEvent, act } = rtl;
+  resetFetchCalls();
+  renderPage();
+
+  const hostInput = (await screen.findByLabelText('Host')) as HTMLInputElement;
+  fireEvent.change(hostInput, { target: { value: 'typed.example.com' } });
+
+  serverHost = 'server-changed.example.com';
+  await act(async () => {
+    await queryClient!.invalidateQueries();
+  });
+
+  assert.equal((screen.getByLabelText('Host') as HTMLInputElement).value, 'typed.example.com');
 });

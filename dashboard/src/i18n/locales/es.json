@@ -42,7 +42,11 @@
     "unknownError": "Error desconocido",
     "showApiKey": "Mostrar clave API",
     "hideApiKey": "Ocultar clave API",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "realtimeDisconnected": "Se perdió la conexión en tiempo real. Las actualizaciones en vivo están en pausa; vuelve a conectarte para continuar.",
+    "reconnect": "Reconectar",
+    "sessionsLoadError": "No se pudieron cargar las sesiones.",
+    "dataLoadError": "No se pudieron cargar estos datos."
   },
   "theme": {
     "light": "Claro",
@@ -143,7 +147,8 @@
       "messages": "Mensajes",
       "empty": "Sin actividad de mensajes en este período.",
       "error": "No se pudieron cargar las analíticas de mensajes. Revisa los registros del servidor."
-    }
+    },
+    "disconnectError": "No se pudo desconectar la sesión"
   },
   "sessionStatus": {
     "created": "Nueva",
@@ -410,7 +415,9 @@
       "session.disconnected": "Cuando una sesión se desconecta",
       "session.qr": "Cuando se genera un código QR",
       "all": "Todos los eventos"
-    }
+    },
+    "sessionsLoadError": "No se pudieron cargar las sesiones.",
+    "filterOptionsLoadError": "No se pudieron cargar los contactos/grupos para el selector de filtros."
   },
   "apiKeys": {
     "title": "Claves API",
@@ -485,7 +492,8 @@
       "description": "Los registros de auditoría aparecerán aquí cuando se realicen acciones"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "La exportación falló: no se descargó ningún archivo."
   },
   "send": {
     "title": "Send",
@@ -709,7 +717,9 @@
     "waContactsLoadError": "No se pudieron cargar los contactos de WhatsApp de esta sesión. Comprueba la conexión e inténtalo de nuevo.",
     "downloadTemplateXlsx": "Descargar ejemplo (XLSX)",
     "downloadTemplateCsv": "Descargar ejemplo (CSV)",
-    "spreadsheetHelp": "Columnas: name, phone, var1, var2 — teléfono en dígitos internacionales (p. ej. 6281234567890). Completa el ejemplo, súbelo a Google Sheets, compártelo como «Cualquier persona con el enlace» y pega el enlace abajo. Los marcadores name, var1 y var2 de tu mensaje se reemplazan por destinatario."
+    "spreadsheetHelp": "Columnas: name, phone, var1, var2 — teléfono en dígitos internacionales (p. ej. 6281234567890). Completa el ejemplo, súbelo a Google Sheets, compártelo como «Cualquier persona con el enlace» y pega el enlace abajo. Los marcadores name, var1 y var2 de tu mensaje se reemplazan por destinatario.",
+    "batchStatusStopped": "Se detuvo la comprobación del estado del lote: {{message}}",
+    "batchStatusTimeout": "La comprobación del estado del lote agotó el tiempo. Actualiza la página para ver el estado más reciente."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -796,7 +806,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "Esta sesión aún no está conectada. Conéctala primero para cargar sus grupos de WhatsApp.",
+      "participantsLoadError": "No se pudieron cargar los participantes"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1021,7 +1033,8 @@
       "invalidFile": "Ese archivo no es una copia de seguridad de datos válida de OpenWA.",
       "importTooLarge": "La copia de seguridad supera el límite de la solicitud. Aumenta BODY_SIZE_LIMIT en el servidor e inténtalo de nuevo."
     },
-    "statusLoadError": "No se pudo cargar el estado actual de la infraestructura. Actualiza para reintentar."
+    "statusLoadError": "No se pudo cargar el estado actual de la infraestructura. Actualiza para reintentar.",
+    "configLoadError": "No se pudo cargar la configuración guardada, así que la edición está desactivada para no sobrescribirla con valores predeterminados."
   },
   "plugins": {
     "title": "Plugins",
@@ -1192,7 +1205,8 @@
     "errors": {
       "emailInvalid": "Introduce una dirección de correo válida.",
       "emailDuplicate": "Esta dirección de correo ya la usa otro usuario."
-    }
+    },
+    "apiKeyLoadError": "No se pudo cargar la clave API de este usuario. Es posible que aún exista: inténtalo de nuevo antes de regenerarla."
   },
   "messagesHistory": {
     "title": "Historial de mensajes",
@@ -1290,7 +1304,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "Mensaje eliminado",
+      "deletedDesc": "Este mensaje ya no está en el historial. Es posible que se haya eliminado."
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -1349,7 +1365,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "No se pudieron cargar los ajustes de pago actuales. Guardar está desactivado hasta que carguen, para no sobrescribir la VA guardada con campos vacíos."
     },
     "packages": {
       "title": "Packages",
@@ -1381,7 +1398,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "No se pudieron cargar los paquetes"
     },
     "scope": {
       "device": "Device",
@@ -2051,7 +2069,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "Este resultado está desactualizado: la definición del flujo o las entradas de la simulación cambiaron desde que se ejecutó. Vuelve a ejecutar la simulación."
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2086,17 +2105,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "No se pudieron cargar los ajustes predefinidos del proveedor.",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "No se pudieron cargar los grupos de rotación.",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",
