@@ -41,14 +41,15 @@ describe('email-template', () => {
     expect(rendered.html).toContain('&lt;b&gt;toko&lt;/b&gt; &amp; &quot;utama&quot;');
     expect(rendered.html).not.toContain('<b>toko</b>');
     // Detail card + single CTA to the sessions page.
-    expect(rendered.html).toContain('6281234567890');
+    expect(rendered.html).toContain('081234567890');
+    expect(rendered.html).not.toContain('6281234567890');
     expect(rendered.html).toContain('logged out');
     expect(rendered.html).toContain('href="https://wa.example.com/sessions"');
     expect(rendered.html).toContain('Mohon tidak dibalas');
     expect(rendered.html).toContain('15 menit');
     // Plain-text part carries the same facts (balanced multipart).
     expect(rendered.text).toContain('Nama sesi: <b>toko</b> & "utama"');
-    expect(rendered.text).toContain('Nomor WhatsApp: 6281234567890');
+    expect(rendered.text).toContain('Nomor WhatsApp: 081234567890');
     expect(rendered.text).toContain('https://wa.example.com/sessions');
     expect(rendered.text).toContain('Mohon tidak dibalas');
   });

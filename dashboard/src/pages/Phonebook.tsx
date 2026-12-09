@@ -44,6 +44,7 @@ import { PageHeader } from '../components/PageHeader';
 import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES } from '../utils/sendTargets';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import './Phonebook.css';
 
 type PhonebookTab = 'contact' | 'group' | 'waGroup';
@@ -585,7 +586,7 @@ export function Phonebook() {
                     {contacts.map(contact => (
                       <tr key={contact.id}>
                         <td>{contact.name || '—'}</td>
-                        <td className="pb-mono">{contact.phone}</td>
+                        <td className="pb-mono">{formatPhoneForDisplay(contact.phone) ?? contact.phone}</td>
                         <td>{contact.groupId ? (groupNameById.get(contact.groupId) ?? '—') : '—'}</td>
                         <td>
                           {Object.entries(contact.variables).length > 0
@@ -610,7 +611,7 @@ export function Phonebook() {
                               className="btn-danger"
                               onClick={() => setDeleteContactTarget(contact)}
                               disabled={!canWrite}
-                              aria-label={`${t('common.delete')} ${contact.name || contact.phone}`}
+                              aria-label={`${t('common.delete')} ${contact.name || formatPhoneForDisplay(contact.phone) || contact.phone}`}
                             >
                               <Trash2 size={16} />
                               {t('common.delete')}

@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { formatPhoneForDisplay } from '../phonebook/phone.util';
 
 /**
  * Branded HTML email rendering for Goffi Beacon (the dashboard brand).
@@ -276,9 +277,12 @@ export function renderDisconnectAlertEmail(input: DisconnectAlertEmailInput): Re
     ? `[${BRAND_NAME}] Sesi ${input.sessionName} gagal`
     : `[${BRAND_NAME}] Sesi ${input.sessionName} terputus`;
 
+  // Display-only local formatting (628… → 08…); the stored/sent number stays international.
+  const displayPhone = input.phone ? (formatPhoneForDisplay(input.phone) ?? input.phone) : null;
+
   const rows: Array<[string, string]> = [
     ['Nama sesi', input.sessionName],
-    ...(input.phone ? [['Nomor WhatsApp', input.phone] as [string, string]] : []),
+    ...(displayPhone ? [['Nomor WhatsApp', displayPhone] as [string, string]] : []),
     ['Status akhir', statusLabel],
     ['Waktu kejadian', `${input.localTime} (${input.timeZone})`],
     ['Waktu (UTC)', input.utcTime],
@@ -322,7 +326,7 @@ export function renderDisconnectAlertEmail(input: DisconnectAlertEmailInput): Re
     `Sesi WhatsApp "${input.sessionName}" ${failed ? 'gagal (failed)' : 'terputus (disconnected)'}.`,
     '',
     `Nama sesi: ${input.sessionName}`,
-    ...(input.phone ? [`Nomor WhatsApp: ${input.phone}`] : []),
+    ...(displayPhone ? [`Nomor WhatsApp: ${displayPhone}`] : []),
     `Status akhir: ${input.status}`,
     `Waktu kejadian: ${input.localTime} (${input.timeZone}) / ${input.utcTime}`,
     ...(input.reason ? [`Alasan: ${input.reason}`] : []),

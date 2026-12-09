@@ -18,6 +18,7 @@ import { PageHeader } from '../components/PageHeader';
 import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import {
   buildFollowUpCreatePayload,
   followUpDuePreview,
@@ -101,7 +102,11 @@ export function FollowUp() {
     const phones = followUp.targets.phones ?? [];
     return {
       main: t('followUp.targetsPhones', { count: phones.length }),
-      sub: phones.slice(0, 2).join(', ') + (phones.length > 2 ? '…' : ''),
+      sub:
+        phones
+          .slice(0, 2)
+          .map(phone => formatPhoneForDisplay(phone) ?? phone)
+          .join(', ') + (phones.length > 2 ? '…' : ''),
     };
   };
 

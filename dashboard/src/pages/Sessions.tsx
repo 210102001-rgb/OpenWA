@@ -38,6 +38,7 @@ import { useToast } from '../hooks/useToast';
 import { useRole } from '../hooks/useRole';
 import { useSessionPairing } from '../hooks/useSessionPairing';
 import { isTerminalQrModalView } from '../utils/qrModalState';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import type { TFunction } from 'i18next';
 import { useSessionFeed } from '../hooks/useSessionFeed';
 import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
@@ -579,7 +580,9 @@ export function Sessions() {
                 <CheckCircle2 className="qr-status-icon success" size={56} />
                 <h3>{t('sessions.toasts.readyTitle')}</h3>
                 <p>{t('sessions.toasts.readyDesc')}</p>
-                {qrSession?.phone && <p className="qr-status-detail">{qrSession.phone}</p>}
+                {qrSession?.phone && (
+                  <p className="qr-status-detail">{formatPhoneForDisplay(qrSession.phone) ?? qrSession.phone}</p>
+                )}
                 <div className="qr-status-actions">
                   <button className="btn-primary" onClick={handleCloseQRModal}>
                     {t('common.close')}
@@ -824,7 +827,11 @@ export function Sessions() {
             </div>
             <div className="detail-item">
               <span className="detail-label">{t('sessions.details.phone')}</span>
-              <span className="detail-value">{selectedSession.phone || t('sessions.details.phoneNone')}</span>
+              <span className="detail-value">
+                {formatPhoneForDisplay(selectedSession.phone ?? '') ??
+                  selectedSession.phone ??
+                  t('sessions.details.phoneNone')}
+              </span>
             </div>
             <div className="detail-item">
               <span className="detail-label">{t('sessions.details.created')}</span>
@@ -1067,7 +1074,9 @@ export function Sessions() {
                 <div className="session-info">
                   <div className="info-row">
                     <span className="info-label">{t('sessions.card.phone')}</span>
-                    <span className="info-value">{session.phone || '—'}</span>
+                    <span className="info-value">
+                      {formatPhoneForDisplay(session.phone ?? '') ?? session.phone ?? '—'}
+                    </span>
                   </div>
                   <div className="info-row">
                     <span className="info-label">{t('sessions.card.sessionId')}</span>

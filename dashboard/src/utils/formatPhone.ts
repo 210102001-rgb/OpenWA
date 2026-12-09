@@ -27,31 +27,37 @@ export function parsePhoneFromJid(jid: string): string | null {
 }
 
 /**
- * Format a digits-only phone number (already prefixed with its country code) into a
- * human-friendly international form. Uses 3-3-4 grouping after the country code; short codes
- * pass through. This is purely cosmetic — the raw JID stays authoritative for any technical use.
+ * Format a digits-only phone number (already prefixed with its country code) for display.
+ * Indonesian numbers render in the local form Indonesians actually read (`6287845640788` →
+ * `087845640788`); other international numbers keep the grouped `+<cc>` form. Short codes pass
+ * through; numbers already in local form (leading `0`) are unchanged. Purely cosmetic — the raw
+ * JID/digits stay authoritative for any technical use. Mirrors the backend rule in
+ * `src/modules/phonebook/phone.util.ts` (`formatPhoneForDisplay`) — keep both in sync.
  *
- *   formatPhoneForDisplay('628123456789') → '+62 812 345 6789'
+ *   formatPhoneForDisplay('6287845640788') → '087845640788'
  *   formatPhoneForDisplay('14155552671')   → '+1 415 555 2671'
  *   formatPhoneFromJid('120363xxx@g.us')   → null
  */
 export function formatPhoneForDisplay(phoneOrJid: string): string | null {
-  const digits = /^\d+$/.test(phoneOrJid) ? phoneOrJid : parsePhoneFromJid(phoneOrJid);
+  let digits = /^\d+$/.test(phoneOrJid) ? phoneOrJid : parsePhoneFromJid(phoneOrJid);
   if (!digits) return null;
-  if (digits.length <= 4) return `+${digits}`;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) return digits;
+  if (digits.startsWith('62') && digits.length >= 10 && digits.length <= 15) {
+    return `0${digits.slice(2)}`;
+  }
+  if (digits.length <= 6) return `+${digits}`;
 
-  // Country-code heuristic: WhatsApp country codes are 1–3 digits. Prefer 2 when possible (covers
-  // the common 62/44/49/91/86… range), fall back to 1 (USA/Canada + a few others) for 11-digit
-  // numbers starting with 1, and 3 only when the prefix matches a known 3-digit plan.
-  let ccLen = 2;
-  if (digits.length === 11 && digits[0] === '1') ccLen = 1;
-  else if (digits.length <= 6) ccLen = 1;
+  // Country-code heuristic for non-Indonesian numbers: WhatsApp country codes are 1–3 digits.
+  // Prefer 2 when possible (covers the common 44/49/91/86… range), fall back to 1 for 11-digit
+  // numbers starting with 1 (USA/Canada + a few others).
+  const ccLen = digits.length === 11 && digits[0] === '1' ? 1 : 2;
 
   const cc = digits.slice(0, ccLen);
   const rest = digits.slice(ccLen);
   if (rest.length <= 4) return `+${cc} ${rest}`;
   // Standard display convention: trailing group of 4, then 3-digit groups from the left for the
-  // remainder. Matches both the Indonesian "812 345 6789" and US "415 555 2671" shapes.
+  // remainder (e.g. US "415 555 2671").
   const last4 = rest.slice(-4);
   const prefix = rest.slice(0, -4);
   const prefixGroups = prefix.match(/.{1,3}/g) ?? [prefix];

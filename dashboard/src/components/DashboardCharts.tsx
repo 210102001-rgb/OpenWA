@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import { useTranslation } from 'react-i18next';
 import {
   ResponsiveContainer,
@@ -57,7 +58,7 @@ function formatTick(ts: string, period: StatsPeriod): string {
 
 // WhatsApp ids look like '62812...@c.us' / '...@g.us' / '...@lid' — show just the local part.
 function shortChat(chatId: string): string {
-  return chatId.split('@')[0] || chatId;
+  return formatPhoneForDisplay(chatId) ?? chatId.split('@')[0] ?? chatId;
 }
 
 export function DashboardCharts() {
