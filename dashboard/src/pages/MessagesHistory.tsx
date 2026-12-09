@@ -32,6 +32,7 @@ import { ConnectionBanner } from '../components/ConnectionBanner';
 import { CustomSelect } from '../components/CustomSelect';
 import { pageWindow } from '../utils/pageWindow';
 import { shortJid } from '../utils/formatJid';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import './MessagesHistory.css';
 
 const STATUSES = ['pending', 'sent', 'delivered', 'read', 'failed'] as const;
@@ -456,7 +457,7 @@ export function MessagesHistory() {
             onChange={switchSession}
             options={allSessions.map(s => ({
               value: s.id,
-              label: `${s.name} (${s.phone || t('messagesHistory.sessionPhoneNone')})`,
+              label: `${s.name} (${formatPhoneForDisplay(s.phone ?? '') ?? s.phone ?? t('messagesHistory.sessionPhoneNone')})`,
             }))}
           />
         </div>

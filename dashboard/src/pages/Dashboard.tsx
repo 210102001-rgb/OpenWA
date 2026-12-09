@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, Webhook, Activity, Loader2 } from 'lucide-react';
@@ -154,7 +155,7 @@ export function Dashboard() {
                     {session.name}
                   </span>
                 </div>
-                <span className="phone">{session.phone || '—'}</span>
+                <span className="phone">{formatPhoneForDisplay(session.phone ?? '') ?? session.phone ?? '—'}</span>
                 <span className={`status-pill ${session.status}`}>{formatStatus(session.status)}</span>
                 <span className="last-active">{formatLastActive(session.lastActive)}</span>
                 <div className="actions">

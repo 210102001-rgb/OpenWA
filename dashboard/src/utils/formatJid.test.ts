@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { shortJid } from './formatJid.ts';
 
 test('shortJid strips phone/chat suffixes for display', () => {
-  assert.equal(shortJid('628123456789@c.us'), '628123456789');
-  assert.equal(shortJid('628123456789@s.whatsapp.net'), '628123456789');
+  assert.equal(shortJid('628123456789@c.us'), '08123456789');
+  assert.equal(shortJid('628123456789@s.whatsapp.net'), '08123456789');
+  assert.equal(shortJid('14155552671@c.us'), '+1 415 555 2671');
   assert.equal(shortJid('120363000000@g.us'), '120363000000');
 });
 

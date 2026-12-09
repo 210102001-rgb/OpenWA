@@ -85,7 +85,7 @@ describe('DisconnectAlertService', () => {
     expect(options.html).toContain('Goffi Beacon');
     expect(options.html).toContain('#0085b5');
     expect(text).toContain('toko-utama');
-    expect(text).toContain('6281234567890');
+    expect(text).toContain('081234567890');
     expect(text).toContain('disconnected');
     expect(text).toContain('logged out');
     expect(text).toContain('UTC');

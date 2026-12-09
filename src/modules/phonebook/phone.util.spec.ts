@@ -4,6 +4,7 @@ import {
   normalizeInternationalPhone,
   looksLikePhone,
   waContactPhone,
+  formatPhoneForDisplay,
 } from './phone.util';
 
 describe('normalizePhone', () => {
@@ -90,6 +91,37 @@ describe('waContactPhone', () => {
   it('returns null for lid-only contacts', () => {
     expect(waContactPhone({ id: '123456789012345@lid', number: '' })).toBeNull();
     expect(waContactPhone({ id: '', number: '' })).toBeNull();
+  });
+});
+
+describe('formatPhoneForDisplay', () => {
+  it('renders Indonesian numbers in local 0… form', () => {
+    expect(formatPhoneForDisplay('6287845640788')).toBe('087845640788');
+    expect(formatPhoneForDisplay('6281234567890')).toBe('081234567890');
+    expect(formatPhoneForDisplay('+62 812-3456-7890')).toBe('081234567890');
+    expect(formatPhoneForDisplay('006281234567890')).toBe('081234567890');
+  });
+
+  it('passes already-local numbers through unchanged', () => {
+    expect(formatPhoneForDisplay('087845640788')).toBe('087845640788');
+  });
+
+  it('keeps non-Indonesian numbers international with a grouped country code', () => {
+    expect(formatPhoneForDisplay('14155552671')).toBe('+1 415 555 2671');
+    expect(formatPhoneForDisplay('442079460018')).toBe('+44 207 946 0018');
+  });
+
+  it('does not mangle short or invalid input', () => {
+    expect(formatPhoneForDisplay('911')).toBe('+911');
+    expect(formatPhoneForDisplay('62812')).toBe('+62812');
+    expect(formatPhoneForDisplay('bukan nomor')).toBeNull();
+    expect(formatPhoneForDisplay('')).toBeNull();
+    expect(formatPhoneForDisplay(null)).toBeNull();
+    expect(formatPhoneForDisplay(undefined)).toBeNull();
+  });
+
+  it('is display-only: normalization still yields international digits', () => {
+    expect(normalizePhone(formatPhoneForDisplay('6287845640788') as string)).toBe('6287845640788');
   });
 });
 

@@ -33,8 +33,18 @@ test('parsePhoneFromJid returns null for broadcast/newsletter/status JIDs', () =
   assert.equal(parsePhoneFromJid('abc@newsletter'), null);
 });
 
-test('formatPhoneForDisplay formats a typical Indonesian number with 2-digit country code', () => {
-  assert.equal(formatPhoneForDisplay('628123456789'), '+62 812 345 6789');
+test('formatPhoneForDisplay renders Indonesian numbers in local 0… form', () => {
+  assert.equal(formatPhoneForDisplay('628123456789'), '08123456789');
+  assert.equal(formatPhoneForDisplay('6287845640788'), '087845640788');
+  assert.equal(formatPhoneForDisplay('006281234567890'), '081234567890');
+});
+
+test('formatPhoneForDisplay passes already-local numbers through unchanged', () => {
+  assert.equal(formatPhoneForDisplay('087845640788'), '087845640788');
+});
+
+test('formatPhoneForDisplay does not convert implausibly short 62-prefixed input', () => {
+  assert.equal(formatPhoneForDisplay('62812'), '+62812');
 });
 
 test('formatPhoneForDisplay formats a US-style 11-digit number with 1-digit country code', () => {
@@ -55,5 +65,5 @@ test('formatPhoneForDisplay passes short codes through unchanged with a + prefix
 });
 
 test('formatPhoneForDisplay accepts a raw JID as input (delegates to parsePhoneFromJid)', () => {
-  assert.equal(formatPhoneForDisplay('628123456789@c.us'), '+62 812 345 6789');
+  assert.equal(formatPhoneForDisplay('628123456789@c.us'), '08123456789');
 });

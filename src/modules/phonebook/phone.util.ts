@@ -68,6 +68,40 @@ export function waContactPhone(contact: { id?: string | null; number?: string | 
 }
 
 /**
+ * Display-only phone formatting. Stored/sent numbers stay full international digits
+ * (see {@link normalizePhone}); this only changes how a number READS to a human:
+ * - Indonesian numbers (`62…`, 10–15 digits) render in local form: `6287845640788` → `087845640788`
+ * - numbers already in local form (leading `0`) pass through unchanged
+ * - other international numbers render grouped with their country code: `14155552671` → `+1 415 555 2671`
+ * - short codes (≤6 digits) pass through with a `+` prefix; input without digits returns null
+ *   so callers can fall back to the raw value instead of inventing a number.
+ *
+ * The dashboard mirrors this rule in `dashboard/src/utils/formatPhone.ts` — keep both in sync.
+ */
+export function formatPhoneForDisplay(input?: string | null): string | null {
+  const raw = (input ?? '').trim();
+  if (!raw) return null;
+  let digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) return digits;
+  if (digits.startsWith('62') && digits.length >= 10 && digits.length <= 15) {
+    return `0${digits.slice(2)}`;
+  }
+  if (digits.length <= 6) return `+${digits}`;
+
+  // Country-code heuristic for non-Indonesian numbers: prefer 2 digits (44/49/91/86…),
+  // fall back to 1 for 11-digit numbers starting with 1 (USA/Canada).
+  const ccLen = digits.length === 11 && digits[0] === '1' ? 1 : 2;
+  const cc = digits.slice(0, ccLen);
+  const rest = digits.slice(ccLen);
+  if (rest.length <= 4) return `+${cc} ${rest}`;
+  const last4 = rest.slice(-4);
+  const prefixGroups = rest.slice(0, -4).match(/.{1,3}/g) ?? [rest.slice(0, -4)];
+  return `+${cc} ${[...prefixGroups, last4].join(' ')}`;
+}
+
+/**
  * Heuristic used only to tell Fonnte's two pipe layouts apart (`number|name|...` on the Send
  * form vs `name|phone|...` in the import template): a field made solely of digits and phone
  * punctuation with at least 7 digits reads as a phone; anything with letters reads as a name.

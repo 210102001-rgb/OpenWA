@@ -306,7 +306,7 @@ test('review shows answers per question and export hits the export endpoint', as
   fireEvent.click(within(row).getByRole('button', { name: /Review/ }));
 
   await screen.findByText('Budi Santoso');
-  assert.ok(screen.getByText('6281234567890'));
+  assert.ok(screen.getByText('081234567890'));
   assert.ok(screen.getByText('Premium'));
   assert.ok(screen.getByText('Nama lengkap?'));
   assert.ok(screen.getByText('Page 1 of 1'));

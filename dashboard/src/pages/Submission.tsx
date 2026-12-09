@@ -34,6 +34,7 @@ import { PageHeader } from '../components/PageHeader';
 import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { isPlausiblePhone, PHONE_COUNTRIES } from '../utils/sendTargets';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import {
   buildSubmissionCreatePayload,
   buildSubmissionUpdatePayload,
@@ -262,7 +263,12 @@ export function Submission() {
         countryCode: startCountryCode,
       });
       setStartTarget(null);
-      toast.success(t('submission.toasts.started', { phone: result.senderPhone, count: result.questionCount }));
+      toast.success(
+        t('submission.toasts.started', {
+          phone: formatPhoneForDisplay(result.senderPhone) ?? result.senderPhone,
+          count: result.questionCount,
+        }),
+      );
     } catch (err) {
       // The backend's 400 names exactly why the session cannot send — show it verbatim.
       setStartError(err instanceof Error ? err.message : t('common.unknownError'));
@@ -372,7 +378,9 @@ export function Submission() {
                   <tbody>
                     {responses.map(response => (
                       <tr key={response.id}>
-                        <td className="sub-mono">{response.senderPhone}</td>
+                        <td className="sub-mono">
+                          {formatPhoneForDisplay(response.senderPhone) ?? response.senderPhone}
+                        </td>
                         <td>{response.senderName || '—'}</td>
                         <td>{formatDateTime(response.completedAt)}</td>
                         {reviewForm.questions.map((_, index) => (

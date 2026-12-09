@@ -598,7 +598,7 @@ test('the session detail modal follows live list updates instead of its click-ti
   // "Not connected" and the QR-ready status forever.
   fireEvent.click(within(card).getByRole('button', { name: 'Stop' }));
 
-  await waitFor(() => within(dialog).getByText('15550007777'));
+  await waitFor(() => within(dialog).getByText('+1 555 000 7777'));
   within(dialog).getByText('Disconnected');
 });
 

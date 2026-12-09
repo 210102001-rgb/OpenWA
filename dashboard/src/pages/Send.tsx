@@ -67,6 +67,7 @@ import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
 import { buildSendFollowUp, validateSendFollowUp } from '../utils/sfcForms';
 import { BATCH_POLL_INTERVAL_MS, nextBatchPollDecision, nextConsecutiveErrors } from '../utils/batchPoll';
+import { formatPhoneForDisplay } from '../utils/formatPhone';
 import './Send.css';
 
 type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'waContacts' | 'import' | 'spreadsheet';
@@ -956,7 +957,7 @@ export function Send() {
                         />
                         <span className="send-check-main">
                           <span>{session.name}</span>
-                          <small>{session.phone || session.id}</small>
+                          <small>{formatPhoneForDisplay(session.phone ?? '') ?? session.phone ?? session.id}</small>
                         </span>
                         <span className={`send-badge ${session.status === 'ready' ? 'ready' : 'muted'}`}>
                           {t(`sessionStatus.${session.status}`, { defaultValue: session.status })}
@@ -1057,9 +1058,9 @@ export function Send() {
                         disabled={!canWrite}
                       />
                       <span className="send-check-main">
-                        <span>{contact.name || contact.phone}</span>
+                        <span>{contact.name || formatPhoneForDisplay(contact.phone) || contact.phone}</span>
                         <small>
-                          {contact.phone}
+                          {formatPhoneForDisplay(contact.phone) ?? contact.phone}
                           {contact.groupId && groupNameById.get(contact.groupId)
                             ? ` · ${groupNameById.get(contact.groupId)}`
                             : ''}
@@ -1331,7 +1332,7 @@ export function Send() {
                       <ul>
                         {importResult.errors.slice(0, 10).map((error, index) => (
                           <li key={`${error.phone}-${index}`}>
-                            {error.phone}: {error.reason}
+                            {formatPhoneForDisplay(error.phone) ?? error.phone}: {error.reason}
                           </li>
                         ))}
                       </ul>
