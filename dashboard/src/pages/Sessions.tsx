@@ -45,6 +45,7 @@ import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { Modal } from '../components/Modal';
 import { DeviceSettingsModal } from '../components/DeviceSettingsModal';
+import { ConnectionBanner } from '../components/ConnectionBanner';
 import './Sessions.css';
 
 /**
@@ -73,12 +74,20 @@ export function Sessions() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  // Detail modal target by id only: the rendered session is derived live from the list below, so
+  // WS status/phone/lastActive updates show in the open modal instead of a click-time snapshot
+  // (the qrSession pattern from PR #8).
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<Session | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [killConfirmId, setKillConfirmId] = useState<string | null>(null);
   const [unlinkConfirmId, setUnlinkConfirmId] = useState<string | null>(null);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [killingId, setKillingId] = useState<string | null>(null);
+  // Card lifecycle actions (Start/Stop/Reconnect) in flight, per session: the buttons disable
+  // while their request runs so a double-click cannot fire a second POST.
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
   // Manual-billing order flow (mirrors Fonnte's Buy Package popup).
   const [orderTarget, setOrderTarget] = useState<Session | null>(null);
   const [orderScope, setOrderScope] = useState<'device' | 'account'>('device');
@@ -97,6 +106,9 @@ export function Sessions() {
       if (!initialLoadDone.current) setLoading(true);
       const data = await sessionApi.list();
       setSessions(data);
+      // A successful fetch supersedes any earlier failure banner — without this the red banner
+      // stuck forever over a fresh, healthy list (BUG-2.1).
+      setError(null);
       // Keep the shared React Query cache (read by the Dashboard via useSessionsQuery /
       // useSessionStatsQuery) in sync after this page's mutations reload local state — otherwise the
       // Dashboard shows stale session counts/status. This runs on every reload (mount / WS-failed /
@@ -148,6 +160,7 @@ export function Sessions() {
   const { showCreateModal, setShowCreateModal, newSessionName, setNewSessionName, creating, handleCreate } =
     useSessionCreateForm({
       onCreated: newSession => {
+        setError(null);
         // Functional append: never capture a stale `sessions` (a WS or fetch between the await and the
         // setState would otherwise drop a row). Then invalidate the prefix so stats/groups/contacts refresh.
         setSessions(current => [...current, newSession]);
@@ -167,17 +180,21 @@ export function Sessions() {
     async (updated: Session) => {
       sessionsRef.current = replaceSession(sessionsRef.current, updated);
       setSessions(sessionsRef.current);
-      setSelectedSession(current => (current?.id === updated.id ? updated : current));
       dismissQrForSession(updated.id);
       await reconcileSessionCache(queryClient, queryKeys.sessions, updated);
     },
     [queryClient, dismissQrForSession],
   );
 
-  useSessionFeed({
+  const { connectionFailed, reconnect } = useSessionFeed({
     sessions,
     sessionsRef,
     onQRCode: applyQrPush,
+    // After a socket gap, refetch the authoritative list so cards (and the live detail modal)
+    // reflect everything the missed pushes would have delivered.
+    onReconnectSuccess: useCallback(() => {
+      void fetchSessions();
+    }, [fetchSessions]),
     // The badge renders from the server projection (`session.restriction`), and a restriction can
     // arrive with no status transition at all (the Baileys reachout timelock rides a connect
     // probe) — so the push is purely a refetch signal.
@@ -234,6 +251,8 @@ export function Sessions() {
   }, []);
 
   const handleDelete = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
     const session = sessions.find(s => s.id === id);
     try {
       await sessionApi.delete(id);
@@ -252,16 +271,19 @@ export function Sessions() {
       toast.error(t('sessions.delete.errorTitle'), msg);
     } finally {
       setDeleteConfirmId(null);
+      setDeletingId(null);
     }
   };
 
   const handleStart = async (id: string) => {
+    if (actionPendingId) return;
     const session = sessions.find(s => s.id === id);
     if (session && ['initializing', 'qr_ready'].includes(session.status)) {
       handleShowQR(id, session);
       return;
     }
 
+    setActionPendingId(id);
     try {
       // Use the authoritative response instead of fabricating a status. The old code wrote a local
       // `status: 'connecting'` — a value the gateway never emits — while keeping every other field
@@ -289,10 +311,14 @@ export function Sessions() {
       const fresh = await fetchSessions();
       const current = fresh.find(s => s.id === id);
       handleShowQR(id, current);
+    } finally {
+      setActionPendingId(null);
     }
   };
 
   const handleStop = async (id: string) => {
+    if (actionPendingId) return;
+    setActionPendingId(id);
     try {
       const updated = await sessionApi.stop(id);
       await applySessionResponse(updated);
@@ -301,6 +327,8 @@ export function Sessions() {
       // The error response carries no Session body, so re-fetch the authoritative state — phone:null
       // and the real status come from the list endpoint, not the error envelope.
       await fetchSessions();
+    } finally {
+      setActionPendingId(null);
     }
   };
 
@@ -354,6 +382,8 @@ export function Sessions() {
   };
 
   const handleForceKill = async (id: string) => {
+    if (killingId) return;
+    setKillingId(id);
     try {
       const updated = await sessionApi.forceKill(id);
       await applySessionResponse(updated);
@@ -364,6 +394,7 @@ export function Sessions() {
       await fetchSessions();
     } finally {
       setKillConfirmId(null);
+      setKillingId(null);
     }
   };
 
@@ -408,6 +439,7 @@ export function Sessions() {
   const formatStatus = (status: string) => t(`sessionStatus.${status}`, { defaultValue: status });
 
   const filteredSessions = filterSessions(sessions, searchQuery, statusFilter);
+  const selectedSession = selectedSessionId ? (sessions.find(s => s.id === selectedSessionId) ?? null) : null;
   const existingSessionNames = sessions.map(s => s.name);
   // Empty is a disabled button, not a message: the form stays quiet until the user types something.
   const nameIssues = newSessionName ? sessionNameIssues(newSessionName, existingSessionNames) : [];
@@ -464,6 +496,8 @@ export function Sessions() {
         </div>
       </div>
 
+      {connectionFailed && <ConnectionBanner onReconnect={reconnect} />}
+
       {error && (
         <div
           style={{
@@ -474,7 +508,10 @@ export function Sessions() {
             marginBottom: '1rem',
           }}
         >
-          {error}
+          <span>{error}</span>{' '}
+          <button type="button" className="btn-secondary" onClick={() => void fetchSessions()}>
+            {t('common.retry')}
+          </button>
         </div>
       )}
 
@@ -740,14 +777,34 @@ export function Sessions() {
         </Modal>
       )}
 
-      {selectedSession && (
+      {selectedSessionId && !selectedSession && (
         <Modal
           open
-          onClose={() => setSelectedSession(null)}
+          onClose={() => setSelectedSessionId(null)}
           title={t('sessions.details.title')}
           closeLabel={t('common.close')}
           footer={
-            <button className="btn-secondary" onClick={() => setSelectedSession(null)}>
+            <button className="btn-secondary" onClick={() => setSelectedSessionId(null)}>
+              {t('common.close')}
+            </button>
+          }
+        >
+          <div className="qr-status-panel" role="alert">
+            <AlertTriangle className="qr-status-icon warning" size={48} />
+            <h3>{t('sessions.qr.unavailableTitle')}</h3>
+            <p>{t('sessions.qr.unavailableDesc')}</p>
+          </div>
+        </Modal>
+      )}
+
+      {selectedSession && (
+        <Modal
+          open
+          onClose={() => setSelectedSessionId(null)}
+          title={t('sessions.details.title')}
+          closeLabel={t('common.close')}
+          footer={
+            <button className="btn-secondary" onClick={() => setSelectedSessionId(null)}>
               {t('common.close')}
             </button>
           }
@@ -792,11 +849,15 @@ export function Sessions() {
           closeLabel={t('common.close')}
           footer={
             <>
-              <button className="btn-secondary" onClick={() => setDeleteConfirmId(null)}>
+              <button className="btn-secondary" onClick={() => setDeleteConfirmId(null)} disabled={deletingId !== null}>
                 {t('common.cancel')}
               </button>
-              <button className="btn-danger" onClick={() => handleDelete(deleteConfirmId)}>
-                {t('common.delete')}
+              <button
+                className="btn-danger"
+                onClick={() => handleDelete(deleteConfirmId)}
+                disabled={deletingId !== null}
+              >
+                {deletingId !== null ? <Loader2 className="animate-spin" size={16} /> : t('common.delete')}
               </button>
             </>
           }
@@ -821,11 +882,15 @@ export function Sessions() {
           closeLabel={t('common.close')}
           footer={
             <>
-              <button className="btn-secondary" onClick={() => setKillConfirmId(null)}>
+              <button className="btn-secondary" onClick={() => setKillConfirmId(null)} disabled={killingId !== null}>
                 {t('common.cancel')}
               </button>
-              <button className="btn-danger" onClick={() => handleForceKill(killConfirmId)}>
-                {t('sessions.forceKill.confirm')}
+              <button
+                className="btn-danger"
+                onClick={() => handleForceKill(killConfirmId)}
+                disabled={killingId !== null}
+              >
+                {killingId !== null ? <Loader2 className="animate-spin" size={16} /> : t('sessions.forceKill.confirm')}
               </button>
             </>
           }
@@ -963,7 +1028,13 @@ export function Sessions() {
         </Modal>
       )}
 
-      {settingsTarget && <DeviceSettingsModal session={settingsTarget} onClose={() => setSettingsTarget(null)} />}
+      {settingsTarget && (
+        <DeviceSettingsModal
+          key={settingsTarget.id}
+          session={sessions.find(s => s.id === settingsTarget.id) ?? settingsTarget}
+          onClose={() => setSettingsTarget(null)}
+        />
+      )}
 
       <div className="sessions-grid">
         {filteredSessions.length === 0 ? (
@@ -1029,7 +1100,7 @@ export function Sessions() {
               )}
 
               <div className="card-actions">
-                <button className="btn-action" onClick={() => setSelectedSession(session)}>
+                <button className="btn-action" onClick={() => setSelectedSessionId(session.id)}>
                   <Eye size={16} />
                   {t('sessions.actions.view')}
                 </button>
@@ -1044,18 +1115,42 @@ export function Sessions() {
                   </button>
                 )}
                 {canWrite && isSessionStarted(session) ? (
-                  <button className="btn-action" onClick={() => handleStop(session.id)}>
-                    <Square size={16} />
+                  <button
+                    className="btn-action"
+                    onClick={() => handleStop(session.id)}
+                    disabled={actionPendingId !== null}
+                  >
+                    {actionPendingId === session.id ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : (
+                      <Square size={16} />
+                    )}
                     {t('sessions.actions.stop')}
                   </button>
                 ) : canWrite && (session.status === 'created' || session.status === 'disconnected') ? (
-                  <button className="btn-action" onClick={() => handleStart(session.id)}>
-                    <Play size={16} />
+                  <button
+                    className="btn-action"
+                    onClick={() => handleStart(session.id)}
+                    disabled={actionPendingId !== null}
+                  >
+                    {actionPendingId === session.id ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : (
+                      <Play size={16} />
+                    )}
                     {t('sessions.actions.start')}
                   </button>
                 ) : canWrite ? (
-                  <button className="btn-action" onClick={() => handleStart(session.id)}>
-                    <RefreshCw size={16} />
+                  <button
+                    className="btn-action"
+                    onClick={() => handleStart(session.id)}
+                    disabled={actionPendingId !== null}
+                  >
+                    {actionPendingId === session.id ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : (
+                      <RefreshCw size={16} />
+                    )}
                     {t('sessions.actions.reconnect')}
                   </button>
                 ) : null}

@@ -21,6 +21,7 @@ import {
   useUpdateTemplateMutation,
 } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { copyToClipboard } from '../utils/clipboard';
 import './Templates.css';
@@ -81,7 +82,12 @@ export function Templates() {
   const { t } = useTranslation();
   useDocumentTitle(t('templates.title'));
   const { canWrite } = useRole();
-  const { data: sessions = [], isLoading: loadingSessions } = useSessionsQuery();
+  const {
+    data: sessions = [],
+    isLoading: loadingSessions,
+    isError: sessionsError,
+    refetch: refetchSessions,
+  } = useSessionsQuery();
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [form, setForm] = useState<TemplateForm>(emptyForm);
   const [editingTemplate, setEditingTemplate] = useState<MessageTemplate | null>(null);
@@ -96,14 +102,21 @@ export function Templates() {
   const [deletePollTarget, setDeletePollTarget] = useState<PollTemplate | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
 
-  const { data: templates = [], isLoading: loadingTemplates } = useTemplatesQuery(
-    selectedSessionId,
-    !!selectedSessionId,
-  );
+  const {
+    data: templates = [],
+    isLoading: loadingTemplates,
+    isError: templatesError,
+    refetch: refetchTemplates,
+  } = useTemplatesQuery(selectedSessionId, !!selectedSessionId);
   const createMutation = useCreateTemplateMutation();
   const updateMutation = useUpdateTemplateMutation();
   const deleteMutation = useDeleteTemplateMutation();
-  const { data: pollTemplates = [], isLoading: loadingPolls } = usePollTemplatesQuery();
+  const {
+    data: pollTemplates = [],
+    isLoading: loadingPolls,
+    isError: pollsError,
+    refetch: refetchPolls,
+  } = usePollTemplatesQuery();
   const createPollMutation = useCreatePollTemplateMutation();
   const updatePollMutation = useUpdatePollTemplateMutation();
   const deletePollMutation = useDeletePollTemplateMutation();
@@ -409,6 +422,8 @@ export function Templates() {
               <div className="templates-loading-inline">
                 <Loader2 className="animate-spin" size={24} />
               </div>
+            ) : pollsError ? (
+              <QueryErrorNotice onRetry={() => void refetchPolls()} />
             ) : pollTemplates.length === 0 ? (
               <div className="templates-empty-list">
                 <ListChecks size={40} strokeWidth={1} />
@@ -593,6 +608,8 @@ export function Templates() {
         <div className="templates-loading">
           <Loader2 className="animate-spin" size={32} />
         </div>
+      ) : sessionsError && sessions.length === 0 ? (
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void refetchSessions()} />
       ) : sessions.length === 0 ? (
         <div className="templates-empty-page">
           <FileText size={48} strokeWidth={1} />
@@ -626,6 +643,8 @@ export function Templates() {
               <div className="templates-loading-inline">
                 <Loader2 className="animate-spin" size={24} />
               </div>
+            ) : templatesError ? (
+              <QueryErrorNotice onRetry={() => void refetchTemplates()} />
             ) : templates.length === 0 ? (
               <div className="templates-empty-list">
                 <FileText size={40} strokeWidth={1} />

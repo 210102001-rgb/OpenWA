@@ -74,8 +74,11 @@ export interface AccountRestriction {
 
 export interface SessionStats {
   total: number;
+  /** READY (connected) sessions — same definition as /stats/overview. */
   active: number;
   ready: number;
+  /** Sessions with a running engine (includes initializing/qr_ready). */
+  running: number;
   disconnected: number;
   byStatus: Record<string, number>;
   memoryUsage: { heapUsed: number; heapTotal: number; rss: number };
@@ -550,6 +553,56 @@ function clearAuthAndRedirect(): void {
   }
 }
 
+/** Default ceiling for a JSON/text API request — a hung server must surface as an error, not an eternal spinner. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** Blob downloads/exports stream whole files, so they get the same longer ceiling the history export already used. */
+export const BLOB_TIMEOUT_MS = 180_000;
+
+/**
+ * Run one request (fetch + body read) under a hard deadline. The caller's own signal (e.g. the
+ * history export's AbortController) still wins: its abort propagates untouched, while a deadline
+ * abort becomes a plain timeout Error callers can toast. Exported for the unit tests.
+ */
+export async function withRequestTimeout<T>(
+  callerSignal: AbortSignal | null | undefined,
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort(callerSignal.reason);
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await run(controller.signal);
+  } catch (err) {
+    if (timedOut) {
+      const timeoutError = new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`) as Error & {
+        code?: string;
+      };
+      timeoutError.code = 'REQUEST_TIMEOUT';
+      throw timeoutError;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
+/** 401 handling shared by every request flavour: drop the dead credential, bounce to login, and
+ *  THROW — a promise that never settles leaves callers spinning forever with no error to show. */
+function throwUnauthorized(): never {
+  clearAuthAndRedirect();
+  throw new Error('Session tidak valid — silakan login ulang.');
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
 
@@ -561,48 +614,51 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     ...options.headers,
   };
 
-  const response = await fetch(url, { ...options, headers });
+  return withRequestTimeout(options.signal, REQUEST_TIMEOUT_MS, async signal => {
+    const response = await fetch(url, { ...options, headers, signal });
 
-  if (response.status === 401) {
-    clearAuthAndRedirect();
-    return new Promise<T>(() => {});
-  }
+    if (response.status === 401) {
+      throwUnauthorized();
+    }
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
-      status?: number;
-      code?: string;
-    };
-    err.status = response.status;
-    if (typeof error.code === 'string') err.code = error.code;
-    throw err;
-  }
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = response.status;
+      if (typeof error.code === 'string') err.code = error.code;
+      throw err;
+    }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
+    if (response.status === 204) {
+      return undefined as T;
+    }
 
-  return response.json();
+    return response.json() as Promise<T>;
+  });
 }
 
 /** Like {@link request} but returns the raw response text — e.g. a plugin's HTML config-UI bundle. */
 async function requestText(endpoint: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    headers: getAuthHeaders(),
+  return withRequestTimeout(undefined, REQUEST_TIMEOUT_MS, async signal => {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+
+    if (response.status === 401) {
+      throwUnauthorized();
+    }
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `HTTP ${response.status}`);
+    }
+
+    return response.text();
   });
-
-  if (response.status === 401) {
-    clearAuthAndRedirect();
-    return new Promise<string>(() => {});
-  }
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || `HTTP ${response.status}`);
-  }
-
-  return response.text();
 }
 
 /** Like {@link request} but returns a Blob — e.g. for status media downloads. */
@@ -611,23 +667,22 @@ async function requestBlob(endpoint: string, init: RequestInit = {}): Promise<Bl
 
   const headers: HeadersInit = { ...getAuthHeaders(), ...(init.headers as Record<string, string>) };
 
-  const response = await fetch(url, { ...init, headers });
+  return withRequestTimeout(init.signal, BLOB_TIMEOUT_MS, async signal => {
+    const response = await fetch(url, { ...init, headers, signal });
 
-  if (response.status === 401) {
-    // Throw after the redirect: a promise that never settles leaves callers (the export button)
-    // spinning forever with no error to show.
-    clearAuthAndRedirect();
-    throw new Error('Session tidak valid — silakan login ulang.');
-  }
+    if (response.status === 401) {
+      throwUnauthorized();
+    }
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    const err = new Error(error.message || `HTTP ${response.status}`) as Error & { status?: number };
-    err.status = response.status;
-    throw err;
-  }
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      const err = new Error(error.message || `HTTP ${response.status}`) as Error & { status?: number };
+      err.status = response.status;
+      throw err;
+    }
 
-  return response.blob();
+    return response.blob();
+  });
 }
 
 // =============================================================================

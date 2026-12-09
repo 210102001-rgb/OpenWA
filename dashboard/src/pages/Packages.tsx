@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Package, Plus, Trash2, Pencil, Sparkles } from 'lucide-react';
 import { billingApi, type BillingPackage } from '../services/api';
@@ -47,20 +47,39 @@ export function Packages() {
   const [showPackageModal, setShowPackageModal] = useState(false);
   const [savingPackage, setSavingPackage] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchPackages = useCallback(async () => {
-    setLoading(true);
-    try {
-      setPackages(await billingApi.listPackages(true));
-    } catch (err) {
-      toast.error(t('invoices.packages.saveError'), err instanceof Error ? err.message : undefined);
-    } finally {
-      setLoading(false);
-    }
-  }, [t, toast]);
+  // The toast context value is a fresh object whenever toasts change; depending on it would
+  // re-arm the mount effect after every toast (a refetch storm). Read it through a ref.
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
+
+  const fetchPackages = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        setPackages(await billingApi.listPackages(true));
+      } catch (err) {
+        if (!silent)
+          toastRef.current.error(t('invoices.packages.loadError'), err instanceof Error ? err.message : undefined);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     void fetchPackages();
+  }, [fetchPackages]);
+
+  // Packages change under other admins too — refresh silently on window focus.
+  useEffect(() => {
+    const onFocus = () => void fetchPackages(true);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [fetchPackages]);
 
   const openCreatePackage = useCallback(() => {
@@ -116,16 +135,20 @@ export function Packages() {
 
   const handleDeletePackage = useCallback(
     async (pkg: BillingPackage) => {
+      if (deletingId) return;
       if (!window.confirm(t('invoices.packages.deleteConfirm', { name: pkg.name }))) return;
+      setDeletingId(pkg.id);
       try {
         await billingApi.deletePackage(pkg.id);
         setPackages(prev => prev.filter(item => item.id !== pkg.id));
         toast.success(t('invoices.packages.deleted'));
       } catch (err) {
         toast.error(t('invoices.packages.deleteError'), err instanceof Error ? err.message : undefined);
+      } finally {
+        setDeletingId(null);
       }
     },
-    [t, toast],
+    [deletingId, t, toast],
   );
 
   const handleSeed = useCallback(async () => {
@@ -194,8 +217,12 @@ export function Packages() {
                       <Pencil size={14} />
                       {t('invoices.packages.edit')}
                     </button>
-                    <button className="btn-action danger" onClick={() => handleDeletePackage(pkg)}>
-                      <Trash2 size={14} />
+                    <button
+                      className="btn-action danger"
+                      onClick={() => handleDeletePackage(pkg)}
+                      disabled={deletingId !== null}
+                    >
+                      {deletingId === pkg.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                       {t('invoices.packages.delete')}
                     </button>
                   </div>

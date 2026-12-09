@@ -5,6 +5,7 @@ import type { AuditLog, ApiCallLog } from '../services/api';
 import { auditApi } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLogsQuery, useApiCallLogsQuery, useSessionsQuery } from '../hooks/queries';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { pageWindow } from '../utils/pageWindow';
@@ -16,6 +17,7 @@ type LogTab = 'audit' | 'apiCalls';
 
 export function Logs() {
   const { t } = useTranslation();
+  const toast = useToast();
   useDocumentTitle(t('logs.title'));
   const [activeTab, setActiveTab] = useState<LogTab>('audit');
 
@@ -199,13 +201,10 @@ export function Logs() {
         if (all.length > 0)
           download(buildApiCallCsv(all), `openwa-api-call-logs-${new Date().toISOString().slice(0, 10)}.csv`);
       }
-    } catch {
-      // Graceful fallback to screen data
-      if (activeTab === 'audit') {
-        if (filteredLogs.length > 0) download(buildAuditCsv(filteredLogs), 'openwa-audit-logs-page.csv');
-      } else {
-        if (apiCallLogs.length > 0) download(buildApiCallCsv(apiCallLogs), 'openwa-api-call-logs-page.csv');
-      }
+    } catch (err) {
+      // A partial walk must NOT download: a page-only CSV looks complete but silently drops
+      // every row past the failed page. Abort the export and say so instead.
+      toast.error(t('logs.exportFailed'), err instanceof Error ? err.message : undefined);
     } finally {
       setExporting(false);
     }

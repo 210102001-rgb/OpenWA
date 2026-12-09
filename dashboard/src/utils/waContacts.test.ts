@@ -119,6 +119,28 @@ test('fetchAllWaContacts pages until a short page and only ever asks for its ses
   ]);
 });
 
+test('fetchAllWaContacts stops when the server ignores offset and repeats the first page', async () => {
+  const fullPage = Array.from({ length: WA_CONTACTS_PAGE_SIZE }, (_, i) => contact({ id: `${i}@c.us` }));
+  let calls = 0;
+  const fetcher = () => {
+    calls += 1;
+    // A server that ignores `offset` hands back the identical full page every time; without the
+    // repeated-page break this walk would never terminate.
+    return Promise.resolve(fullPage);
+  };
+  const all = await fetchAllWaContacts('sess-9', fetcher);
+  assert.equal(calls, 2, 'the repeated page must end the walk');
+  assert.equal(all.length, WA_CONTACTS_PAGE_SIZE, 'the repeated page must not be duplicated');
+});
+
+test('fetchAllWaContacts honours the maxItems ceiling', async () => {
+  let nextId = 0;
+  const fetcher = () =>
+    Promise.resolve(Array.from({ length: WA_CONTACTS_PAGE_SIZE }, () => contact({ id: `${nextId++}@c.us` })));
+  const all = await fetchAllWaContacts('sess-9', fetcher, WA_CONTACTS_PAGE_SIZE * 2 + 5);
+  assert.equal(all.length, WA_CONTACTS_PAGE_SIZE * 2 + 5);
+});
+
 test('isSessionReady gates on the ready status only', () => {
   assert.equal(isSessionReady({ status: 'ready' } as never), true);
   assert.equal(isSessionReady({ status: 'disconnected' } as never), false);

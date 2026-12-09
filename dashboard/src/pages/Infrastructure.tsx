@@ -42,7 +42,12 @@ export function Infrastructure() {
   useDocumentTitle(t('infrastructure.title'));
   const toast = useToast();
   const { data: infraStatus, isLoading: loading, isError: statusError } = useInfraStatusQuery();
-  const { data: savedConfig } = useInfraConfigQuery();
+  const {
+    data: savedConfig,
+    isLoading: configLoading,
+    isError: configError,
+    refetch: refetchConfig,
+  } = useInfraConfigQuery();
   const { data: engines = [] } = useEnginesQuery();
   const { data: currentEngineData } = useCurrentEngineQuery();
   const currentEngine = currentEngineData?.engineType ?? '';
@@ -98,7 +103,7 @@ export function Infrastructure() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [infraStatus]);
 
-  if (loading) {
+  if (loading || configLoading) {
     return (
       <div className="infrastructure-page infra-loading">
         <Loader2 className="animate-spin" size={32} />
@@ -117,6 +122,24 @@ export function Infrastructure() {
           <AlertTriangle size={32} className="status-error-icon" />
           <p className="status-error-text">{t('infrastructure.statusLoadError')}</p>
           <button className="btn-secondary status-error-retry" onClick={() => window.location.reload()}>
+            {t('common.retry')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Same guard for the SAVED config: without it the detail fields (username, database, pool
+  // size, SSL, S3, host/port) hold component defaults, and a Save would overwrite the real
+  // saved config with those defaults. The form only renders once /config has loaded.
+  if (configError || !savedConfig) {
+    return (
+      <div className="infrastructure-page">
+        <PageHeader title={t('infrastructure.title')} subtitle={t('infrastructure.subtitle')} />
+        <div className="infra-card status-error-card">
+          <AlertTriangle size={32} className="status-error-icon" />
+          <p className="status-error-text">{t('infrastructure.configLoadError')}</p>
+          <button className="btn-secondary status-error-retry" onClick={() => void refetchConfig()}>
             {t('common.retry')}
           </button>
         </div>
@@ -847,7 +870,11 @@ export function Infrastructure() {
       )}
 
       <footer className="page-footer">
-        <button className="btn-primary large" onClick={configSave.saveConfig} disabled={configSave.saving}>
+        <button
+          className="btn-primary large"
+          onClick={configSave.saveConfig}
+          disabled={configSave.saving || !savedConfig}
+        >
           {configSave.saving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
           {configSave.saving ? t('infrastructure.saving') : t('infrastructure.saveConfig')}
         </button>

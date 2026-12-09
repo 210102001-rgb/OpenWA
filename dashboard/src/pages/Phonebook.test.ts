@@ -43,6 +43,9 @@ const SESSIONS: Session[] = [
 ];
 
 let waImportConflict = false;
+// Stage-2 audit controls: contacts/participants load failures.
+let contactsFail = false;
+let groupInfoFail = false;
 
 interface ContactFixture {
   id: string;
@@ -139,6 +142,7 @@ function installFetchStub(): void {
     }
 
     if (method === 'GET' && pathname === '/api/phonebook/contacts') {
+      if (contactsFail) return Promise.resolve(jsonResponse({ message: 'contacts boom' }, 500));
       const groupId = query.get('groupId');
       const search = (query.get('search') ?? '').toLowerCase();
       const filtered = contacts.filter(
@@ -254,6 +258,7 @@ function installFetchStub(): void {
 
     const groupInfoMatch = pathname.match(/^\/api\/sessions\/sess-1\/groups\/([^/]+)$/);
     if (method === 'GET' && groupInfoMatch) {
+      if (groupInfoFail) return Promise.resolve(jsonResponse({ message: 'group info boom' }, 500));
       return Promise.resolve(
         jsonResponse({
           id: decodeURIComponent(groupInfoMatch[1]),
@@ -261,6 +266,12 @@ function installFetchStub(): void {
           participants: [{ id: '6281@c.us' }, { id: '6282@c.us' }, { id: '6283@c.us' }],
         }),
       );
+    }
+
+    const contactDeleteMatch = pathname.match(/^\/api\/phonebook\/contacts\/([^/]+)$/);
+    if (method === 'DELETE' && contactDeleteMatch) {
+      contacts = contacts.filter(contact => contact.id !== contactDeleteMatch[1]);
+      return Promise.resolve(new Response(null, { status: 204 }));
     }
 
     return Promise.resolve(jsonResponse({ message: `unstubbed ${method} ${path}` }, 404));
@@ -315,6 +326,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  contactsFail = false;
+  groupInfoFail = false;
 });
 
 function renderPhonebook(): { container: HTMLElement } {
@@ -480,4 +493,84 @@ test('routes and nav expose the Phonebook page', () => {
   assert.ok(phonebookSource.includes('accept=".xlsx,.csv,.txt"'));
   assert.ok(phonebookSource.includes('/send?target=group&groupId='));
   assert.ok(phonebookSource.includes('/send?target=waGroup&sessionId='));
+});
+
+test('the WA Group tab shows not-connected for an offline session without calling the groups endpoint', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  renderPhonebook();
+
+  await screen.findByText('Budi');
+  fireEvent.click(screen.getByRole('tab', { name: /WA Group/ }));
+  await screen.findByText('Grup WA');
+
+  fireEvent.change(screen.getByLabelText('Session'), { target: { value: 'sess-3' } });
+
+  await screen.findByText(/not connected yet/);
+  assert.ok(!screen.queryByText('No WhatsApp groups found'), 'the misleading empty state showed');
+  const groupCalls = fetchCalls.filter(call => call.path.includes('/api/sessions/sess-3/groups'));
+  assert.equal(groupCalls.length, 0, 'the groups endpoint was called for a disconnected session');
+});
+
+test('a failed contacts load shows a retryable error instead of the empty state', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  contactsFail = true;
+  renderPhonebook();
+
+  await screen.findByText('Could not load this data.');
+  contactsFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Budi');
+});
+
+test('a failed group-participants load shows an error with Retry instead of a permanent dash', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  groupInfoFail = true;
+  renderPhonebook();
+
+  await screen.findByText('Budi');
+  fireEvent.click(screen.getByRole('tab', { name: /WA Group/ }));
+  const groupCell = await screen.findByText('Grup WA');
+  const row = groupCell.closest('tr') as HTMLElement;
+
+  await within(row).findByText('Could not load participants');
+  groupInfoFail = false;
+  fireEvent.click(within(row).getByRole('button', { name: 'Retry' }));
+  await within(row).findByText('3');
+});
+
+test('deleting the last contact of the last page clamps back to the previous page', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  renderPhonebook();
+  await screen.findByText('Budi');
+
+  contacts = Array.from({ length: 41 }, (_, i) => ({
+    id: `contact-${i + 1}`,
+    name: `Contact ${String(i + 1).padStart(2, '0')}`,
+    phone: `6281000000${String(i).padStart(2, '0')}`,
+    variables: {},
+    groupId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }));
+  fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'Contact' } });
+  await screen.findByText('Contact 01');
+
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  await screen.findByText('Contact 21');
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  const lastRow = (await screen.findByText('Contact 41')).closest('tr') as HTMLElement;
+  await screen.findByText('Page 3');
+
+  fireEvent.click(within(lastRow).getByRole('button', { name: /Delete/ }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
+
+  // Total shrank to 40 (2 pages): the page must clamp to 2 with rows visible, not sit on an
+  // empty page 3.
+  await screen.findByText('Page 2');
+  await screen.findByText('Contact 21');
 });

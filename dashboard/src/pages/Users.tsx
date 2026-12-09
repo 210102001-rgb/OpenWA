@@ -61,6 +61,7 @@ export function Users() {
   const {
     data: userKey,
     isLoading: keyLoading,
+    isError: keyError,
     refetch: refetchUserKey,
   } = useUserApiKeyQuery(keyModalUser?.id ?? null);
 
@@ -278,7 +279,11 @@ export function Users() {
       }),
       columnHelper.accessor('email', {
         header: t('users.columns.email') || 'Email',
-        cell: info => <span className="email-cell">{info.getValue() || '—'}</span>,
+        cell: info => (
+          <span className="email-cell" title={info.getValue() || undefined}>
+            {info.getValue() || '—'}
+          </span>
+        ),
       }),
       columnHelper.accessor('role', {
         header: t('common.role') || 'Role',
@@ -762,6 +767,22 @@ export function Users() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}>
               <Loader2 className="animate-spin" size={24} />
             </div>
+          ) : keyError && !rotatedKey ? (
+            // A failed key lookup must not read as "no key exists" — regenerating on that
+            // false claim would revoke a live key. Offer a retry instead.
+            <>
+              <p style={{ marginBottom: '1rem', color: 'var(--error)' }} role="alert">
+                {t('users.apiKeyLoadError')}
+              </p>
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+                <button className="btn-secondary" onClick={() => setKeyModalUser(null)}>
+                  Close
+                </button>
+                <button className="btn-primary" onClick={() => void refetchUserKey()}>
+                  {t('common.retry')}
+                </button>
+              </div>
+            </>
           ) : rotatedKey ? (
             <>
               <p style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>

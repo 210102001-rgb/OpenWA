@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { QueryClient } from '@tanstack/react-query';
-import { clearActorState, resolveStartupValidation } from './authLifecycle.ts';
+import { clearActorState, resolveStartupValidation, shouldHoldRoutesForStartupValidation } from './authLifecycle.ts';
 
 test('logout cleanup wipes the React Query cache (no cross-actor residue)', () => {
   const queryClient = new QueryClient();
@@ -54,4 +54,18 @@ test('startup validation: ok without a usable role keeps the cached role', () =>
   assert.deepEqual(resolveStartupValidation(200, { valid: false }), { action: 'keep' });
   assert.deepEqual(resolveStartupValidation(200, { valid: true, role: 'superuser' }), { action: 'keep' });
   assert.deepEqual(resolveStartupValidation(200, null), { action: 'keep' });
+});
+
+test('route hold: saved key + validation pending + no cached role → hold (admin deep-link survives)', () => {
+  assert.equal(shouldHoldRoutesForStartupValidation(true, false, null), true);
+});
+
+test('route hold: a cached role registers its routes immediately (no hold)', () => {
+  assert.equal(shouldHoldRoutesForStartupValidation(true, false, 'admin'), false);
+  assert.equal(shouldHoldRoutesForStartupValidation(true, false, 'viewer'), false);
+});
+
+test('route hold: settled validation or no saved key never holds', () => {
+  assert.equal(shouldHoldRoutesForStartupValidation(true, true, null), false);
+  assert.equal(shouldHoldRoutesForStartupValidation(false, false, null), false);
 });
