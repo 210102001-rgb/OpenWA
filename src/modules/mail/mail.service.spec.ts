@@ -68,7 +68,12 @@ describe('MailService', () => {
         {
           text: string;
           html?: string;
-          attachments?: Array<{ cid?: string; filename?: string; contentType?: string }>;
+          attachments?: Array<{
+            cid?: string;
+            filename?: string;
+            contentType?: string;
+            contentDisposition?: string;
+          }>;
           headers?: Record<string, string>;
         },
       ]
@@ -78,13 +83,27 @@ describe('MailService', () => {
     expect(call.html).toBe(html);
     expect(call.headers?.['List-Unsubscribe']).toBe('<mailto:alerts@example.com?subject=unsubscribe>');
     // The logo asset ships with the repo dashboard, so the CID attachment is present.
+    // It MUST be inline: the default "attachment" disposition makes Gmail
+    // hide the header logo and list the PNG as a separate download.
     expect(call.attachments).toEqual([
       expect.objectContaining({
         cid: 'goffi-beacon-logo',
         filename: 'goffi-beacon-logo.png',
         contentType: 'image/png',
+        contentDisposition: 'inline',
       }),
     ]);
+    // The attachment cid matches the cid referenced by the HTML exactly.
+    expect(html).toContain(`cid:${call.attachments?.[0].cid}`);
+  });
+
+  it('attaches nothing when the HTML uses a hosted logo URL', async () => {
+    const html = '<p>Halo</p><img src="https://wa.example.com/goffi-beacon-logo.png" alt="Goffi Beacon logo" />';
+    const result = await service.send('admin@example.com', 's', 'Halo teks', { html });
+
+    expect(result.ok).toBe(true);
+    const call = (sendMail.mock.calls as unknown as Array<[{ attachments?: unknown }]>)[0][0];
+    expect(call.attachments).toBeUndefined();
   });
 
   it('falls back to the username as sender and omits auth without a username', async () => {
