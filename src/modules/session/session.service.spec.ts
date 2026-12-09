@@ -4835,7 +4835,7 @@ describe('SessionService', () => {
       expect(findSpy).not.toHaveBeenCalled();
     });
 
-    it('scopes the stats to a restricted key (active counts only in-scope engines)', async () => {
+    it('scopes the stats to a restricted key (running counts only in-scope engines)', async () => {
       const qb = makeStatsQb([{ status: SessionStatus.READY, count: '1' }]);
       (repository.createQueryBuilder as jest.Mock) = jest.fn().mockReturnValue(qb);
       const engines = (service as unknown as { engines: Map<string, unknown> }).engines;
@@ -4846,7 +4846,27 @@ describe('SessionService', () => {
 
       expect(qb.where).toHaveBeenCalledWith('session.id IN (:...scope)', { scope: ['sess-A'] });
       expect(stats.total).toBe(1);
-      expect(stats.active).toBe(1); // not 2 (global engines.size)
+      expect(stats.active).toBe(1);
+      expect(stats.running).toBe(1); // not 2 (global engines.size)
+      engines.clear();
+    });
+
+    it('active counts READY only — a qr_ready session is running but not active (matches /stats/overview)', async () => {
+      (repository.createQueryBuilder as jest.Mock) = jest.fn().mockReturnValue(
+        makeStatsQb([
+          { status: SessionStatus.QR_READY, count: '1' },
+          { status: SessionStatus.READY, count: '1' },
+        ]),
+      );
+      const engines = (service as unknown as { engines: Map<string, unknown> }).engines;
+      engines.set('sess-qr', {});
+      engines.set('sess-ready', {});
+
+      const stats = await service.getStats();
+
+      expect(stats.active).toBe(1);
+      expect(stats.ready).toBe(1);
+      expect(stats.running).toBe(2);
       engines.clear();
     });
   });

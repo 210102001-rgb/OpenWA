@@ -153,6 +153,31 @@ describe('MessageService', () => {
   });
 
   describe('sendText', () => {
+    it.each(['abc@c.us', '628123456789', '628123456789@example.com', '@c.us'])(
+      'rejects format-invalid chatId %s with 400 and writes no history row',
+      async chatId => {
+        await expect(service.sendText('sess-1', { chatId, text: 'hi' })).rejects.toBeInstanceOf(BadRequestException);
+        expect(repository.save).not.toHaveBeenCalled();
+        expect(mockEngine.sendTextMessage).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects a format-invalid chatId on media sends before persisting', async () => {
+      await expect(
+        service.sendImage('sess-1', { chatId: 'abc@c.us', url: 'https://example.com/a.jpg' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+      expect(mockEngine.sendImageMessage).not.toHaveBeenCalled();
+    });
+
+    it.each(['628123456789-1234567890@g.us', '148004841455867@lid', '120363000000000000@newsletter'])(
+      'accepts sendable chatId %s',
+      async chatId => {
+        await service.sendText('sess-1', { chatId, text: 'hi' });
+        expect(mockEngine.sendTextMessage).toHaveBeenCalledWith(chatId, 'hi');
+      },
+    );
+
     it('should send text message and return messageId + timestamp', async () => {
       const result = await service.sendText('sess-1', {
         chatId: '628123456789@c.us',
@@ -358,7 +383,7 @@ describe('MessageService', () => {
     it('should throw BadRequestException when plugin blocks sending', async () => {
       (hookManager.execute as jest.Mock).mockResolvedValueOnce({ continue: false, data: {} });
 
-      await expect(service.sendText('sess-1', { chatId: 'test@c.us', text: 'blocked' })).rejects.toThrow(
+      await expect(service.sendText('sess-1', { chatId: '628123456789@c.us', text: 'blocked' })).rejects.toThrow(
         'Message sending blocked by plugin',
       );
     });
@@ -366,7 +391,7 @@ describe('MessageService', () => {
     it('should throw BadRequestException if session is not active', async () => {
       engines.delete('sess-1');
 
-      await expect(service.sendText('inactive', { chatId: 'test@c.us', text: 'hello' })).rejects.toThrow(
+      await expect(service.sendText('inactive', { chatId: '628123456789@c.us', text: 'hello' })).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -424,13 +449,13 @@ describe('MessageService', () => {
       );
 
       await service.sendTemplate('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         templateId: 'tpl-1',
         vars: { customer: 'Bob' },
       });
 
       expect(mockEngine.sendTextMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         'OpenWA Store\n\nHello Bob\n\nReply STOP to opt out',
       );
     });
@@ -439,20 +464,20 @@ describe('MessageService', () => {
       (templateService.resolve as jest.Mock).mockResolvedValue(mockTemplate({ body: 'Hi {{customer}} {{unknown}}' }));
 
       await service.sendTemplate('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         templateId: 'tpl-1',
         vars: { customer: 'Alice' },
       });
 
-      expect(mockEngine.sendTextMessage).toHaveBeenCalledWith('test@c.us', 'Hi Alice {{unknown}}');
+      expect(mockEngine.sendTextMessage).toHaveBeenCalledWith('628123456789@c.us', 'Hi Alice {{unknown}}');
     });
 
     it('should propagate NotFoundException when the template cannot be resolved', async () => {
       (templateService.resolve as jest.Mock).mockRejectedValue(new NotFoundException('Template not found'));
 
-      await expect(service.sendTemplate('sess-1', { chatId: 'test@c.us', templateName: 'missing' })).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        service.sendTemplate('sess-1', { chatId: '628123456789@c.us', templateName: 'missing' }),
+      ).rejects.toThrow(NotFoundException);
       expect(mockEngine.sendTextMessage).not.toHaveBeenCalled();
     });
 
@@ -461,7 +486,7 @@ describe('MessageService', () => {
 
       const error = await service
         .sendTemplate('sess-1', {
-          chatId: 'test@c.us',
+          chatId: '628123456789@c.us',
           templateId: 'tpl-1',
           vars: { customer: 'x'.repeat(70_000) },
         })
@@ -477,9 +502,13 @@ describe('MessageService', () => {
       // 'Hi ' + name lands exactly on the 64 KiB default cap — at the cap is NOT over it.
       const name = 'y'.repeat(64 * 1024 - 3);
 
-      await service.sendTemplate('sess-1', { chatId: 'test@c.us', templateId: 'tpl-1', vars: { customer: name } });
+      await service.sendTemplate('sess-1', {
+        chatId: '628123456789@c.us',
+        templateId: 'tpl-1',
+        vars: { customer: name },
+      });
 
-      expect(mockEngine.sendTextMessage).toHaveBeenCalledWith('test@c.us', `Hi ${name}`);
+      expect(mockEngine.sendTextMessage).toHaveBeenCalledWith('628123456789@c.us', `Hi ${name}`);
     });
 
     it('honors a configured template.renderMaxChars override', async () => {
@@ -500,7 +529,11 @@ describe('MessageService', () => {
       (templateService.resolve as jest.Mock).mockResolvedValue(mockTemplate({ body: 'Hello {{customer}}' }));
 
       await expect(
-        capped.sendTemplate('sess-1', { chatId: 'test@c.us', templateId: 'tpl-1', vars: { customer: 'Alice' } }),
+        capped.sendTemplate('sess-1', {
+          chatId: '628123456789@c.us',
+          templateId: 'tpl-1',
+          vars: { customer: 'Alice' },
+        }),
       ).rejects.toThrow(/over the 10-character limit/);
       expect(mockEngine.sendTextMessage).not.toHaveBeenCalled();
     });
@@ -1204,7 +1237,7 @@ describe('MessageService', () => {
   describe('sendVideo', () => {
     it('should call engine.sendVideoMessage', async () => {
       await service.sendVideo('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/video.mp4',
       });
       expect(mockEngine.sendVideoMessage).toHaveBeenCalled();
@@ -1214,7 +1247,7 @@ describe('MessageService', () => {
   describe('sendAudio', () => {
     it('should call engine.sendAudioMessage', async () => {
       await service.sendAudio('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/audio.ogg',
       });
       expect(mockEngine.sendAudioMessage).toHaveBeenCalled();
@@ -1222,36 +1255,36 @@ describe('MessageService', () => {
 
     it('sends a voice note (ptt) and defaults the mimetype to ogg/opus when omitted', async () => {
       await service.sendAudio('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/voice',
         ptt: true,
       });
       expect(mockEngine.sendAudioMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         expect.objectContaining({ ptt: true, mimetype: 'audio/ogg; codecs=opus' }),
       );
     });
 
     it('respects a caller-supplied mimetype for a voice note', async () => {
       await service.sendAudio('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/voice.ogg',
         mimetype: 'audio/ogg',
         ptt: true,
       });
       expect(mockEngine.sendAudioMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         expect.objectContaining({ ptt: true, mimetype: 'audio/ogg' }),
       );
     });
 
     it('persists a voice note as type "voice"', async () => {
-      await service.sendAudio('sess-1', { chatId: 'test@c.us', url: 'https://example.com/voice', ptt: true });
+      await service.sendAudio('sess-1', { chatId: '628123456789@c.us', url: 'https://example.com/voice', ptt: true });
       expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'voice' }));
     });
 
     it('labels the message:sending gate "voice" for a voice note (matches the persisted/failed type)', async () => {
-      await service.sendAudio('sess-1', { chatId: 'test@c.us', url: 'https://example.com/voice', ptt: true });
+      await service.sendAudio('sess-1', { chatId: '628123456789@c.us', url: 'https://example.com/voice', ptt: true });
       expect(hookManager.execute).toHaveBeenCalledWith(
         'message:sending',
         expect.objectContaining({ type: 'voice' }),
@@ -1260,7 +1293,7 @@ describe('MessageService', () => {
     });
 
     it('labels the message:sending gate "audio" for a plain (non-ptt) audio send', async () => {
-      await service.sendAudio('sess-1', { chatId: 'test@c.us', url: 'https://example.com/audio.ogg' });
+      await service.sendAudio('sess-1', { chatId: '628123456789@c.us', url: 'https://example.com/audio.ogg' });
       expect(hookManager.execute).toHaveBeenCalledWith(
         'message:sending',
         expect.objectContaining({ type: 'audio' }),
@@ -1269,7 +1302,7 @@ describe('MessageService', () => {
     });
 
     it('persists a plain audio send (no ptt) as type "audio"', async () => {
-      await service.sendAudio('sess-1', { chatId: 'test@c.us', url: 'https://example.com/audio.ogg' });
+      await service.sendAudio('sess-1', { chatId: '628123456789@c.us', url: 'https://example.com/audio.ogg' });
       expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'audio' }));
     });
   });
@@ -1277,12 +1310,12 @@ describe('MessageService', () => {
   describe('sendDocument', () => {
     it('should call engine.sendDocumentMessage with filename', async () => {
       await service.sendDocument('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/doc.pdf',
         filename: 'report.pdf',
       });
       expect(mockEngine.sendDocumentMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         expect.objectContaining({ filename: 'report.pdf' }),
       );
     });
@@ -1291,7 +1324,7 @@ describe('MessageService', () => {
   describe('sendSticker', () => {
     it('should call engine.sendStickerMessage', async () => {
       await service.sendSticker('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         url: 'https://example.com/sticker.webp',
       });
       expect(mockEngine.sendStickerMessage).toHaveBeenCalled();
@@ -1303,7 +1336,7 @@ describe('MessageService', () => {
   describe('sendLocation', () => {
     it('should send location with lat/lng', async () => {
       const result = await service.sendLocation('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         latitude: -6.2088,
         longitude: 106.8456,
         description: 'Jakarta',
@@ -1311,7 +1344,7 @@ describe('MessageService', () => {
 
       expect(result.messageId).toBe('wa-msg-1');
       expect(mockEngine.sendLocationMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         expect.objectContaining({ latitude: -6.2088, longitude: 106.8456 }),
       );
     });
@@ -1322,14 +1355,14 @@ describe('MessageService', () => {
   describe('sendContact', () => {
     it('should send contact with name and number', async () => {
       const result = await service.sendContact('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         contactName: 'John Doe',
         contactNumber: '+628123456789',
       });
 
       expect(result.messageId).toBe('wa-msg-1');
       expect(mockEngine.sendContactMessage).toHaveBeenCalledWith(
-        'test@c.us',
+        '628123456789@c.us',
         expect.objectContaining({ name: 'John Doe', number: '+628123456789' }),
       );
     });
@@ -1377,12 +1410,12 @@ describe('MessageService', () => {
   describe('reply', () => {
     it('should call engine.replyToMessage with quotedMessageId', async () => {
       await service.reply('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         quotedMessageId: 'wa-quoted-1',
         text: 'This is a reply',
       });
 
-      expect(mockEngine.replyToMessage).toHaveBeenCalledWith('test@c.us', 'wa-quoted-1', 'This is a reply');
+      expect(mockEngine.replyToMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-quoted-1', 'This is a reply');
     });
   });
 
@@ -1452,7 +1485,7 @@ describe('MessageService', () => {
 
   describe('buildMediaInput validation', () => {
     it('should throw when neither url nor base64 is provided', async () => {
-      await expect(service.sendImage('sess-1', { chatId: 'test@c.us' })).rejects.toThrow(
+      await expect(service.sendImage('sess-1', { chatId: '628123456789@c.us' })).rejects.toThrow(
         'Either url or base64 must be provided',
       );
     });
@@ -1460,7 +1493,7 @@ describe('MessageService', () => {
     it('should throw when base64 is provided without mimetype', async () => {
       await expect(
         service.sendImage('sess-1', {
-          chatId: 'test@c.us',
+          chatId: '628123456789@c.us',
           base64: 'data...',
         }),
       ).rejects.toThrow('mimetype is required when using base64 data');
@@ -1517,74 +1550,74 @@ describe('MessageService', () => {
   describe('reactToMessage', () => {
     it('should call engine.reactToMessage', async () => {
       await service.reactToMessage('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         messageId: 'wa-msg-1',
         emoji: '👍',
       });
 
-      expect(mockEngine.reactToMessage).toHaveBeenCalledWith('test@c.us', 'wa-msg-1', '👍');
+      expect(mockEngine.reactToMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-msg-1', '👍');
     });
   });
 
   describe('getChatHistory', () => {
     it('should call engine.getChatHistory with default limit and includeMedia=false', async () => {
-      await service.getChatHistory('sess-1', 'test@c.us');
-      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('test@c.us', 50, false);
+      await service.getChatHistory('sess-1', '628123456789@c.us');
+      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('628123456789@c.us', 50, false);
     });
 
     it('should pass through custom limit', async () => {
-      await service.getChatHistory('sess-1', 'test@c.us', 10);
-      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('test@c.us', 10, false);
+      await service.getChatHistory('sess-1', '628123456789@c.us', 10);
+      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('628123456789@c.us', 10, false);
     });
 
     it('should pass through includeMedia flag', async () => {
-      await service.getChatHistory('sess-1', 'test@c.us', 5, true);
-      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('test@c.us', 5, true);
+      await service.getChatHistory('sess-1', '628123456789@c.us', 5, true);
+      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('628123456789@c.us', 5, true);
     });
 
     it('should clamp the limit to [1, 100] and default non-finite values to 50', async () => {
-      await service.getChatHistory('sess-1', 'test@c.us', 500);
-      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 100, false);
+      await service.getChatHistory('sess-1', '628123456789@c.us', 500);
+      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 100, false);
 
-      await service.getChatHistory('sess-1', 'test@c.us', 0);
-      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 1, false);
+      await service.getChatHistory('sess-1', '628123456789@c.us', 0);
+      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 1, false);
 
-      await service.getChatHistory('sess-1', 'test@c.us', Number.NaN);
-      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 50, false);
+      await service.getChatHistory('sess-1', '628123456789@c.us', Number.NaN);
+      expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 50, false);
     });
 
     it('should return engine result', async () => {
-      const fake = [{ id: 'm1', body: 'hi', from: 'a', to: 'b', chatId: 'test@c.us' }];
+      const fake = [{ id: 'm1', body: 'hi', from: 'a', to: 'b', chatId: '628123456789@c.us' }];
       mockEngine.getChatHistory.mockResolvedValueOnce(fake);
-      const result = await service.getChatHistory('sess-1', 'test@c.us');
+      const result = await service.getChatHistory('sess-1', '628123456789@c.us');
       expect(result).toBe(fake);
     });
 
     it('threads an abort signal through to the engine when one is given', async () => {
       const { signal } = new AbortController();
-      await service.getChatHistory('sess-1', 'test@c.us', 50, true, false, signal);
-      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('test@c.us', 50, true, undefined, signal);
+      await service.getChatHistory('sess-1', '628123456789@c.us', 50, true, false, signal);
+      expect(mockEngine.getChatHistory).toHaveBeenCalledWith('628123456789@c.us', 50, true, undefined, signal);
     });
 
     describe('deep mode (#347)', () => {
       it('allows a limit above the standard 100 cap when deep=true', async () => {
-        await service.getChatHistory('sess-1', 'test@c.us', 500, false, true);
-        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 500, false);
+        await service.getChatHistory('sess-1', '628123456789@c.us', 500, false, true);
+        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 500, false);
       });
 
       it('clamps a deep limit to the 2000 ceiling', async () => {
-        await service.getChatHistory('sess-1', 'test@c.us', 5000, false, true);
-        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 2000, false);
+        await service.getChatHistory('sess-1', '628123456789@c.us', 5000, false, true);
+        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 2000, false);
       });
 
       it('forces includeMedia off in deep mode (metadata-only)', async () => {
-        await service.getChatHistory('sess-1', 'test@c.us', 300, true, true);
-        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 300, false);
+        await service.getChatHistory('sess-1', '628123456789@c.us', 300, true, true);
+        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 300, false);
       });
 
       it('still clamps to 100 when deep is not set (regression guard)', async () => {
-        await service.getChatHistory('sess-1', 'test@c.us', 500, false, false);
-        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('test@c.us', 100, false);
+        await service.getChatHistory('sess-1', '628123456789@c.us', 500, false, false);
+        expect(mockEngine.getChatHistory).toHaveBeenLastCalledWith('628123456789@c.us', 100, false);
       });
     });
   });
@@ -1592,29 +1625,33 @@ describe('MessageService', () => {
   describe('deleteMessage', () => {
     it('should call engine.deleteMessage with forEveryone default true', async () => {
       await service.deleteMessage('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         messageId: 'wa-msg-1',
       });
 
-      expect(mockEngine.deleteMessage).toHaveBeenCalledWith('test@c.us', 'wa-msg-1', true);
+      expect(mockEngine.deleteMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-msg-1', true);
     });
 
     it('should pass forEveryone=false when specified', async () => {
       await service.deleteMessage('sess-1', {
-        chatId: 'test@c.us',
+        chatId: '628123456789@c.us',
         messageId: 'wa-msg-1',
         forEveryone: false,
       });
 
-      expect(mockEngine.deleteMessage).toHaveBeenCalledWith('test@c.us', 'wa-msg-1', false);
+      expect(mockEngine.deleteMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-msg-1', false);
     });
   });
 
   describe('editMessage', () => {
     it('edits via the engine, delegates the stored-row update, and returns the engine result', async () => {
-      const res = await service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' });
+      const res = await service.editMessage('sess-1', {
+        chatId: '628123456789@c.us',
+        messageId: 'wa-msg-1',
+        body: 'edited',
+      });
 
-      expect(mockEngine.editMessage).toHaveBeenCalledWith('test@c.us', 'wa-msg-1', 'edited');
+      expect(mockEngine.editMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-msg-1', 'edited');
       // Persistence is delegated to the session's per-message mutation queue (serialized with the
       // inbound edit path) — the service no longer writes the row directly.
       expect(messageProjector.recordOutboundMessageEdit).toHaveBeenCalledWith('sess-1', 'wa-msg-1', 'edited');
@@ -1625,7 +1662,11 @@ describe('MessageService', () => {
     it('still succeeds when the delegated stored-row update is a no-op (the engine edit already happened)', async () => {
       // recordOutboundMessageEdit is best-effort by contract (never rejects); a missing row or a
       // failed write is logged inside the session service, not surfaced here.
-      const res = await service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' });
+      const res = await service.editMessage('sess-1', {
+        chatId: '628123456789@c.us',
+        messageId: 'wa-msg-1',
+        body: 'edited',
+      });
 
       expect(res).toEqual({ messageId: 'wa-msg-1', timestamp: 1706868000 });
     });
@@ -1633,7 +1674,7 @@ describe('MessageService', () => {
     it('propagates the engine not-found error as-is (MessageNotFoundError → 404)', async () => {
       mockEngine.editMessage.mockRejectedValueOnce(new NotFoundException('Message wa-msg-1 not found'));
       await expect(
-        service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' }),
+        service.editMessage('sess-1', { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'edited' }),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(messageProjector.recordOutboundMessageEdit).not.toHaveBeenCalled();
     });
@@ -1641,7 +1682,7 @@ describe('MessageService', () => {
     it('throws BadRequestException when the session is not started', async () => {
       engines.delete('sess-1');
       await expect(
-        service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' }),
+        service.editMessage('sess-1', { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'edited' }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(mockEngine.editMessage).not.toHaveBeenCalled();
     });
@@ -1649,7 +1690,7 @@ describe('MessageService', () => {
     // An edit replaces the text the recipient sees, so it belongs to the same moderation
     // chokepoint as every other sender rather than going out unseen by plugins.
     it('runs the message:sending gate tagged as an edit', async () => {
-      await service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' });
+      await service.editMessage('sess-1', { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'edited' });
 
       expect(hookManager.execute).toHaveBeenCalledWith(
         'message:sending',
@@ -1662,7 +1703,7 @@ describe('MessageService', () => {
       (hookManager.execute as jest.Mock).mockResolvedValueOnce({ continue: false, data: {} });
 
       await expect(
-        service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'edited' }),
+        service.editMessage('sess-1', { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'edited' }),
       ).rejects.toThrow('Message sending blocked by plugin');
 
       expect(mockEngine.editMessage).not.toHaveBeenCalled();
@@ -1672,12 +1713,12 @@ describe('MessageService', () => {
     it('threads a plugin-rewritten edit body through to the engine and the stored row', async () => {
       (hookManager.execute as jest.Mock).mockResolvedValueOnce({
         continue: true,
-        data: { input: { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'redacted' } },
+        data: { input: { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'redacted' } },
       });
 
-      await service.editMessage('sess-1', { chatId: 'test@c.us', messageId: 'wa-msg-1', body: 'secret' });
+      await service.editMessage('sess-1', { chatId: '628123456789@c.us', messageId: 'wa-msg-1', body: 'secret' });
 
-      expect(mockEngine.editMessage).toHaveBeenCalledWith('test@c.us', 'wa-msg-1', 'redacted');
+      expect(mockEngine.editMessage).toHaveBeenCalledWith('628123456789@c.us', 'wa-msg-1', 'redacted');
       expect(messageProjector.recordOutboundMessageEdit).toHaveBeenCalledWith('sess-1', 'wa-msg-1', 'redacted');
     });
   });

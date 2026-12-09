@@ -388,3 +388,37 @@ describe('StatsService aggregate memo (in-process TTL)', () => {
     }
   });
 });
+
+describe('StatsService overview active definition', () => {
+  it('counts only READY sessions as active (qr_ready is not active)', async () => {
+    const ds = new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [Session, Message],
+      synchronize: true,
+    });
+    await ds.initialize();
+    try {
+      const sessions = ds.getRepository(Session);
+      await sessions.save(sessions.create({ id: 's-ready', name: 'ready', status: SessionStatus.READY, config: {} }));
+      await sessions.save(sessions.create({ id: 's-qr', name: 'qr', status: SessionStatus.QR_READY, config: {} }));
+      await sessions.save(
+        sessions.create({ id: 's-off', name: 'off', status: SessionStatus.DISCONNECTED, config: {} }),
+      );
+
+      const service = new StatsService(
+        ds.getRepository(Session),
+        ds.getRepository(Message),
+        { setSessionsStats: jest.fn() } as never,
+        { get: () => 0 } as never,
+      );
+      const overview = await service.getOverview();
+
+      expect(overview.sessions.total).toBe(3);
+      expect(overview.sessions.active).toBe(1);
+      expect(overview.sessions.byStatus[SessionStatus.QR_READY]).toBe(1);
+    } finally {
+      await ds.destroy();
+    }
+  });
+});
