@@ -1,6 +1,5 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import { formatPhoneForDisplay } from '../phonebook/phone.util';
+import { EMAIL_LOGO_PNG } from './email-logo-asset';
 
 /**
  * Branded HTML email rendering for Goffi Beacon (the dashboard brand).
@@ -24,8 +23,6 @@ import { formatPhoneForDisplay } from '../phonebook/phone.util';
 export const BRAND_NAME = 'Goffi Beacon';
 export const BRAND_TAGLINE = 'WhatsApp API Gateway';
 export const LOGO_CID = 'goffi-beacon-logo';
-/** Email-sized logo variant (96px, palette-quantized) shipped next to the full dashboard logo. */
-export const EMAIL_LOGO_FILENAME = 'goffi-beacon-logo-email.png';
 /** Public path of the full logo on a hosted dashboard (Vite serves dashboard/public at the root). */
 export const HOSTED_LOGO_PATH = '/goffi-beacon-logo.png';
 
@@ -110,45 +107,14 @@ export interface ResolvedLogo {
   contentType: string;
 }
 
-let logoCache: ResolvedLogo | null | undefined;
-
 /**
- * Locate the email-sized Goffi Beacon logo shipped with the dashboard
- * (built output first, then the source public dir for dev) so it can ride
- * along as an inline CID attachment — no public hosting needed for the
- * logo to render. The 96px email variant is preferred (the header shows
- * it at 44px; 96px covers retina); the full-size dashboard logo is the
- * fallback when the variant is absent. Returns null when no asset is
- * found; templates then fall back to the text wordmark alone.
+ * The email-sized Goffi Beacon logo (96px, ~2KB — see email-logo-asset.ts)
+ * for inline CID embedding, so the header logo renders with no public
+ * hosting. The asset is compiled into the backend build, so it resolves
+ * identically in dev, dist, and Docker runs.
  */
-export function resolveLogo(): ResolvedLogo | null {
-  if (logoCache !== undefined) return logoCache;
-  const candidates = [
-    path.resolve(__dirname, `../../../dashboard/dist/${EMAIL_LOGO_FILENAME}`),
-    path.resolve(__dirname, `../../../dashboard/public/${EMAIL_LOGO_FILENAME}`),
-    path.join(process.cwd(), `dashboard/dist/${EMAIL_LOGO_FILENAME}`),
-    path.join(process.cwd(), `dashboard/public/${EMAIL_LOGO_FILENAME}`),
-    path.resolve(__dirname, '../../../dashboard/dist/goffi-beacon-logo.png'),
-    path.resolve(__dirname, '../../../dashboard/public/goffi-beacon-logo.png'),
-    path.join(process.cwd(), 'dashboard/dist/goffi-beacon-logo.png'),
-    path.join(process.cwd(), 'dashboard/public/goffi-beacon-logo.png'),
-  ];
-  for (const candidate of candidates) {
-    try {
-      const content = fs.readFileSync(candidate);
-      logoCache = { cid: LOGO_CID, filename: 'goffi-beacon-logo.png', content, contentType: 'image/png' };
-      return logoCache;
-    } catch {
-      // Try the next candidate.
-    }
-  }
-  logoCache = null;
-  return logoCache;
-}
-
-/** Test hook: forget the cached logo lookup. */
-export function resetLogoCache(): void {
-  logoCache = undefined;
+export function resolveLogo(): ResolvedLogo {
+  return { cid: LOGO_CID, filename: 'goffi-beacon-logo.png', content: EMAIL_LOGO_PNG, contentType: 'image/png' };
 }
 
 /**
