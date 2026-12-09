@@ -30,28 +30,39 @@ export const CONTACT_NUMBER_MAX_LENGTH = 30;
 export const REACTION_EMOJI_MAX_LENGTH = 32;
 
 export class SendLocationDto {
-  @ApiProperty({ description: 'Chat ID (e.g. 628123456789@c.us)' })
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty({ example: -6.2088 })
+  @ApiProperty({ description: 'Latitude (-90 to 90)', example: -6.2088 })
   @ToStrictNumber()
   @IsLatitude()
   latitude!: number;
 
-  @ApiProperty({ example: 106.8456 })
+  @ApiProperty({ description: 'Longitude (-180 to 180)', example: 106.8456 })
   @ToStrictNumber()
   @IsLongitude()
   longitude!: number;
 
-  @ApiPropertyOptional({ maxLength: LOCATION_TEXT_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Place name shown on the location pin',
+    maxLength: LOCATION_TEXT_MAX_LENGTH,
+    example: 'Monas',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(LOCATION_TEXT_MAX_LENGTH)
   description?: string;
 
-  @ApiPropertyOptional({ maxLength: LOCATION_TEXT_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Street address shown under the place name',
+    maxLength: LOCATION_TEXT_MAX_LENGTH,
+    example: 'Jl. Medan Merdeka, Jakarta Pusat',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(LOCATION_TEXT_MAX_LENGTH)
@@ -59,18 +70,29 @@ export class SendLocationDto {
 }
 
 export class SendContactDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty({ maxLength: CONTACT_NAME_MAX_LENGTH })
+  @ApiProperty({
+    description: 'Display name on the contact card',
+    maxLength: CONTACT_NAME_MAX_LENGTH,
+    example: 'Budi Santoso',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(CONTACT_NAME_MAX_LENGTH)
   contactName!: string;
 
-  @ApiProperty({ maxLength: CONTACT_NUMBER_MAX_LENGTH })
+  @ApiProperty({
+    description: 'Phone number on the contact card (international format recommended)',
+    maxLength: CONTACT_NUMBER_MAX_LENGTH,
+    example: '+628123456789',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(CONTACT_NUMBER_MAX_LENGTH)
@@ -78,7 +100,10 @@ export class SendContactDto {
 }
 
 export class SendPollDto {
-  @ApiProperty({ description: 'Chat ID (e.g. 628123456789@c.us or 1203630000@g.us)' })
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
@@ -104,7 +129,7 @@ export class SendPollDto {
   @MaxLength(100, { each: true })
   options!: string[];
 
-  @ApiPropertyOptional({ description: 'Allow voters to pick several options (default single choice)' })
+  @ApiPropertyOptional({ description: 'Allow voters to pick several options (default single choice)', example: false })
   // Read strictly for the same reason as DeleteMessageDto.forEveryone: without it the pipe's
   // implicit conversion turns any non-empty string into `true`, and this file's own spec has always
   // asserted that a non-boolean here is rejected.
@@ -115,18 +140,21 @@ export class SendPollDto {
 }
 
 export class ReplyMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID being replied to (quoted)', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   quotedMessageId!: string;
 
   // Same body cap as SendTextMessageDto.text — a reply cannot exceed what a send allows.
-  @ApiProperty({ maxLength: MESSAGE_TEXT_MAX_LENGTH })
+  @ApiProperty({ description: 'Reply text', maxLength: MESSAGE_TEXT_MAX_LENGTH, example: 'Siap, terima kasih!' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(MESSAGE_TEXT_MAX_LENGTH)
@@ -134,29 +162,32 @@ export class ReplyMessageDto {
 }
 
 export class ForwardMessageDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Chat the message is forwarded from', example: '628123456789@c.us' })
   @IsString()
   @IsNotEmpty()
   fromChatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Chat the message is forwarded to', example: '120363000000000000@g.us' })
   @IsString()
   @IsNotEmpty()
   toChatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID to forward', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
 }
 
 export class ReactMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
@@ -165,6 +196,7 @@ export class ReactMessageDto {
   @ApiProperty({
     description: 'Emoji to react with. Send an empty string to remove the reaction.',
     maxLength: REACTION_EMOJI_MAX_LENGTH,
+    example: '👍',
   })
   @IsString()
   @MaxLength(REACTION_EMOJI_MAX_LENGTH)
@@ -172,17 +204,24 @@ export class ReactMessageDto {
 }
 
 export class DeleteMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
 
-  @ApiPropertyOptional({ description: 'Delete for everyone (default true)' })
+  @ApiPropertyOptional({
+    description:
+      'Delete for everyone — revoke from all participants (default true); false deletes only on this account',
+    example: true,
+  })
   // The field's only purpose is to say "no, delete locally" — the default is already true
   // (message.service.ts). Under the pipe's implicit conversion a string `"false"` would become
   // boolean `true`, turning an explicit local-only delete into an irreversible retraction from the
@@ -201,12 +240,15 @@ export class DeleteMessageDto {
 export const PIN_DURATIONS_SECONDS = [86400, 604800, 2592000] as const;
 
 export class PinMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
@@ -229,12 +271,15 @@ export class PinMessageDto {
 export const POLL_VOTE_MAX_OPTIONS = 12;
 
 export class VotePollDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty({ description: 'The poll creation message to vote on.' })
+  @ApiProperty({ description: 'The poll creation message to vote on.', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   pollMessageId!: string;
@@ -245,6 +290,7 @@ export class VotePollDto {
       'selection; an empty array clears the vote.',
     type: [String],
     maxItems: POLL_VOTE_MAX_OPTIONS,
+    example: ['Puas'],
   })
   @IsArray()
   @ArrayMaxSize(POLL_VOTE_MAX_OPTIONS)
@@ -253,17 +299,20 @@ export class VotePollDto {
 }
 
 export class StarMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
 
-  @ApiProperty({ description: 'true to star, false to remove the star.' })
+  @ApiProperty({ description: 'true to star, false to remove the star.', example: true })
   // Read strictly for the same reason as DeleteMessageDto.forEveryone: implicit conversion would
   // turn the string "false" into boolean true, silently inverting the caller's intent.
   @ToStrictBoolean()
@@ -272,12 +321,15 @@ export class StarMessageDto {
 }
 
 export class UnpinMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'WhatsApp message ID', example: '3EB0123456789ABCDEF' })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
@@ -292,7 +344,11 @@ export class UnpinMessageDto {
 export const RESEND_BULK_MAX_IDS = 100;
 
 export class ResendBulkMessageDto {
-  @ApiProperty({ description: 'Stored message row ids (UUIDs) to re-send', type: [String] })
+  @ApiProperty({
+    description: 'Stored message row ids (UUIDs) to re-send, 1–100 per call; duplicates are collapsed',
+    type: [String],
+    example: ['b1c2d3e4-f5a6-7890-bcde-f01234567890'],
+  })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(RESEND_BULK_MAX_IDS)
@@ -301,18 +357,28 @@ export class ResendBulkMessageDto {
 }
 
 export class EditMessageDto {
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
+    example: '628123456789@c.us',
+  })
   @IsString()
   @IsNotEmpty()
   chatId!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'WhatsApp message ID of the message to edit (must be sent by this account)',
+    example: '3EB0123456789ABCDEF',
+  })
   @IsString()
   @IsNotEmpty()
   messageId!: string;
 
   // Same body cap as SendTextMessageDto.text — an edit cannot exceed what a send allows.
-  @ApiProperty({ description: 'New text body for the message', maxLength: 4096 })
+  @ApiProperty({
+    description: 'New text body for the message',
+    maxLength: 4096,
+    example: 'Harga diperbarui: Rp150.000',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(4096)

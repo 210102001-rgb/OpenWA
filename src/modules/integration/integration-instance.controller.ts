@@ -23,7 +23,8 @@ import { PluginInstance } from './entities/plugin-instance.entity';
 import { buildIngressUrls } from './ingress-url';
 import { CreateInstanceDto, InstanceView, UpdateInstanceDto } from './dto/instance.dto';
 import { sessionScopeVisible } from '../../common/security/session-scope';
-import { ApiTags, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 
 // ADMIN-only provisioning surface for per-plugin instances (e.g. one Chatwoot account). Only plugins
 // that declare an ingress route AND the webhook:ingress permission can have instances; everything
@@ -41,11 +42,51 @@ export class IntegrationInstanceController {
 
   @Post()
   @HttpCode(201)
+  @ApiOperation({
+    summary: 'Provision an ingress instance for a plugin',
+    description:
+      'Creates one provider account instance (e.g. one Chatwoot account) for an ingress-capable plugin — the plugin must declare an ingress route and the webhook:ingress permission. The instance gets its own ingress URLs, HMAC secret, and verify token, and its session scope is bound immediately. A session-scoped admin key may only bind instances to its own sessions, never to the all-sessions scope. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
+  @ApiBody({
+    type: CreateInstanceDto,
+    examples: {
+      scoped: {
+        summary: 'Instance bound to one session',
+        value: {
+          instanceId: 'chatwoot-prod-1',
+          sessionScope: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
+          config: { inboxId: 42 },
+        },
+      },
+      allSessions: {
+        summary: 'Instance for all sessions with a provider secret',
+        value: { instanceId: 'chatwoot-prod-1', secret: 'super-secret-provider-webhook-key' },
+      },
+    },
+  })
   @ApiResponse({
     status: 201,
     description:
       'Instance created. The plaintext ingress secret and verifyToken are revealed once in this response — store them immediately (both masked on every later read).',
     type: InstanceView,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Plugin is not ingress-capable, or the body failed validation',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or sessionScope is outside the API key allowed sessions',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'Plugin not found', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 409,
+    description: 'An instance with this instanceId already exists for the plugin',
+    type: ApiErrorResponseDto,
   })
   async create(
     @Param('pluginId') pluginId: string,
@@ -73,7 +114,15 @@ export class IntegrationInstanceController {
   }
 
   @Get()
+  @ApiOperation({
+    summary: 'List ingress instances for a plugin',
+    description:
+      'Returns the plugin instances with secrets and secret config fields masked. A session-scoped admin key only sees instances bound to its allowed sessions. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
   @ApiResponse({ status: 200, description: 'Instances for the plugin (secrets masked).', type: [InstanceView] })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
   async list(@Param('pluginId') pluginId: string, @CurrentApiKey() apiKey?: ApiKey): Promise<InstanceView[]> {
     const routes = this.pluginRoutes(pluginId);
     const rows = await this.instances.list(pluginId);
@@ -83,7 +132,21 @@ export class IntegrationInstanceController {
   }
 
   @Get(':instanceId')
+  @ApiOperation({
+    summary: 'Get one ingress instance',
+    description:
+      'Returns the instance with its ingress URLs and masked secrets. An instance bound outside the calling key session scope answers the same 404 as a missing one. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
+  @ApiParam({ name: 'instanceId', description: 'Instance ID (unique within the plugin)', example: 'chatwoot-prod-1' })
   @ApiResponse({ status: 200, description: 'The instance (secret masked).', type: InstanceView })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Instance not found, or outside the API key session scope',
+    type: ApiErrorResponseDto,
+  })
   async getOne(
     @Param('pluginId') pluginId: string,
     @Param('instanceId') instanceId: string,
@@ -95,11 +158,25 @@ export class IntegrationInstanceController {
 
   @Post(':instanceId/regenerate-secret')
   @HttpCode(200)
+  @ApiOperation({
+    summary: 'Regenerate an instance ingress secret',
+    description:
+      'Mints a new HMAC secret for the instance; deliveries signed with the old secret stop verifying immediately, so update the provider configuration right away. The verify token is unchanged. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
+  @ApiParam({ name: 'instanceId', description: 'Instance ID (unique within the plugin)', example: 'chatwoot-prod-1' })
   @ApiResponse({
     status: 200,
     description:
       'Secret regenerated. The new plaintext secret is revealed once in this response; the verifyToken is also shown (unchanged).',
     type: InstanceView,
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Instance not found, or outside the API key session scope',
+    type: ApiErrorResponseDto,
   })
   async regenerate(
     @Param('pluginId') pluginId: string,
@@ -115,7 +192,34 @@ export class IntegrationInstanceController {
   }
 
   @Patch(':instanceId')
+  @ApiOperation({
+    summary: 'Update an ingress instance (enabled, session scope, config)',
+    description:
+      'Partially updates the instance: enable/disable ingress, rebind the session scope, or replace the config slice. Changing the scope tears the old binding down before binding the new one, so the old session stops firing with stale config. Masked secret config values round-trip safely. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
+  @ApiParam({ name: 'instanceId', description: 'Instance ID (unique within the plugin)', example: 'chatwoot-prod-1' })
+  @ApiBody({
+    type: UpdateInstanceDto,
+    examples: {
+      disable: { summary: 'Disable the instance', value: { enabled: false } },
+      rebind: { summary: 'Rebind to another session', value: { sessionScope: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' } },
+      config: { summary: 'Update the config slice', value: { config: { inboxId: 43 } } },
+    },
+  })
   @ApiResponse({ status: 200, description: 'Instance updated (secret masked).', type: InstanceView })
+  @ApiResponse({ status: 400, description: 'Request validation failed', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or the new sessionScope is outside the API key allowed sessions',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Instance not found, or outside the API key session scope',
+    type: ApiErrorResponseDto,
+  })
   async patch(
     @Param('pluginId') pluginId: string,
     @Param('instanceId') instanceId: string,
@@ -153,7 +257,21 @@ export class IntegrationInstanceController {
 
   @Delete(':instanceId')
   @HttpCode(204)
+  @ApiOperation({
+    summary: 'Delete an ingress instance',
+    description:
+      'Deletes the instance and tears down its session-scope binding; its ingress URLs stop accepting deliveries. Dead-lettered deliveries are retained and can still be redriven by an unrestricted key. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID (must be ingress-capable)', example: 'chatwoot' })
+  @ApiParam({ name: 'instanceId', description: 'Instance ID (unique within the plugin)', example: 'chatwoot-prod-1' })
   @ApiResponse({ status: 204, description: 'Instance deleted and its session scope torn down.' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Instance not found, or outside the API key session scope',
+    type: ApiErrorResponseDto,
+  })
   async remove(
     @Param('pluginId') pluginId: string,
     @Param('instanceId') instanceId: string,

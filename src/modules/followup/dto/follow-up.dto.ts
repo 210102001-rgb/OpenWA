@@ -21,14 +21,17 @@ import { FollowUp } from '../entities/follow-up.entity';
 export const MAX_FOLLOW_UP_DELAY_MINUTES = 525_600;
 
 export class CreateFollowUpDto {
-  @ApiProperty({ description: 'Sending session (device)' })
+  @ApiProperty({ description: 'Sending session (device)', example: 'my-bot' })
   @IsString()
   @IsNotEmpty()
   sessionId!: string;
 
   @ApiPropertyOptional({
-    description: 'Recipient phones in any spelling (normalized server-side). Exactly one of phones/groupId.',
+    description:
+      'Recipient phones in any spelling (normalized and de-duplicated server-side, at most 10000). ' +
+      'Exactly one of phones/groupId.',
     type: [String],
+    example: ['081234567890', '081298765432'],
   })
   @IsOptional()
   @IsArray()
@@ -38,14 +41,21 @@ export class CreateFollowUpDto {
   @IsNotEmpty({ each: true })
   phones?: string[];
 
-  @ApiPropertyOptional({ description: 'Phonebook group whose contacts receive the follow-up' })
+  @ApiPropertyOptional({
+    description:
+      'Phonebook group whose contacts receive the follow-up (resolved when it fires, so later ' +
+      'group edits apply). Exactly one of phones/groupId.',
+    example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d',
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   groupId?: string;
 
   @ApiProperty({
-    description: 'Follow-up message text. Supports {name}/{var1} from the phonebook.',
+    description:
+      'Follow-up message text. Supports template variables ({{key}}, e.g. {{name}}, {{status}}) filled per recipient from the phonebook; missing keys stay literal.',
+    example: 'Halo {{name}}, pesananmu sudah siap diambil ya!',
     maxLength: MESSAGE_TEXT_MAX_LENGTH,
   })
   @IsString()
@@ -68,6 +78,7 @@ export class CreateFollowUpDto {
 
   @ApiPropertyOptional({
     description: 'Delay before sending, in whole minutes. Exactly one of delayHours/delayMinutes.',
+    example: 30,
     minimum: 1,
     maximum: MAX_FOLLOW_UP_DELAY_MINUTES,
   })
@@ -78,7 +89,10 @@ export class CreateFollowUpDto {
   @Max(MAX_FOLLOW_UP_DELAY_MINUTES)
   delayMinutes?: number;
 
-  @ApiPropertyOptional({ description: 'Country code for numbers without one (default 62)', example: '62' })
+  @ApiPropertyOptional({
+    description: 'Country code applied to phones written without one (default 62)',
+    example: '62',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(4)
@@ -87,7 +101,8 @@ export class CreateFollowUpDto {
 
 export class UpdateFollowUpDto {
   @ApiPropertyOptional({
-    description: 'New message text (pending follow-ups only)',
+    description: 'New message text (pending follow-ups only; supports the same {{key}} template variables)',
+    example: 'Halo {{name}}, pesananmu sudah siap diambil ya!',
     maxLength: MESSAGE_TEXT_MAX_LENGTH,
   })
   @IsOptional()
@@ -96,13 +111,18 @@ export class UpdateFollowUpDto {
   @MaxLength(MESSAGE_TEXT_MAX_LENGTH)
   message?: string;
 
-  @ApiPropertyOptional({ description: 'New due time (ISO 8601); a past value sends on the next scheduler tick' })
+  @ApiPropertyOptional({
+    description:
+      'New due time (ISO 8601); a past value sends on the next scheduler tick. Mutually exclusive with a delay.',
+    example: '2026-12-10T09:00:00.000Z',
+  })
   @IsOptional()
   @IsISO8601()
   dueAt?: string;
 
   @ApiPropertyOptional({
-    description: 'Recompute dueAt as now + this many hours (instead of dueAt)',
+    description: 'Recompute dueAt as now + this many hours (instead of dueAt; fractions allowed)',
+    example: 2,
     minimum: 0.01,
     maximum: 8760,
   })
@@ -115,6 +135,7 @@ export class UpdateFollowUpDto {
 
   @ApiPropertyOptional({
     description: 'Recompute dueAt as now + this many minutes (instead of dueAt)',
+    example: 90,
     minimum: 1,
     maximum: MAX_FOLLOW_UP_DELAY_MINUTES,
   })
@@ -127,48 +148,81 @@ export class UpdateFollowUpDto {
 }
 
 export class FollowUpTargetsDto {
-  @ApiPropertyOptional({ type: [String], description: 'Normalized recipient phones' })
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Normalized recipient phones (set for phone-targeted follow-ups)',
+    example: ['6281234567890', '6281298765432'],
+  })
   phones?: string[];
 
-  @ApiPropertyOptional({ description: 'Phonebook group id' })
+  @ApiPropertyOptional({
+    description: 'Phonebook group id (set for group-targeted follow-ups)',
+    example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d',
+  })
   groupId?: string;
 }
 
 export class FollowUpResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Follow-up ID (UUID)', example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Sending session (device)', example: 'my-bot' })
   sessionId!: string;
 
-  @ApiProperty({ type: FollowUpTargetsDto })
+  @ApiProperty({ description: 'Recipients: a normalized phone list or a phonebook group id', type: FollowUpTargetsDto })
   targets!: FollowUpTargetsDto;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Message text ({{key}} variables are filled per recipient at send time)',
+    example: 'Halo {{name}}, pesananmu sudah siap diambil ya!',
+  })
   message!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Delay the follow-up was scheduled with, in whole minutes (dueAt is authoritative after edits)',
+    example: 1440,
+  })
   delayMinutes!: number;
 
-  @ApiProperty({ description: 'When the follow-up sends (ISO 8601)' })
+  @ApiProperty({ description: 'When the follow-up sends (ISO 8601)', example: '2026-12-10T10:00:00.000Z' })
   dueAt!: string;
 
-  @ApiProperty({ enum: ['pending', 'sent', 'failed', 'cancelled'] })
+  @ApiProperty({
+    description:
+      'Lifecycle status: pending (waiting for dueAt), sent (bulk batch created), failed (send ' +
+      'refused; terminal, not retried), cancelled (cancelled while pending).',
+    enum: ['pending', 'sent', 'failed', 'cancelled'],
+    example: 'pending',
+  })
   status!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Bulk batch created when it sent' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Bulk batch created when it sent (null until sent)',
+    example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d',
+  })
   batchId!: string | null;
 
-  @ApiProperty({ enum: ['standalone', 'send'] })
+  @ApiProperty({
+    description: 'How the follow-up was created: standalone (this API) or send (attached to a unified send)',
+    enum: ['standalone', 'send'],
+    example: 'standalone',
+  })
   source!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'When the send was claimed (ISO 8601; null until sent)',
+    type: String,
+    nullable: true,
+    example: '2026-12-10T10:00:05.000Z',
+  })
   sentAt!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'When the follow-up was scheduled (ISO 8601)', example: '2026-12-09T10:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'When the follow-up last changed (ISO 8601)', example: '2026-12-09T10:05:00.000Z' })
   updatedAt!: Date;
 
   static fromEntity(followUp: FollowUp): FollowUpResponseDto {
@@ -190,12 +244,21 @@ export class FollowUpResponseDto {
 }
 
 export class RunFollowUpResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Follow-up ID (UUID)', example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d' })
   id!: string;
 
-  @ApiProperty({ enum: ['pending', 'sent', 'failed', 'cancelled'] })
+  @ApiProperty({
+    description: 'Status after the run: sent when the batch was created, failed when the send was refused',
+    enum: ['pending', 'sent', 'failed', 'cancelled'],
+    example: 'sent',
+  })
   status!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Bulk batch that carried the message (null when the run failed)',
+    type: String,
+    nullable: true,
+    example: '3f8a2c1e-9b4d-4e7a-8c1f-2d5e6a7b8c9d',
+  })
   batchId!: string | null;
 }

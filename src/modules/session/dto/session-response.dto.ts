@@ -35,31 +35,57 @@ export class AccountRestrictionDto {
 }
 
 export class SessionResponseDto {
-  @ApiProperty({ example: 'sess_123e4567-e89b-12d3-a456-426614174000' })
+  @ApiProperty({ description: 'Session ID (UUID).', example: '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a' })
   id!: string;
 
-  @ApiProperty({ example: 'my-bot' })
+  @ApiProperty({ description: 'Unique session name given at creation.', example: 'my-bot' })
   name!: string;
 
-  @ApiProperty({ enum: SessionStatus, example: SessionStatus.READY })
+  @ApiProperty({
+    description: 'Current lifecycle status of the session.',
+    enum: SessionStatus,
+    example: SessionStatus.READY,
+  })
   status!: SessionStatus;
 
-  @ApiPropertyOptional({ type: String, example: '628123456789', nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    description: 'WhatsApp phone number of the linked account (digits, international format); null until paired.',
+    example: '628123456789',
+    nullable: true,
+  })
   phone?: string | null;
 
-  @ApiPropertyOptional({ type: String, example: 'John Doe', nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    description: 'WhatsApp display (push) name of the linked account; null until paired.',
+    example: 'John Doe',
+    nullable: true,
+  })
   pushName?: string | null;
 
-  @ApiPropertyOptional({ type: String, format: 'date-time', example: '2025-02-02T10:00:00Z', nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    description: 'When the session last connected to WhatsApp; null when never connected.',
+    example: '2025-02-02T10:00:00Z',
+    nullable: true,
+  })
   connectedAt?: Date | null;
 
-  @ApiPropertyOptional({ type: String, format: 'date-time', example: '2025-02-02T10:30:00Z', nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    description: 'Last recorded session activity; null when never active.',
+    example: '2025-02-02T10:30:00Z',
+    nullable: true,
+  })
   lastActive?: Date | null;
 
-  @ApiProperty({ example: '2025-02-02T09:00:00Z' })
+  @ApiProperty({ description: 'When the session was created.', example: '2025-02-02T09:00:00Z' })
   createdAt!: Date;
 
-  @ApiProperty({ example: '2025-02-02T10:00:00Z' })
+  @ApiProperty({ description: 'When the session record was last updated.', example: '2025-02-02T10:00:00Z' })
   updatedAt!: Date;
 
   @ApiPropertyOptional({
@@ -91,6 +117,7 @@ export class SessionResponseDto {
       'none. Distinct from `lastError`, which describes a fault on our side of the link. Derived ' +
       'from live engine state, so it is never persisted: it is re-established on the next connect.',
     nullable: true,
+    example: null,
   })
   restriction?: AccountRestrictionDto | null;
 
@@ -150,6 +177,10 @@ export class QRCodeResponseDto {
   })
   qrCode!: string;
 
-  @ApiProperty({ enum: SessionStatus, example: SessionStatus.QR_READY })
+  @ApiProperty({
+    description: 'Session status at the time the QR code was read (qr_ready while pairing is pending).',
+    enum: SessionStatus,
+    example: SessionStatus.QR_READY,
+  })
   status!: SessionStatus;
 }

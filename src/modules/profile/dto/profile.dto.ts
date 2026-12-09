@@ -2,7 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, MaxLength, IsOptional, IsUrl, Matches, ValidateIf } from 'class-validator';
 
 export class SetProfileNameDto {
-  @ApiProperty({ description: 'New display name (WhatsApp limit: 25 characters)', maxLength: 25 })
+  @ApiProperty({
+    description: 'New display name (WhatsApp limit: 25 characters)',
+    example: 'Goffi Support',
+    maxLength: 25,
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(25)
@@ -12,6 +16,7 @@ export class SetProfileNameDto {
 export class SetProfileStatusDto {
   @ApiProperty({
     description: 'New about/status text (may be empty to clear it; WhatsApp limit: 139 characters)',
+    example: 'Open Mon–Fri, 09:00–17:00 WIB',
     maxLength: 139,
   })
   @IsString()
@@ -35,6 +40,7 @@ export class SetProfilePictureDto {
 
   @ApiPropertyOptional({
     description: 'Base64 encoded image data',
+    example: '/9j/4AAQSkZJRgABAQAAAQABAAD…',
   })
   @IsOptional()
   @IsString()

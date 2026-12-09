@@ -31,8 +31,11 @@ export class SendTemplateMessageDto {
   templateName?: string;
 
   @ApiPropertyOptional({
-    description: 'Variables substituted into {{placeholder}} tokens in the template',
-    example: { customer: 'Alice', orderId: '1234' },
+    description:
+      'Variables substituted into {{key}} placeholders in the template header/body/footer — e.g. a template body "Hi {{customer}}, status anda {{status}}" with vars { customer: "Budi Santoso", status: "Lunas" } sends "Hi Budi Santoso, status anda Lunas". A placeholder whose key is missing from vars is sent literally ({{status}} stays {{status}}). The legacy single-brace {key} syntax is also substituted.',
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
   })
   @IsOptional()
   @IsObject()

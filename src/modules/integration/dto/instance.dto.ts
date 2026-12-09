@@ -69,14 +69,20 @@ export class UpdateInstanceDto {
   @IsBoolean()
   enabled?: boolean;
 
-  @ApiPropertyOptional({ description: 'Session id the instance is scoped to. Omit for all sessions.' })
+  @ApiPropertyOptional({
+    description: 'Session id the instance is scoped to. Omit for all sessions.',
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty({ message: 'sessionScope must not be empty (omit it for all sessions)' })
   @MaxLength(256)
   sessionScope?: string;
 
-  @ApiPropertyOptional({ description: 'Per-instance config slice passed to the adapter.' })
+  @ApiPropertyOptional({
+    description: 'Per-instance config slice passed to the adapter (shape defined by the plugin).',
+    example: { inboxId: 43 },
+  })
   @IsOptional()
   @IsObject()
   config?: Record<string, unknown>;
@@ -85,17 +91,18 @@ export class UpdateInstanceDto {
 // A class (not an interface) so @nestjs/swagger can reflect it into the published spec — the
 // integration-instance responses are otherwise opaque to generated clients.
 export class InstanceView {
-  @ApiProperty({ description: 'Instance row id.' })
+  @ApiProperty({ description: 'Instance row id.', example: 'chatwoot:chatwoot-prod-1' })
   id!: string;
 
-  @ApiProperty({ description: 'Plugin id this instance belongs to.' })
+  @ApiProperty({ description: 'Plugin id this instance belongs to.', example: 'chatwoot' })
   pluginId!: string;
 
-  @ApiProperty({ description: 'Operator-chosen instance id (unique within the plugin).' })
+  @ApiProperty({ description: 'Operator-chosen instance id (unique within the plugin).', example: 'chatwoot-prod-1' })
   instanceId!: string;
 
   @ApiPropertyOptional({
     description: 'Session id the instance is scoped to, or null for all sessions.',
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
     nullable: true,
   })
   sessionScope!: string | null;
@@ -103,11 +110,13 @@ export class InstanceView {
   @ApiProperty({
     description:
       "Ingress HMAC secret. Masked ('***') on every read; plaintext returned only once on create/regenerate-secret.",
+    example: '***',
   })
   secret!: string;
 
   @ApiPropertyOptional({
     description: "Provider verify-token. Masked ('***') on reads when set; plaintext on create/regenerate-secret.",
+    example: '***',
     nullable: true,
   })
   verifyToken!: string | null;
@@ -115,18 +124,19 @@ export class InstanceView {
   @ApiPropertyOptional({
     description:
       "Per-instance config slice passed to the adapter, or null. Fields flagged `secret` in the plugin's config schema are masked ('***') on EVERY response — including create/regenerate-secret; only the ingress secret and verifyToken are ever revealed once.",
+    example: { inboxId: 42 },
     nullable: true,
     type: Object,
   })
   config!: Record<string, unknown> | null;
 
-  @ApiProperty({ description: 'Whether ingress is accepted and dispatch is active.' })
+  @ApiProperty({ description: 'Whether ingress is accepted and dispatch is active.', example: true })
   enabled!: boolean;
 
-  @ApiProperty({ description: 'Creation timestamp.' })
+  @ApiProperty({ description: 'Creation timestamp.', example: '2026-12-01T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty({ description: 'Last update timestamp.' })
+  @ApiProperty({ description: 'Last update timestamp.', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 
   @ApiProperty({

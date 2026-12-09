@@ -25,7 +25,11 @@ export class CreatePhonebookGroupDto {
 }
 
 export class UpdatePhonebookGroupDto {
-  @ApiPropertyOptional({ description: 'Group name', maxLength: NAME_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Group name (unique per owner; trimmed on save)',
+    maxLength: NAME_MAX_LENGTH,
+    example: 'Pelanggan VIP',
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -34,24 +38,28 @@ export class UpdatePhonebookGroupDto {
 }
 
 export class PhonebookGroupResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Group ID', example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Group name', example: 'Pelanggan VIP' })
   name!: string;
 
-  @ApiProperty({ description: 'Contacts currently in the group' })
+  @ApiProperty({ description: 'Contacts currently in the group', example: 42 })
   contactCount!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 }
 
 export class CreatePhonebookContactDto {
-  @ApiPropertyOptional({ description: 'Contact name (the {name} variable)', maxLength: NAME_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Contact name (fills the {{name}} variable)',
+    maxLength: NAME_MAX_LENGTH,
+    example: 'Budi Santoso',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NAME_MAX_LENGTH)
@@ -63,15 +71,21 @@ export class CreatePhonebookContactDto {
   phone!: string;
 
   @ApiPropertyOptional({
-    description: 'Template variables, e.g. { var1: "Jakarta" }',
+    description:
+      'Template variables stored with the contact. When sending to this contact, each key fills the matching {{key}} placeholder in the message — ' +
+      'e.g. { customer: "Budi Santoso", status: "Lunas" } fills {{customer}} and {{status}}. Positional keys var1, var2, … come from pipe/spreadsheet imports.',
     type: 'object',
     additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
   })
   @IsOptional()
   @IsObject()
   variables?: Record<string, string>;
 
-  @ApiPropertyOptional({ description: 'Group to file the contact under' })
+  @ApiPropertyOptional({
+    description: 'Group to file the contact under',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   groupId?: string;
@@ -97,28 +111,41 @@ export class CreatePhonebookContactsDto {
 }
 
 export class UpdatePhonebookContactDto {
-  @ApiPropertyOptional({ description: 'Contact name', maxLength: NAME_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Contact name (fills the {{name}} variable)',
+    maxLength: NAME_MAX_LENGTH,
+    example: 'Budi Santoso',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NAME_MAX_LENGTH)
   name?: string;
 
-  @ApiPropertyOptional({ description: 'Phone number in any spelling; normalized server-side' })
+  @ApiPropertyOptional({
+    description: 'Phone number in any spelling; normalized server-side under countryCode',
+    example: '081234567890',
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   phone?: string;
 
   @ApiPropertyOptional({
-    description: 'Replacement template variables',
+    description:
+      'Replacement template variables (the whole map is replaced). Keys fill {{key}} placeholders when sending to this contact.',
     type: 'object',
     additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
   })
   @IsOptional()
   @IsObject()
   variables?: Record<string, string>;
 
-  @ApiPropertyOptional({ description: 'Group id, or null to ungroup', nullable: true })
+  @ApiPropertyOptional({
+    description: 'Group id, or null to ungroup',
+    nullable: true,
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   groupId?: string | null;
@@ -131,7 +158,10 @@ export class UpdatePhonebookContactDto {
 }
 
 export class ImportPhonebookContactsDto {
-  @ApiPropertyOptional({ description: 'Group every imported contact is filed under' })
+  @ApiPropertyOptional({
+    description: 'Group every imported contact is filed under',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   groupId?: string;
@@ -144,80 +174,93 @@ export class ImportPhonebookContactsDto {
 }
 
 export class PhonebookContactResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Contact ID', example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Contact name (fills the {{name}} variable)', example: 'Budi Santoso' })
   name!: string;
 
-  @ApiProperty({ description: 'Normalized international digits' })
+  @ApiProperty({ description: 'Normalized international digits', example: '6281234567890' })
   phone!: string;
 
-  @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
+  @ApiProperty({
+    description: 'Stored template variables; keys fill {{key}} placeholders when sending to this contact',
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
+  })
   variables!: Record<string, string>;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Group the contact is filed under; null when ungrouped',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   groupId!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 }
 
 export class PhonebookContactListResponseDto {
-  @ApiProperty({ type: [PhonebookContactResponseDto] })
+  @ApiProperty({ type: [PhonebookContactResponseDto], description: 'Contacts on this page, newest first' })
   data!: PhonebookContactResponseDto[];
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Total contacts matching the filters, across all pages', example: 128 })
   total!: number;
 }
 
 export class PhonebookImportErrorDto {
-  @ApiProperty({ description: 'The phone as supplied' })
+  @ApiProperty({ description: 'The phone as supplied', example: '08abc' })
   phone!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Why this row could not be created', example: 'Invalid phone number' })
   reason!: string;
 }
 
 export class PhonebookCreateContactsResultDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Contacts created', example: 95 })
   created!: number;
 
-  @ApiProperty({ description: 'Duplicates (same normalized phone) skipped' })
+  @ApiProperty({ description: 'Duplicates (same normalized phone) skipped', example: 3 })
   skipped!: number;
 
-  @ApiProperty({ type: [PhonebookImportErrorDto] })
+  @ApiProperty({ type: [PhonebookImportErrorDto], description: 'Rows that could not be created, with the reason each' })
   errors!: PhonebookImportErrorDto[];
 }
 
 export class ImportFromWhatsAppDto {
-  @ApiProperty({ description: 'Connected session whose WhatsApp address book is imported' })
+  @ApiProperty({ description: 'Connected session whose WhatsApp address book is imported', example: 'my-session' })
   @IsString()
   @IsNotEmpty()
   sessionId!: string;
 }
 
 export class PhonebookWhatsAppImportResultDto {
-  @ApiProperty({ description: 'New phonebook contacts created' })
+  @ApiProperty({ description: 'New phonebook contacts created', example: 87 })
   created!: number;
 
   @ApiProperty({
     description:
       'Candidates skipped: already in the phonebook (same normalized phone, never overwritten) or without a dialable number',
+    example: 12,
   })
   skipped!: number;
 
   @ApiProperty({
     description: 'WhatsApp address-book contacts considered (isMyContact only); created + skipped = total',
+    example: 99,
   })
   total!: number;
 
   @ApiProperty({
     description:
       'Name of the source session the contacts came from; created contacts carry it as their waSource variable',
+    example: 'my-session',
   })
   sessionName!: string;
 }

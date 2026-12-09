@@ -19,7 +19,8 @@ export class CreateSessionDto {
   @ApiPropertyOptional({
     description:
       'Session configuration options. Set autoRejectCalls (boolean, default false) to ' +
-      'automatically reject incoming calls — the call.received event is still emitted.',
+      'automatically reject incoming calls — the call.received event is still emitted. ' +
+      'Stored with the session but never echoed back in API responses.',
     example: { autoReconnect: true },
   })
   @IsOptional()
@@ -32,6 +33,7 @@ export class CreateSessionDto {
       '"http://user:pass@host" allowed). Must be a REAL, REACHABLE proxy — an unreachable value ' +
       'silently blocks the WhatsApp WebSocket (no QR is ever delivered) and the session start times ' +
       'out (~30s → 504 Gateway Timeout). Leave unset unless your network cannot reach WhatsApp directly.',
+    example: 'http://proxy.example.com:8080',
   })
   @IsOptional()
   @IsString()
@@ -53,7 +55,7 @@ export class CreateSessionDto {
   proxyUrl?: string;
 
   @ApiPropertyOptional({
-    description: 'Proxy type',
+    description: 'Proxy type; must match the proxyUrl scheme when both are sent',
     enum: ['http', 'https', 'socks4', 'socks5'],
     example: 'http',
   })

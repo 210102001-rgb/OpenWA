@@ -1,5 +1,6 @@
 import { Controller, Get, Optional } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../queue/queue-names';
@@ -105,8 +106,18 @@ export class InfraStatusController {
 
   @Get('status')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Get infrastructure status' })
+  @ApiOperation({
+    summary: 'Get infrastructure status',
+    description:
+      'Live deployment status for the Infrastructure page: database connectivity (actively probed with SELECT 1 on both connections), Redis and webhook-queue state, storage backend, engine details (including the WhatsApp Web build for whatsapp-web.js), which backends are the bundled built-in containers, and which dashboard-editable settings are pinned by a higher env layer. Degraded dependencies report as disconnected in the 200 body rather than failing the request. Requires an unscoped admin key.',
+  })
   @ApiResponse({ status: 200, description: 'Infrastructure status' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   async getStatus(): Promise<InfraStatus> {
     // Active DB liveness probe (SELECT 1) on both connections in parallel — not just isInitialized,
     // which stays true after a Postgres backend dies until an explicit .destroy() (see probeDbConnected).
@@ -236,23 +247,47 @@ export class InfraStatusController {
 
   @Get('engines')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Get available WhatsApp engines' })
+  @ApiOperation({
+    summary: 'Get available WhatsApp engines',
+    description:
+      'Lists the engines this build can run (id, name, enabled flag, feature list) for the engine picker. Requires an unscoped admin key.',
+  })
   @ApiResponse({ status: 200, description: 'List of available engines' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   getEngines(): Array<{ id: string; name: string; enabled: boolean; features: string[] }> {
     return this.engineFactory.getAvailableEngines();
   }
 
   @Get('engines/current')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Get current active engine' })
+  @ApiOperation({
+    summary: 'Get current active engine',
+    description:
+      'Returns the engine type the running process is configured with. Changing it takes a config save plus restart. Requires an unscoped admin key.',
+  })
   @ApiResponse({ status: 200, description: 'Current engine info' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   getCurrentEngine(): { engineType: string } {
     return { engineType: this.engineFactory.getCurrentEngine() };
   }
 
   @Get('health')
   @Public()
-  @ApiOperation({ summary: 'Health check endpoint' })
+  @ApiOperation({
+    summary: 'Health check endpoint',
+    description:
+      'Public liveness ping for the infrastructure surface: returns ok plus a timestamp whenever the process can answer. For dependency-aware probes use /health/ready.',
+  })
   @ApiResponse({ status: 200, description: 'Server is healthy' })
   healthCheck(): { status: string; timestamp: string } {
     return {

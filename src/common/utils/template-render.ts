@@ -16,6 +16,18 @@
 const PLACEHOLDER_PATTERN = /\{\{\s*([\w.-]+)\s*\}\}|\{(\w+)\}/g;
 
 /**
+ * Shared OpenAPI wording for template variables, reused by the send/bulk/phonebook DTOs so the
+ * Swagger docs describe one syntax everywhere. Keep in sync with renderTemplate's behavior:
+ * canonical `{{key}}`, legacy `{key}`, missing keys left literal.
+ */
+export const TEMPLATE_VARIABLES_DOC =
+  'Template variables: write {{key}} in the text (canonical double-brace syntax; the legacy single-brace {key} is still substituted). ' +
+  'Each recipient supplies its own values — from the per-message `variables` map, from pipe targets (number|name|var1|var2), ' +
+  'or from spreadsheet/Phonebook columns (every extra header becomes a named variable, so a `status` column fills {{status}}). ' +
+  'Example: text "Hi {{customer}}, status anda {{status}}" with variables { customer: "Budi", status: "Lunas" } is sent as "Hi Budi, status anda Lunas". ' +
+  'A placeholder whose key has no value is sent literally ({{status}} stays {{status}}), so missing variables stay visible instead of silently blanking.';
+
+/**
  * Render a template body by replacing `{{key}}` (canonical) or `{key}` (legacy) placeholders with
  * `vars[key]`.
  *

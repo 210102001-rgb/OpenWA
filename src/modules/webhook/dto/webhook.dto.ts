@@ -126,13 +126,14 @@ export class CreateWebhookDto {
 }
 
 export class UpdateWebhookDto {
-  @ApiPropertyOptional({ description: 'Webhook URL' })
+  @ApiPropertyOptional({ description: 'Webhook URL to receive events', example: 'https://your-server.com/webhook' })
   @IsOptional()
   @IsUrl({ require_tld: false })
   url?: string;
 
   @ApiPropertyOptional({
     description: "Event types to subscribe to. '*' subscribes to all events.",
+    example: ['message.received', 'session.status'],
     enum: [...WEBHOOK_EVENTS, '*'],
     type: String,
     isArray: true,
@@ -144,13 +145,19 @@ export class UpdateWebhookDto {
   @IsIn([...WEBHOOK_EVENTS, '*'], { each: true })
   events?: string[];
 
-  @ApiPropertyOptional({ description: 'Secret key for HMAC signature' })
+  @ApiPropertyOptional({
+    description: 'Secret key for HMAC signature verification; an empty string clears signing',
+    example: 'your-secret-key',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(255)
   secret?: string;
 
-  @ApiPropertyOptional({ description: 'Custom headers' })
+  @ApiPropertyOptional({
+    description: 'Custom headers to include in webhook requests',
+    example: { 'X-Custom-Header': 'value' },
+  })
   @IsOptional()
   @IsHeaderMap()
   headers?: Record<string, string>;
@@ -160,13 +167,13 @@ export class UpdateWebhookDto {
   @IsValidWebhookFilters()
   filters?: WebhookFilters | null;
 
-  @ApiPropertyOptional({ description: 'Enable/disable webhook' })
+  @ApiPropertyOptional({ description: 'Enable or pause webhook deliveries', example: true })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
   active?: boolean;
 
-  @ApiPropertyOptional({ description: 'Retry count' })
+  @ApiPropertyOptional({ description: 'Number of retry attempts on failure', example: 3, minimum: 0, maximum: 5 })
   @ToStrictNumber()
   @IsOptional()
   @IsInt()
@@ -186,19 +193,19 @@ export class UpdateWebhookDto {
  */
 export class WebhookResponseDto {
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Webhook ID', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   id!: string;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Owning session ID', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   sessionId!: string;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Receiver URL events are POSTed to', example: 'https://your-server.com/webhook' })
   url!: string;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Subscribed event types', example: ['message.received', 'session.status'] })
   events!: string[];
 
   @Expose()
@@ -206,23 +213,26 @@ export class WebhookResponseDto {
   filters?: WebhookFilters | null;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Whether deliveries are enabled', example: true })
   active!: boolean;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Retry attempts after a failed delivery', example: 3 })
   retryCount!: number;
 
   @Expose()
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'When the webhook last fired; null if it never has',
+    example: '2026-12-09T03:00:00.000Z',
+  })
   lastTriggeredAt?: Date | null;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation timestamp', example: '2026-12-01T03:00:00.000Z' })
   createdAt!: Date;
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update timestamp', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 
   static fromEntity(entity: Webhook): WebhookResponseDto {

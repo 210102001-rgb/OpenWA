@@ -68,6 +68,7 @@ import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../util
 import { buildSendFollowUp, validateSendFollowUp } from '../utils/sfcForms';
 import { BATCH_POLL_INTERVAL_MS, nextBatchPollDecision, nextConsecutiveErrors } from '../utils/batchPoll';
 import { formatPhoneForDisplay } from '../utils/formatPhone';
+import { missingVariables, variablesFromContacts, variablesFromPipeInput } from '../utils/templateVariables';
 import './Send.css';
 
 type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'waContacts' | 'import' | 'spreadsheet';
@@ -296,6 +297,34 @@ export function Send() {
   const selectedPoll = pollTemplates.find(poll => poll.id === pollTemplateId);
   const totalContacts = allContactsQuery.data?.total ?? 0;
   const contactResults = contactResultsQuery.data?.data ?? [];
+  // Template variables the selected targets can fill (null = basis unknown, e.g. a
+  // spreadsheet whose columns live server-side). Drives the variable chips and the
+  // "will be sent literally" warning under the message box.
+  const availableVariables = useMemo<string[] | null>(() => {
+    if (targetKind === 'input') return variablesFromPipeInput(inputText);
+    if (targetKind === 'contact') {
+      const selected = contactResults.filter(contact => selectedContactIds.includes(contact.id));
+      return selected.length > 0 ? variablesFromContacts(selected) : null;
+    }
+    if (targetKind === 'waContacts') return selectedWaContactIds.length > 0 ? ['name'] : null;
+    return null;
+  }, [targetKind, inputText, contactResults, selectedContactIds, selectedWaContactIds]);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const insertVariable = (key: string) => {
+    const placeholder = `{{${key}}}`;
+    const el = messageRef.current;
+    if (!el) {
+      setMessageText(prev => prev + placeholder);
+      return;
+    }
+    const start = el.selectionStart ?? messageText.length;
+    const end = el.selectionEnd ?? messageText.length;
+    setMessageText(messageText.slice(0, start) + placeholder + messageText.slice(end));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + placeholder.length, start + placeholder.length);
+    });
+  };
   const scheduledLoading = scheduledQueries.some(query => query.isLoading);
   const templatesError = templateQueries.some(query => query.isError);
   const scheduledError = scheduledQueries.some(query => query.isError);
@@ -1591,6 +1620,7 @@ export function Send() {
               <label htmlFor="send-message">{t('send.message')}</label>
               <textarea
                 id="send-message"
+                ref={messageRef}
                 value={messageText}
                 onChange={event => setMessageText(event.target.value)}
                 placeholder={t('send.messagePlaceholder')}
@@ -1598,6 +1628,32 @@ export function Send() {
                 disabled={!canWrite}
               />
               <p className="send-hint">{t('send.variablesHint')}</p>
+              {availableVariables && availableVariables.length > 0 && (
+                <div className="send-variable-chips" aria-label={t('send.variablesAvailable')}>
+                  <span>{t('send.variablesAvailable')}</span>
+                  {availableVariables.map(key => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="send-variable-chip"
+                      onClick={() => insertVariable(key)}
+                      disabled={!canWrite}
+                    >
+                      {`{{${key}}}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {missingVariables(messageText, availableVariables).length > 0 && (
+                <p className="send-variable-warning" role="alert">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  {t('send.variablesMissing', {
+                    vars: missingVariables(messageText, availableVariables)
+                      .map(key => `{{${key}}}`)
+                      .join(', '),
+                  })}
+                </p>
+              )}
             </div>
           )}
 
@@ -1632,6 +1688,26 @@ export function Send() {
                       .filter(Boolean)
                       .join('\n\n')}
                   </pre>
+                  {missingVariables(
+                    [selectedTemplate.header, selectedTemplate.body, selectedTemplate.footer]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                    availableVariables,
+                  ).length > 0 && (
+                    <p className="send-variable-warning" role="alert">
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      {t('send.variablesMissing', {
+                        vars: missingVariables(
+                          [selectedTemplate.header, selectedTemplate.body, selectedTemplate.footer]
+                            .filter(Boolean)
+                            .join('\n\n'),
+                          availableVariables,
+                        )
+                          .map(key => `{{${key}}}`)
+                          .join(', '),
+                      })}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

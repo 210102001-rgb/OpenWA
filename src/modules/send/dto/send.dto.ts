@@ -20,6 +20,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
+import { TEMPLATE_VARIABLES_DOC } from '../../../common/utils/template-render';
 
 const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,16 +32,24 @@ export class SendTargetDto {
   @IsNotEmpty()
   phone!: string;
 
-  @ApiPropertyOptional({ description: 'Recipient name (the {name} variable)', maxLength: 100 })
+  @ApiPropertyOptional({
+    description: 'Recipient name (fills the {{name}} variable)',
+    maxLength: 100,
+    example: 'Budi Santoso',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   name?: string;
 
   @ApiPropertyOptional({
-    description: 'Template variables, e.g. { var1: "Jakarta" } (Fonnte number|name|var1 parts)',
+    description:
+      'Template variable values for this recipient: each key fills the matching {{key}} placeholder in the message. ' +
+      'Positional Fonnte parts (number|name|var1|var2) arrive as var1, var2, …; named keys such as customer/status come from spreadsheet or Phonebook columns. ' +
+      TEMPLATE_VARIABLES_DOC,
     type: 'object',
     additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
   })
   @IsOptional()
   @IsObject()
@@ -48,13 +57,23 @@ export class SendTargetDto {
 }
 
 export class SendPollDto {
-  @ApiProperty({ description: 'Poll question (Fonnte "Message")', maxLength: 255 })
+  @ApiProperty({
+    description: 'Poll question (Fonnte "Message"); supports {{key}} placeholders per recipient',
+    maxLength: 255,
+    example: 'Seberapa puas anda dengan layanan kami?',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
   name!: string;
 
-  @ApiProperty({ description: 'Poll choices (Fonnte "Choice 1..12")', type: [String], minItems: 2, maxItems: 12 })
+  @ApiProperty({
+    description: 'Poll choices (Fonnte "Choice 1..12"); each choice supports {{key}} placeholders',
+    type: [String],
+    minItems: 2,
+    maxItems: 12,
+    example: ['Sangat puas', 'Puas', 'Kurang puas'],
+  })
   @IsArray()
   @ArrayMinSize(2)
   @ArrayMaxSize(12)
@@ -71,25 +90,37 @@ export class SendPollDto {
 }
 
 export class SendMessageDto {
-  @ApiProperty({ description: 'Where the message comes from', enum: ['input', 'template', 'poll'] })
+  @ApiProperty({
+    description:
+      'Where the message comes from: input (inline text), template (stored text template), poll (stored or inline poll)',
+    enum: ['input', 'template', 'poll'],
+    example: 'input',
+  })
   @IsIn(['input', 'template', 'poll'])
   source!: 'input' | 'template' | 'poll';
 
   @ApiPropertyOptional({
-    description: 'Message text (source input; caption when a file is attached). Supports {name}/{var1}.',
+    description: `Message text (source input; caption when a file is attached). ${TEMPLATE_VARIABLES_DOC}`,
     maxLength: 4096,
+    example: 'Hi {{customer}}, status anda {{status}}',
   })
   @IsOptional()
   @IsString()
   @MaxLength(4096)
   text?: string;
 
-  @ApiPropertyOptional({ description: 'Text template id (source template)' })
+  @ApiPropertyOptional({
+    description: 'Text template id (source template)',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   templateId?: string;
 
-  @ApiPropertyOptional({ description: 'Poll template id (source poll)' })
+  @ApiPropertyOptional({
+    description: 'Poll template id (source poll)',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   pollTemplateId?: string;
@@ -105,25 +136,31 @@ export class SendFileDto {
   @ApiProperty({
     description: 'File origin: a URL, or a PDF generated from text (Fonnte ImakePDF)',
     enum: ['url', 'pdf'],
+    example: 'pdf',
   })
   @IsIn(['url', 'pdf'])
   source!: 'url' | 'pdf';
 
-  @ApiPropertyOptional({ description: 'Media/document URL (source url); type is picked by extension' })
+  @ApiPropertyOptional({
+    description: 'Media/document URL (source url); type is picked by extension',
+    example: 'https://example.com/report.pdf',
+  })
   @IsOptional()
   @IsString()
   url?: string;
 
   @ApiPropertyOptional({
-    description: 'Text rendered into the PDF (source pdf; defaults to the message text). Supports {name}/{var1}.',
+    description:
+      'Text rendered into the PDF (source pdf; defaults to the message text). Supports template variables such as {{name}} per recipient.',
     maxLength: 20000,
+    example: 'Invoice for {{customer}} — status: {{status}}',
   })
   @IsOptional()
   @IsString()
   @MaxLength(20000)
   pdfText?: string;
 
-  @ApiPropertyOptional({ description: 'Filename for documents/PDFs', maxLength: 255 })
+  @ApiPropertyOptional({ description: 'Filename for documents/PDFs', maxLength: 255, example: 'invoice.pdf' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -136,9 +173,10 @@ export class SendScheduleDto {
   at!: string;
 
   @ApiPropertyOptional({
-    description: 'Fonnte "Type Schedule: Split" window in minutes (0–10080)',
+    description: 'Fonnte "Type Schedule: Split" window in minutes (0–10080): sends are spread across [at, at + window]',
     minimum: 0,
     maximum: 10080,
+    example: 60,
   })
   @IsOptional()
   @ToStrictNumber()
@@ -149,13 +187,17 @@ export class SendScheduleDto {
 }
 
 export class RecurringSpecDto {
-  @ApiProperty({ description: 'Recurring schedule name (unique per owner)', maxLength: 100 })
+  @ApiProperty({
+    description: 'Recurring schedule name (unique per owner)',
+    maxLength: 100,
+    example: 'Pengingat tagihan bulanan',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
 
-  @ApiProperty({ description: 'Repeat period', enum: ['daily', 'weekly', 'monthly', 'annually'] })
+  @ApiProperty({ description: 'Repeat period', enum: ['daily', 'weekly', 'monthly', 'annually'], example: 'monthly' })
   @IsIn(['daily', 'weekly', 'monthly', 'annually'])
   period!: 'daily' | 'weekly' | 'monthly' | 'annually';
 
@@ -173,7 +215,12 @@ export class RecurringSpecDto {
   @Max(6, { each: true })
   daysOfWeek?: number[];
 
-  @ApiPropertyOptional({ description: 'Monthly: day of month 1–31 (clamped to month length)', minimum: 1, maximum: 31 })
+  @ApiPropertyOptional({
+    description: 'Monthly: day of month 1–31 (clamped to month length)',
+    minimum: 1,
+    maximum: 31,
+    example: 1,
+  })
   @IsOptional()
   @ToStrictNumber()
   @IsInt()
@@ -218,8 +265,10 @@ export class SendFollowUpDto {
   delayHours!: number;
 
   @ApiProperty({
-    description: 'Follow-up message text. Supports {name}/{var1} per recipient.',
+    description:
+      'Follow-up message text. Supports template variables ({{key}}) per recipient, same values as the main send.',
     maxLength: 4096,
+    example: 'Hi {{customer}}, status anda masih {{status}} — ada yang bisa kami bantu?',
   })
   @IsString()
   @IsNotEmpty()
@@ -228,19 +277,19 @@ export class SendFollowUpDto {
 }
 
 export class WaGroupTargetDto {
-  @ApiProperty({ description: 'Session whose WhatsApp group supplies the participants' })
+  @ApiProperty({ description: 'Session whose WhatsApp group supplies the participants', example: 'my-session' })
   @IsString()
   @IsNotEmpty()
   sessionId!: string;
 
-  @ApiProperty({ description: 'WhatsApp group id (e.g. 120363000000000000@g.us)' })
+  @ApiProperty({ description: 'WhatsApp group id (e.g. 120363000000000000@g.us)', example: '120363000000000000@g.us' })
   @IsString()
   @IsNotEmpty()
   groupId!: string;
 }
 
 export class WaContactsTargetDto {
-  @ApiProperty({ description: 'Session whose WhatsApp contacts supply the recipients' })
+  @ApiProperty({ description: 'Session whose WhatsApp contacts supply the recipients', example: 'my-session' })
   @IsString()
   @IsNotEmpty()
   sessionId!: string;
@@ -248,6 +297,7 @@ export class WaContactsTargetDto {
   @ApiProperty({
     description: 'WhatsApp contact ids from that session (e.g. 6281234567890@c.us), 1–10000',
     type: [String],
+    example: ['628123456789@c.us'],
   })
   @IsArray()
   @ArrayMinSize(1)
@@ -258,7 +308,11 @@ export class WaContactsTargetDto {
 }
 
 export class UnifiedSendDto {
-  @ApiProperty({ description: 'Sending sessions (devices), 1–20', type: [String] })
+  @ApiProperty({
+    description: 'Sending sessions (devices), 1–20; recipients are distributed across them',
+    type: [String],
+    example: ['my-session'],
+  })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(20)
@@ -266,35 +320,53 @@ export class UnifiedSendDto {
   sessionIds!: string[];
 
   @ApiPropertyOptional({
-    description: 'Per-session send weights for distribution (default 1 each)',
+    description:
+      'Per-session send weights for distribution (default 1 each); a weight of 2 sends that session roughly twice the share',
     type: 'object',
     additionalProperties: { type: 'number' },
+    example: { 'my-session': 2, 'backup-session': 1 },
   })
   @IsOptional()
   @IsObject()
   sessionWeights?: Record<string, number>;
 
   @ApiProperty({
-    description: 'Where recipients come from',
+    description:
+      "Where recipients come from: input (explicit targets), contacts (Phonebook contact ids), group (a Phonebook group), waGroup (a WhatsApp group's participants), waContacts (a session's WhatsApp contacts), spreadsheet (a public sheet/CSV URL)",
     enum: ['input', 'contacts', 'group', 'waGroup', 'waContacts', 'spreadsheet'],
+    example: 'input',
   })
   @IsIn(['input', 'contacts', 'group', 'waGroup', 'waContacts', 'spreadsheet'])
   targetSource!: 'input' | 'contacts' | 'group' | 'waGroup' | 'waContacts' | 'spreadsheet';
 
-  @ApiPropertyOptional({ description: 'Explicit recipients (targetSource input)', type: [SendTargetDto] })
+  @ApiPropertyOptional({
+    description: 'Explicit recipients (targetSource input); each target may carry its own `variables` map',
+    type: [SendTargetDto],
+    example: [
+      { phone: '081234567890', name: 'Budi Santoso', variables: { customer: 'Budi Santoso', status: 'Lunas' } },
+    ],
+  })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SendTargetDto)
   targets?: SendTargetDto[];
 
-  @ApiPropertyOptional({ description: 'Phonebook contact ids (targetSource contacts)', type: [String] })
+  @ApiPropertyOptional({
+    description:
+      'Phonebook contact ids (targetSource contacts); each contact supplies {{name}} plus its stored variables (e.g. {{customer}}, {{status}})',
+    type: [String],
+    example: ['b1c2d3e4-f5a6-7890-bcde-f01234567890'],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   contactIds?: string[];
 
-  @ApiPropertyOptional({ description: 'Phonebook group id (targetSource group)' })
+  @ApiPropertyOptional({
+    description: 'Phonebook group id (targetSource group); members supply {{name}} plus their stored variables',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   @IsOptional()
   @IsString()
   groupId?: string;
@@ -315,7 +387,11 @@ export class UnifiedSendDto {
   waContacts?: WaContactsTargetDto;
 
   @ApiPropertyOptional({
-    description: 'Public Google Sheets URL or direct https CSV URL (targetSource spreadsheet)',
+    description:
+      'Public Google Sheets URL or direct https CSV URL (targetSource spreadsheet). ' +
+      'Columns: `name` and `phone` identify the recipient; every extra header becomes a named template variable — ' +
+      'a `customer` column fills {{customer}}, a `status` column fills {{status}}. Headerless pipe rows (number|name|var1|var2) fill {{name}}, {{var1}}, {{var2}} positionally.',
+    example: 'https://docs.google.com/spreadsheets/d/1AbC2dEf3GhI4jKlMnOpQrStUvWxYz/edit',
   })
   @IsOptional()
   @IsString()
@@ -338,7 +414,7 @@ export class UnifiedSendDto {
   @Type(() => SendFileDto)
   file?: SendFileDto;
 
-  @ApiPropertyOptional({ description: 'Max recipients after dedupe (Fonnte Limitation)', minimum: 1 })
+  @ApiPropertyOptional({ description: 'Max recipients after dedupe (Fonnte Limitation)', minimum: 1, example: 500 })
   @IsOptional()
   @ToStrictNumber()
   @IsInt()
@@ -349,6 +425,7 @@ export class UnifiedSendDto {
     description: 'Delay between messages in ms (Fonnte Delay; default 3000)',
     minimum: 1000,
     maximum: 600000,
+    example: 3000,
   })
   @IsOptional()
   @ToStrictNumber()
@@ -361,6 +438,7 @@ export class UnifiedSendDto {
     description: 'Upper bound of the random delay (Fonnte "Delay To"); must be ≥ delayMs',
     minimum: 1000,
     maximum: 600000,
+    example: 5000,
   })
   @IsOptional()
   @ToStrictNumber()
@@ -369,7 +447,11 @@ export class UnifiedSendDto {
   @Max(600000)
   delayToMs?: number;
 
-  @ApiPropertyOptional({ description: 'Fonnte "Typing": show a typing indicator before each send', default: false })
+  @ApiPropertyOptional({
+    description: 'Fonnte "Typing": show a typing indicator before each send',
+    default: false,
+    example: false,
+  })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
@@ -413,14 +495,17 @@ export class CreateRecurringScheduleDto extends RecurringSpecDto {
 }
 
 export class UpdateRecurringScheduleDto {
-  @ApiPropertyOptional({ description: 'Schedule name', maxLength: 100 })
+  @ApiPropertyOptional({ description: 'Schedule name', maxLength: 100, example: 'Pengingat tagihan' })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name?: string;
 
-  @ApiPropertyOptional({ description: 'Enable or disable the schedule (re-enabling recomputes nextRunAt)' })
+  @ApiPropertyOptional({
+    description: 'Enable or disable the schedule (re-enabling recomputes nextRunAt)',
+    example: false,
+  })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
@@ -428,93 +513,144 @@ export class UpdateRecurringScheduleDto {
 }
 
 export class UnifiedSendBatchDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Session this batch sends from', example: 'my-session' })
   sessionId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Bulk batch ID on that session', example: 'batch_a1b2c3d4' })
   batchId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Batch status at creation (processing or scheduled)', example: 'processing' })
   status!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'When the batch becomes due (ISO 8601); null when sending immediately',
+    example: '2026-12-10T01:00:00.000Z',
+  })
   scheduledAt!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Recipients assigned to this session', example: 120 })
   targetCount!: number;
 }
 
 export class UnifiedSendResponseDto {
-  @ApiPropertyOptional({ type: [UnifiedSendBatchDto], description: 'One batch per sending session' })
+  @ApiPropertyOptional({
+    type: [UnifiedSendBatchDto],
+    description: 'One batch per sending session (absent when a recurring schedule was created instead)',
+  })
   batches?: UnifiedSendBatchDto[];
 
-  @ApiPropertyOptional({ description: 'Set when a recurring schedule was created instead of sending now' })
+  @ApiPropertyOptional({
+    description: 'Set when a recurring schedule was created instead of sending now',
+    example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890',
+  })
   recurringScheduleId?: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Next recurring run (ISO 8601)' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Next recurring run (ISO 8601)',
+    example: '2027-01-01T02:00:00.000Z',
+  })
   nextRunAt?: string | null;
 
   @ApiPropertyOptional({
     type: [String],
     description: 'Follow-up ids created from the followUp attachment (one per session batch)',
+    example: ['b1c2d3e4-f5a6-7890-bcde-f01234567890'],
   })
   followUpIds?: string[];
 
-  @ApiProperty({ description: 'Recipients resolved (after dedupe and limitation)' })
+  @ApiProperty({ description: 'Recipients resolved (after dedupe and limitation)', example: 120 })
   totalTargets!: number;
 }
 
 export class RecurringScheduleResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Schedule ID', example: 'b1c2d3e4-f5a6-7890-bcde-f01234567890' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Schedule name (unique per owner)', example: 'Pengingat tagihan bulanan' })
   name!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Repeat period', enum: ['daily', 'weekly', 'monthly', 'annually'], example: 'monthly' })
   period!: string;
 
-  @ApiPropertyOptional({ type: [Number], nullable: true })
+  @ApiPropertyOptional({
+    type: [Number],
+    nullable: true,
+    description: 'Weekly: weekdays 0 (Sunday) – 6 (Saturday); null for other periods',
+    example: [1, 3],
+  })
   daysOfWeek!: number[] | null;
 
-  @ApiPropertyOptional({ type: Number, nullable: true })
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Monthly: day of month 1–31 (clamped to month length); null for other periods',
+    example: 1,
+  })
   dayOfMonth!: number | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Local time of day HH:mm', example: '09:00' })
   timeOfDay!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'IANA timezone the timeOfDay is read in', example: 'Asia/Jakarta' })
   timezone!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'First eligible date YYYY-MM-DD; null = no lower bound',
+    example: '2026-12-10',
+  })
   fromDate!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Last eligible date YYYY-MM-DD; null = no upper bound',
+    example: '2027-12-10',
+  })
   toDate!: string | null;
 
   @ApiPropertyOptional({ description: 'The replayed unified-send payload (detail view only)' })
   payload?: Record<string, unknown>;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Whether the schedule runs automatically', example: true })
   enabled!: boolean;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Next automatic run (ISO 8601); null when disabled or exhausted',
+    example: '2027-01-01T02:00:00.000Z',
+  })
   nextRunAt!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Last run, scheduled or manual (ISO 8601); null when never run',
+    example: '2026-12-01T02:00:00.000Z',
+  })
   lastRunAt!: string | null;
 
-  @ApiProperty({ type: [String] })
+  @ApiProperty({ type: [String], description: 'Bulk batch ids created by the last run', example: ['batch_a1b2c3d4'] })
   lastBatchIds!: string[];
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update time (ISO 8601)', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 }
 
 export class RunRecurringScheduleResponseDto {
-  @ApiProperty({ type: [String], description: 'Bulk batch ids created by this run' })
+  @ApiProperty({
+    type: [String],
+    description: 'Bulk batch ids created by this run (one per payload session)',
+    example: ['batch_a1b2c3d4'],
+  })
   batchIds!: string[];
 }

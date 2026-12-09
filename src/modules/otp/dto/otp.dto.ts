@@ -54,6 +54,7 @@ export class VerifyOtpDto {
 
   @ApiPropertyOptional({
     description: 'Idempotency key. Reusing the same key for this session is rejected (anti-replay).',
+    example: 'order-12345',
   })
   @IsOptional()
   @IsString()
@@ -74,6 +75,7 @@ export class SendOtpTextDto {
 
   @ApiPropertyOptional({
     description: 'Idempotency key. Reusing the same key for this session is rejected (anti-replay).',
+    example: 'order-12345',
   })
   @IsOptional()
   @IsString()
@@ -83,34 +85,37 @@ export class SendOtpTextDto {
 }
 
 export class GenerateOtpResponseDto {
-  @ApiProperty({ description: 'The request reached WhatsApp and an OTP was issued/sent.' })
+  @ApiProperty({ description: 'The request reached WhatsApp and an OTP was issued/sent.', example: true })
   success!: boolean;
 
-  @ApiProperty({ description: 'Human-readable result message.' })
+  @ApiProperty({ description: 'Human-readable result message.', example: 'Otp send successfully' })
   message!: string;
 
-  @ApiProperty({ description: 'The phone number the OTP was sent to.' })
+  @ApiProperty({ description: 'The phone number the OTP was sent to.', example: '628123456789' })
   phone!: string;
 
-  @ApiProperty({ description: 'OTP validity window in seconds.' })
+  @ApiProperty({ description: 'OTP validity window in seconds.', example: 300 })
   expiresInSeconds!: number;
 }
 
 export class VerifyOtpResponseDto {
-  @ApiProperty({ description: 'true when the OTP was correct and unexpired.' })
+  @ApiProperty({ description: 'true when the OTP was correct and unexpired.', example: true })
   valid!: boolean;
 
-  @ApiProperty({ description: 'The resolved PT display name, when the OTP belonged to a known source.' })
+  @ApiProperty({ description: 'Human-readable result message.', example: 'success' })
   message!: string;
 }
 
 export class SendOtpTextResponseDto {
-  @ApiProperty({ description: 'Whether the message was accepted for sending.' })
+  @ApiProperty({ description: 'Whether the message was accepted for sending.', example: true })
   success!: boolean;
 
-  @ApiProperty({ description: 'The WhatsApp message id, when the gateway accepted the send.' })
+  @ApiProperty({
+    description: 'The WhatsApp message id, when the gateway accepted the send.',
+    example: '3EB0A1B2C3D4E5F60708',
+  })
   messageId!: string | null;
 
-  @ApiProperty({ description: 'Human-readable result message.' })
+  @ApiProperty({ description: 'Human-readable result message.', example: 'message send successfully' })
   message!: string;
 }

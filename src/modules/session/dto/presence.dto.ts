@@ -40,10 +40,14 @@ export class ParticipantPresenceDto {
 }
 
 export class ChatPresenceResponseDto {
-  @ApiProperty({ example: '1234567890@c.us' })
+  @ApiProperty({ description: 'Chat the presence report belongs to.', example: '1234567890@c.us' })
   chatId!: string;
 
-  @ApiProperty({ type: [ParticipantPresenceDto] })
+  @ApiProperty({
+    description: 'Per-participant presence states from the last report.',
+    type: [ParticipantPresenceDto],
+    example: [{ id: '1234567890@c.us', state: 'composing' }],
+  })
   participants!: ParticipantPresenceDto[];
 
   @ApiPropertyOptional({ type: Number, description: 'Online member count, groups only.', example: 3 })

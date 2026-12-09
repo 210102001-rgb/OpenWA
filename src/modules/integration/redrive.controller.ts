@@ -1,5 +1,6 @@
 import { Controller, NotFoundException, Param, Post } from '@nestjs/common';
-import { ApiTags, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { CurrentApiKey, RequireRole } from '../auth/decorators/auth.decorators';
 import { type ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
 import { AuditAction } from '../audit/entities/audit-log.entity';
@@ -22,9 +23,23 @@ export class RedriveController {
   ) {}
 
   @Post(':pluginId/:instanceId/redrive')
+  @ApiOperation({
+    summary: 'Redrive dead-lettered ingress deliveries for an instance',
+    description:
+      'Re-dispatches one bounded batch (100) of the instance dead-lettered ingress deliveries through the plugin pipeline and reports how many remain — call again to drain further. Redriven deliveries can cause real downstream sends, so every batch is audited. A session-scoped admin key may only redrive instances bound inside its fence, and only rows written under the current binding; draining a deleted instance retained rows requires an unrestricted key. Admin only.',
+  })
+  @ApiParam({ name: 'pluginId', description: 'Plugin ID', example: 'chatwoot' })
+  @ApiParam({ name: 'instanceId', description: 'Instance ID', example: 'chatwoot-prod-1' })
   @ApiResponse({
     status: 201,
     description: 'One bounded batch of dead-lettered ingress deliveries re-dispatched, with remaining depth.',
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Instance not found, or outside the API key session scope',
+    type: ApiErrorResponseDto,
   })
   async redriveInstance(
     @Param('pluginId') pluginId: string,
