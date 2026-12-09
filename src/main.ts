@@ -11,6 +11,7 @@ import { AppModule, DASHBOARD_DIST, dashboardServingEnabled, dashboardBuildPrese
 import { ShutdownService } from './common/services/shutdown.service';
 import { LoggerService, LogLevel, createLogger } from './common/services/logger.service';
 import { createSwaggerConfig, exemptPublicOperations } from './config/swagger.config';
+import { swaggerUiOptions } from './config/swagger-ui-theme';
 import { registerUncaughtExceptionMonitor, registerUnhandledRejectionHandler } from './config/process-error-monitor';
 import { runBootstrapOrExit } from './config/bootstrap-fatal';
 import { resolveStorageRoot } from './config/storage-root';
@@ -324,7 +325,7 @@ async function bootstrap() {
     const config = createSwaggerConfig();
     const document = SwaggerModule.createDocument(app, config);
     exemptPublicOperations(document);
-    SwaggerModule.setup('api/docs', app, document);
+    SwaggerModule.setup('api/docs', app, document, swaggerUiOptions());
   }
 
   // Protect the Bull Board queue UI (/api/admin/queues). It is mounted by
