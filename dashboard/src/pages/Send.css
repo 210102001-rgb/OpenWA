@@ -121,6 +121,52 @@
   line-height: 1.5;
 }
 
+.send-page .send-variable-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.send-page .send-variable-chip {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.send-page .send-variable-chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}
+
+.send-page .send-variable-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.send-page .send-variable-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
+  color: var(--warning, #b45309);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.send-page .send-variable-warning svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
 .send-page .send-info {
   display: flex;
   align-items: center;
