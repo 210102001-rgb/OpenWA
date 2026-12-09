@@ -8,6 +8,7 @@ import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { User } from '../auth/entities/user.entity';
 import { Session, SessionStatus } from '../session/entities/session.entity';
 import { EmailSettingsService } from './email-settings.service';
+import { renderDisconnectAlertEmail, resolveDashboardUrl, resolveLogo } from './email-template';
 import { MailService } from './mail.service';
 
 /** How long an intentional-stop mark suppresses the alert for its disconnect transition. */
@@ -97,11 +98,11 @@ export class DisconnectAlertService {
       // server must not retry on every transition for the whole cooldown window.
       this.lastAlertAt.set(sessionId, Date.now());
 
-      const { subject, text } = this.composeEmail(session, status);
+      const { subject, text, html } = this.composeEmail(session, status, settings.alertCooldownMinutes);
       let sent = 0;
       let lastFailure: string | undefined;
       for (const recipient of recipients) {
-        const result = await this.mailService.send(recipient, subject, text);
+        const result = await this.mailService.send(recipient, subject, text, { html });
         if (result.ok) sent += 1;
         else lastFailure = result.message;
       }
@@ -154,33 +155,27 @@ export class DisconnectAlertService {
     return chosen.map(user => user.email as string);
   }
 
-  private composeEmail(session: Session, status: SessionStatus): { subject: string; text: string } {
+  private composeEmail(
+    session: Session,
+    status: SessionStatus,
+    cooldownMinutes: number,
+  ): { subject: string; text: string; html: string } {
     const now = new Date();
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const localTime = now.toLocaleString('id-ID', { timeZone });
-    const utcTime = now
-      .toISOString()
-      .replace('T', ' ')
-      .replace(/\.\d+Z$/, ' UTC');
-    const statusLabel = status === SessionStatus.FAILED ? 'gagal (failed)' : 'terputus (disconnected)';
-    const subject =
-      status === SessionStatus.FAILED
-        ? `[OpenWA] Sesi ${session.name} gagal`
-        : `[OpenWA] Sesi ${session.name} terputus`;
-    const lines = [
-      `Sesi WhatsApp "${session.name}" ${statusLabel}.`,
-      '',
-      `Nama sesi: ${session.name}`,
-      ...(session.phone ? [`Nomor WhatsApp: ${session.phone}`] : []),
-      `Status akhir: ${status}`,
-      `Waktu kejadian: ${localTime} (${timeZone}) / ${utcTime}`,
-      ...(session.lastDisconnectReason ? [`Alasan: ${session.lastDisconnectReason}`] : []),
-      '',
-      'Sesi ini memerlukan perhatian agar dapat menerima dan mengirim pesan lagi.',
-      'Buka dashboard OpenWA → menu Sessions → pilih sesi ini → Reconnect, lalu pindai ulang QR bila diminta.',
-      '',
-      'Email ini dikirim otomatis oleh OpenWA. Atur penerima dan SMTP di dashboard → Settings → Email.',
-    ];
-    return { subject, text: lines.join('\n') };
+    return renderDisconnectAlertEmail({
+      sessionName: session.name,
+      phone: session.phone,
+      status: status === SessionStatus.FAILED ? 'failed' : 'disconnected',
+      localTime: now.toLocaleString('id-ID', { timeZone }),
+      timeZone,
+      utcTime: now
+        .toISOString()
+        .replace('T', ' ')
+        .replace(/\.\d+Z$/, ' UTC'),
+      reason: session.lastDisconnectReason,
+      cooldownMinutes,
+      dashboardUrl: resolveDashboardUrl(),
+      logoCid: resolveLogo()?.cid ?? null,
+    });
   }
 }

@@ -71,11 +71,11 @@ describe('EmailSettingsController', () => {
   it('POST test returns 200 {ok:true} on success', async () => {
     const result = await controller.test({ to: 'admin@example.com' }, req);
     expect(result).toEqual({ ok: true, message: 'Email sent to admin@example.com' });
-    expect(mailService.send).toHaveBeenCalledWith(
-      'admin@example.com',
-      '[OpenWA] Email tes',
-      expect.stringContaining('email tes'),
-    );
+    const sendCalls = mailService.send.mock.calls as unknown as Array<[string, string, string, { html?: string }]>;
+    expect(sendCalls[0][0]).toBe('admin@example.com');
+    expect(sendCalls[0][1]).toBe('[Goffi Beacon] Email tes');
+    expect(sendCalls[0][2]).toContain('email tes');
+    expect(sendCalls[0][3].html).toContain('Goffi Beacon');
     expect(auditService.logInfo).toHaveBeenCalledWith(AuditAction.EMAIL_TEST_SENT, expect.anything());
   });
 

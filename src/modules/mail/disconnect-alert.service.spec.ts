@@ -79,9 +79,11 @@ describe('DisconnectAlertService', () => {
     await service.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
 
     expect(mailService.send).toHaveBeenCalledTimes(1);
-    const [to, subject, text] = mailService.send.mock.calls[0] as [string, string, string];
+    const [to, subject, text, options] = mailService.send.mock.calls[0] as [string, string, string, { html?: string }];
     expect(to).toBe('operator@example.com');
-    expect(subject).toBe('[OpenWA] Sesi toko-utama terputus');
+    expect(subject).toBe('[Goffi Beacon] Sesi toko-utama terputus');
+    expect(options.html).toContain('Goffi Beacon');
+    expect(options.html).toContain('#0085b5');
     expect(text).toContain('toko-utama');
     expect(text).toContain('6281234567890');
     expect(text).toContain('disconnected');
@@ -94,7 +96,7 @@ describe('DisconnectAlertService', () => {
   it('uses the failed subject and status on a FAILED transition', async () => {
     await service.maybeAlert(SESSION_ID, SessionStatus.FAILED);
     const [, subject, text] = mailService.send.mock.calls[0] as [string, string, string];
-    expect(subject).toBe('[OpenWA] Sesi toko-utama gagal');
+    expect(subject).toBe('[Goffi Beacon] Sesi toko-utama gagal');
     expect(text).toContain('failed');
   });
 
@@ -153,7 +155,9 @@ describe('DisconnectAlertService', () => {
 
     await service.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
     expect(mailService.send).toHaveBeenCalledTimes(1);
-    expect(mailService.send).toHaveBeenCalledWith('admin@example.com', expect.any(String), expect.any(String));
+    const sendCalls = mailService.send.mock.calls as unknown as Array<[string, string, string, { html?: string }]>;
+    expect(sendCalls[0][0]).toBe('admin@example.com');
+    expect(sendCalls[0][3].html).toContain('Goffi Beacon');
   });
 
   it('prefers scoped owners over the admin fallback', async () => {
@@ -163,7 +167,9 @@ describe('DisconnectAlertService', () => {
     ]);
     await service.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
     expect(mailService.send).toHaveBeenCalledTimes(1);
-    expect(mailService.send).toHaveBeenCalledWith('operator@example.com', expect.any(String), expect.any(String));
+    const sendCalls = mailService.send.mock.calls as unknown as Array<[string, string, string, { html?: string }]>;
+    expect(sendCalls[0][0]).toBe('operator@example.com');
+    expect(sendCalls[0][3].html).toContain('Goffi Beacon');
   });
 
   it('an intentional stop suppresses the alert, and the mark is one-shot', async () => {

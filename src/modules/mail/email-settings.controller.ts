@@ -6,6 +6,7 @@ import { AuditAction } from '../audit/entities/audit-log.entity';
 import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { EmailSettingsService } from './email-settings.service';
+import { renderTestEmail, resolveDashboardUrl, resolveLogo } from './email-template';
 import { MailService } from './mail.service';
 import {
   EmailSettingsResponseDto,
@@ -74,17 +75,12 @@ export class EmailSettingsController {
   @ApiResponse({ status: 400, description: 'Email disabled or not configured', type: TestEmailResponseDto })
   @ApiResponse({ status: 502, description: 'SMTP send failed', type: TestEmailResponseDto })
   async test(@Body() dto: TestEmailDto, @Req() req: Request): Promise<TestEmailResponseDto> {
-    const result = await this.mailService.send(
-      dto.to,
-      '[OpenWA] Email tes',
-      [
-        'Ini adalah email tes dari OpenWA.',
-        '',
-        'Jika Anda menerima email ini, pengaturan SMTP sudah benar dan alert sesi terputus dapat dikirim.',
-        '',
-        `Waktu pengiriman: ${new Date().toISOString()}`,
-      ].join('\n'),
-    );
+    const rendered = renderTestEmail({
+      sentAtIso: new Date().toISOString(),
+      dashboardUrl: resolveDashboardUrl(),
+      logoCid: resolveLogo()?.cid ?? null,
+    });
+    const result = await this.mailService.send(dto.to, rendered.subject, rendered.text, { html: rendered.html });
 
     if (!result.ok) {
       await this.auditService.logWarn(AuditAction.EMAIL_TEST_FAILED, {
