@@ -76,10 +76,16 @@ interface FetchCall {
 
 const fetchCalls: FetchCall[] = [];
 let configShouldReject = false;
+let configLoadShouldFail = false;
+let presetsShouldFail = false;
+let serverModel = CONFIG.model;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
   configShouldReject = false;
+  configLoadShouldFail = false;
+  presetsShouldFail = false;
+  serverModel = CONFIG.model;
 }
 
 function findFetchCall(method: string, path: string): FetchCall | undefined {
@@ -103,7 +109,10 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/ai/config') return Promise.resolve(jsonResponse(CONFIG));
+    if (method === 'GET' && pathname === '/api/ai/config') {
+      if (configLoadShouldFail) return Promise.resolve(jsonResponse({ message: 'config store down' }, 500));
+      return Promise.resolve(jsonResponse({ ...CONFIG, model: serverModel }));
+    }
     if (method === 'PUT' && pathname === '/api/ai/config') {
       if (configShouldReject) {
         return Promise.resolve(jsonResponse({ message: 'baseUrl resolves to a non-public address' }, 400));
@@ -119,6 +128,7 @@ function installFetchStub(): void {
       );
     }
     if (method === 'GET' && pathname === '/api/ai/presets') {
+      if (presetsShouldFail) return Promise.resolve(jsonResponse({ message: 'presets down' }, 500));
       return Promise.resolve(
         jsonResponse([
           {
@@ -350,4 +360,44 @@ test('test tab runs the pipeline and logs paginate with the Test badge', async (
   fireEvent.click(screen.getByRole('button', { name: /Next/ }));
   await screen.findByText('Page 2 of 2 (21 runs)');
   await screen.findByText('No matching knowledge');
+});
+
+test('a failed config load shows the error with Retry instead of spinning forever', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  configLoadShouldFail = true;
+  renderAi();
+
+  await screen.findByText('config store down');
+  configLoadShouldFail = false;
+  fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+
+  const keyInput = (await screen.findByLabelText('API key')) as HTMLInputElement;
+  assert.equal(keyInput.placeholder, '••••x9Yz');
+});
+
+test('a background refetch does not clobber unsaved edits', async () => {
+  const { screen, fireEvent, act } = rtl;
+  resetFetchCalls();
+  renderAi();
+
+  const modelInput = (await screen.findByLabelText('Model')) as HTMLInputElement;
+  fireEvent.change(modelInput, { target: { value: 'typed-model' } });
+
+  serverModel = 'server-changed-model';
+  await act(async () => {
+    await queryClient!.invalidateQueries();
+  });
+
+  assert.equal((screen.getByLabelText('Model') as HTMLInputElement).value, 'typed-model');
+});
+
+test('a failed presets load is surfaced with a retry, not a silently empty picker', async () => {
+  const { screen } = rtl;
+  resetFetchCalls();
+  presetsShouldFail = true;
+  renderAi();
+
+  await screen.findByText('Could not load provider presets.');
+  assert.ok(screen.getByRole('button', { name: /Retry/ }));
 });

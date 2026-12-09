@@ -83,7 +83,12 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
     }
   };
 
+  // Row actions share three mutations; while any is in flight every row action locks so a
+  // regenerate/delete/toggle cannot overlap another mutation on the same list.
+  const rowBusy = updateM.isPending || regenM.isPending || deleteM.isPending;
+
   const toggleEnabled = async (inst: InstanceView) => {
+    if (rowBusy) return;
     try {
       await updateM.mutateAsync({ instanceId: inst.instanceId, body: { enabled: !inst.enabled } });
       toast.success(t('plugins.instances.toasts.updated'), inst.instanceId);
@@ -123,9 +128,10 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
   };
 
   const runConfirm = async () => {
-    if (!confirm) return;
+    if (!confirm || rowBusy) return;
     const { type, inst } = confirm;
-    setConfirm(null);
+    // Keep the modal open while pending (spinner + locked buttons); closing first let a
+    // second regenerate/delete start from the row icons behind it.
     try {
       if (type === 'delete') {
         await deleteM.mutateAsync(inst.instanceId);
@@ -136,6 +142,7 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
         setMinted(res);
         toast.success(t('plugins.instances.toasts.secretRegenerated'), inst.instanceId);
       }
+      setConfirm(null);
     } catch (err) {
       toast.error(t('plugins.instances.toasts.actionFailed'), (err as Error).message);
     }
@@ -186,6 +193,7 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
                 <button
                   className="icon-btn"
                   onClick={() => void toggleEnabled(inst)}
+                  disabled={rowBusy}
                   title={t(`plugins.instances.actions.${inst.enabled ? 'disable' : 'enable'}`)}
                 >
                   <Power size={16} />
@@ -193,16 +201,23 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
                 <button
                   className="icon-btn"
                   onClick={() => setConfirm({ type: 'regenerate', inst })}
+                  disabled={rowBusy}
                   title={t('plugins.instances.actions.regenerate')}
                 >
                   <RefreshCw size={16} />
                 </button>
-                <button className="icon-btn" onClick={() => openEdit(inst)} title={t('plugins.instances.actions.edit')}>
+                <button
+                  className="icon-btn"
+                  onClick={() => openEdit(inst)}
+                  disabled={rowBusy}
+                  title={t('plugins.instances.actions.edit')}
+                >
                   <Pencil size={16} />
                 </button>
                 <button
                   className="icon-btn danger"
                   onClick={() => setConfirm({ type: 'delete', inst })}
+                  disabled={rowBusy}
                   title={t('plugins.instances.actions.delete')}
                 >
                   <Trash2 size={16} />
@@ -361,14 +376,19 @@ export function PluginInstances({ pluginId }: { pluginId: string }) {
           closeLabel={t('common.close')}
           footer={
             <>
-              <button className="btn-secondary" onClick={() => setConfirm(null)}>
+              <button className="btn-secondary" onClick={() => setConfirm(null)} disabled={rowBusy}>
                 {t('common.cancel')}
               </button>
               <button
                 className={confirm.type === 'delete' ? 'btn-danger' : 'btn-primary'}
                 onClick={() => void runConfirm()}
+                disabled={rowBusy}
               >
-                {t(`plugins.instances.${confirm.type}.action`)}
+                {rowBusy ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  t(`plugins.instances.${confirm.type}.action`)
+                )}
               </button>
             </>
           }

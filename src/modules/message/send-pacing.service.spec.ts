@@ -314,11 +314,13 @@ describe('send paths consult the governor', () => {
       pacing as never,
     );
 
-    await expect(service.sendText('s1', { chatId: 'c@c.us', text: 'hi' })).rejects.toBeInstanceOf(HttpException);
+    await expect(service.sendText('s1', { chatId: '628123456789@c.us', text: 'hi' })).rejects.toBeInstanceOf(
+      HttpException,
+    );
 
     // The recipient must reach the governor too: without it the cold-reachout rule has nothing to
     // classify and silently degrades to the overall cap.
-    expect(pacing.assertSendAllowed).toHaveBeenCalledWith('s1', 'c@c.us');
+    expect(pacing.assertSendAllowed).toHaveBeenCalledWith('s1', '628123456789@c.us');
     // The ordering decision, pinned: a paced-out send is never offered to plugins, so no
     // `message:sending` fires and nothing is persisted or sent.
     expect(hookManager.execute).not.toHaveBeenCalled();

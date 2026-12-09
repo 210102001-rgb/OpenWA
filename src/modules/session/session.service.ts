@@ -565,6 +565,7 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
     total: number;
     active: number;
     ready: number;
+    running: number;
     disconnected: number;
     byStatus: Record<string, number>;
     memoryUsage: { heapUsed: number; heapTotal: number; rss: number };
@@ -595,11 +596,16 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
 
     const memory = process.memoryUsage();
 
+    const ready = byStatus[SessionStatus.READY] || 0;
     return {
       total,
+      // `active` means READY (connected and able to send/receive) — the same definition
+      // /stats/overview uses. It previously counted running engines, so a qr_ready session
+      // read active=1 here and active=0 there. The engine count survives as `running`.
+      active: ready,
+      ready,
       // engines is keyed by session id; a scoped key sees only its own running engines, not the global count.
-      active: scope ? [...this.engines.keys()].filter(id => scope.includes(id)).length : this.engines.size,
-      ready: byStatus[SessionStatus.READY] || 0,
+      running: scope ? [...this.engines.keys()].filter(id => scope.includes(id)).length : this.engines.size,
       disconnected: byStatus[SessionStatus.DISCONNECTED] || 0,
       byStatus,
       memoryUsage: {

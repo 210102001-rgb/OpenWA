@@ -676,3 +676,13 @@
 .webhooks-page .toggle-status.inactive {
   color: var(--text-muted);
 }
+
+/* Compact picker-load failure note inside the create/edit modals. */
+.webhooks-page .picker-error {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.5rem 0;
+  font-size: 0.8125rem;
+  color: var(--error);
+}

@@ -18,6 +18,7 @@ import { renderTemplate } from '../../common/utils/template-render';
 import { createLogger } from '../../common/services/logger.service';
 import { SsrfBlockedError, SSRF_BLOCKED_CLIENT_MESSAGE } from '../../common/security/ssrf-guard';
 import { parseWaId } from '../../engine/identity/wa-id';
+import { isSendableChatId } from './chat-id.util';
 import { resolveFeatureFlags } from '../../config/feature-flags';
 import { LidMappingStoreService } from '../../engine/identity/lid-mapping-store.service';
 import { isUniqueConstraintError } from '../../common/utils/unique-constraint.util';
@@ -105,13 +106,27 @@ export class MessageService {
     private readonly storageService?: StorageService,
   ) {}
 
+  /**
+   * Reject a format-invalid chatId BEFORE the pacing/plugin gate and before any history
+   * row is written: a malformed target is a client error (400), not a failed send.
+   */
+  private assertValidChatId(chatId: string): void {
+    if (!isSendableChatId(chatId)) {
+      throw new BadRequestException(
+        `Invalid chatId '${chatId}': expected <phone>@c.us, <group>@g.us, <lid>@lid, or <channel>@newsletter`,
+      );
+    }
+  }
+
   async sendText(sessionId: string, dto: SendTextMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     // Asking to suppress the preview AND to attach one is a contradiction, and guessing which half
     // the caller meant would send a message they did not ask for either way.
     if (dto.linkPreview === false && dto.customLinkPreview) {
       throw new BadRequestException('linkPreview: false cannot be combined with customLinkPreview');
     }
     const finalDto = await this.applySendingGate(sessionId, 'text', dto);
+    this.assertValidChatId(finalDto.chatId);
 
     const engine = this.getEngine(sessionId);
 
@@ -254,7 +269,9 @@ export class MessageService {
   }
 
   async sendImage(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     const finalDto = await this.applySendingGate(sessionId, 'image', dto);
+    this.assertValidChatId(finalDto.chatId);
     const engine = this.getEngine(sessionId);
     const media = this.buildMediaInput(finalDto);
 
@@ -278,7 +295,9 @@ export class MessageService {
   }
 
   async sendVideo(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     const finalDto = await this.applySendingGate(sessionId, 'video', dto);
+    this.assertValidChatId(finalDto.chatId);
     const engine = this.getEngine(sessionId);
     const media = this.buildMediaInput(finalDto);
 
@@ -302,10 +321,12 @@ export class MessageService {
   }
 
   async sendAudio(sessionId: string, dto: SendAudioMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     // Label a PTT send 'voice' in the gate (not 'audio') so message:sending, message:failed, and the
     // persisted row all carry the same type for one outbound voice note — failSend and the saved row
     // already use `finalDto.ptt ? 'voice' : 'audio'`.
     const finalDto = await this.applySendingGate(sessionId, dto.ptt ? 'voice' : 'audio', dto);
+    this.assertValidChatId(finalDto.chatId);
     const engine = this.getEngine(sessionId);
     // Voice notes need a real audio codec; default to ogg/opus when the caller omits a mimetype so the
     // wire message and the persisted record agree. Resolved BEFORE buildMediaInput so its base64
@@ -335,7 +356,9 @@ export class MessageService {
   }
 
   async sendDocument(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     const finalDto = await this.applySendingGate(sessionId, 'document', dto);
+    this.assertValidChatId(finalDto.chatId);
     const engine = this.getEngine(sessionId);
     const media = this.buildMediaInput(finalDto);
 
@@ -700,7 +723,9 @@ export class MessageService {
   }
 
   async sendSticker(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+    this.assertValidChatId(dto.chatId);
     const finalDto = await this.applySendingGate(sessionId, 'sticker', dto);
+    this.assertValidChatId(finalDto.chatId);
     const engine = this.getEngine(sessionId);
     const media = this.buildMediaInput(finalDto);
 

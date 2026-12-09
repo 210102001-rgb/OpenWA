@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sessionApi, type Session } from '../services/api';
 import { useToast } from './useToast';
@@ -30,9 +30,14 @@ export function useSessionCreateForm({ onCreated, onFailed }: UseSessionCreateFo
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newSessionName, setNewSessionName] = useState('');
   const [creating, setCreating] = useState(false);
+  // Synchronous in-flight guard: the disabled Create button cannot stop the Enter handler, and
+  // two Enter presses in one tick would both read a stale `creating=false` state — the ref is
+  // set before the first await, so the second call returns immediately.
+  const creatingRef = useRef(false);
 
   const handleCreate = async () => {
-    if (!newSessionName.trim()) return;
+    if (creatingRef.current || !newSessionName.trim()) return;
+    creatingRef.current = true;
     try {
       setCreating(true);
       const newSession = await sessionApi.create(newSessionName);
@@ -45,6 +50,7 @@ export function useSessionCreateForm({ onCreated, onFailed }: UseSessionCreateFo
       toast.error(t('sessions.create.errorTitle'), msg);
       onFailed(msg);
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   };

@@ -65,6 +65,15 @@ const SESSIONS = [SESSION_QR, SESSION_STALE_ENGINE, SESSION_TIMELOCKED];
 // live page learns them from the websocket/poll. Reset in afterEach.
 let sessionRows: Session[] = SESSIONS;
 let startQueue: Session[] = [];
+// Stage-2 audit controls: transient list failures (banner clears on the next success), hung
+// create/delete requests (pending guards), and a stop response carrying a new phone (the live
+// detail modal must follow it). All reset in afterEach.
+let sessionsFailuresRemaining = 0;
+let hangCreate = false;
+let releaseCreate: (() => void) | null = null;
+let hangDelete = false;
+let releaseDelete: (() => void) | null = null;
+let stopPhone: string | null = null;
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -109,10 +118,30 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && path === '/api/sessions') return Promise.resolve(jsonResponse(sessionRows));
+    if (method === 'GET' && path === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(sessionRows));
+    }
 
     if (method === 'POST' && path === '/api/sessions') {
       const name = (body as { name?: string } | undefined)?.name ?? 'unnamed';
+      if (hangCreate) {
+        return new Promise<Response>(resolve => {
+          releaseCreate = () =>
+            resolve(
+              jsonResponse({
+                id: `sess-new-${name}`,
+                name,
+                status: 'created',
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+              }),
+            );
+        });
+      }
       return Promise.resolve(
         jsonResponse({
           id: `sess-new-${name}`,
@@ -132,6 +161,15 @@ function installFetchStub(): void {
         : Promise.resolve(jsonResponse({ message: 'not found' }, 404));
     }
     if (method === 'DELETE' && sessionIdMatch) {
+      if (hangDelete) {
+        return new Promise<Response>(resolve => {
+          releaseDelete = () => {
+            sessionRows = sessionRows.filter(row => row.id !== sessionIdMatch[1]);
+            resolve(new Response(null, { status: 204 }));
+          };
+        });
+      }
+      sessionRows = sessionRows.filter(row => row.id !== sessionIdMatch[1]);
       return Promise.resolve(new Response(null, { status: 204 }));
     }
 
@@ -170,7 +208,14 @@ function installFetchStub(): void {
       }
       const found = sessionRows.find(s => s.id === lifecycleMatch[1]);
       const base = found ?? SESSION_STALE_ENGINE;
-      return Promise.resolve(jsonResponse({ ...base, status: 'disconnected', engineLoaded: false }));
+      const updated = {
+        ...base,
+        status: 'disconnected' as const,
+        engineLoaded: false,
+        ...(lifecycleMatch[2] === 'stop' && stopPhone ? { phone: stopPhone } : {}),
+      };
+      sessionRows = sessionRows.map(row => (row.id === updated.id ? updated : row));
+      return Promise.resolve(jsonResponse(updated));
     }
 
     // Device-settings modal endpoints (Fase 3).
@@ -259,6 +304,12 @@ afterEach(() => {
   queryClient = undefined;
   sessionRows = SESSIONS;
   startQueue = [];
+  sessionsFailuresRemaining = 0;
+  hangCreate = false;
+  releaseCreate = null;
+  hangDelete = false;
+  releaseDelete = null;
+  stopPhone = null;
 });
 
 function renderSessions(): { container: HTMLElement } {
@@ -514,4 +565,104 @@ test('device settings modal PATCHes toggles and adds a quick reply through its o
     assert.ok(call, 'expected POST quick-replies');
     assert.deepEqual(call!.body, { label: 'Harga', text: 'Harga mulai 10rb' });
   });
+});
+
+test('a failed session fetch shows the error banner, and Retry clears it once the fetch succeeds', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderSessions();
+
+  // BUG-2.1: the banner used to stick forever because nothing ever cleared it.
+  await screen.findByText('sessions boom');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await screen.findByText('new-device');
+  await waitFor(() => assert.ok(!screen.queryByText('sessions boom'), 'the error banner stuck after recovery'));
+});
+
+test('the session detail modal follows live list updates instead of its click-time snapshot', async () => {
+  const { screen, fireEvent, within, waitFor } = rtl;
+  resetFetchCalls();
+  stopPhone = '15550007777';
+  renderSessions();
+
+  const card = (await screen.findByText('new-device')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'View' }));
+
+  const dialog = await screen.findByRole('dialog');
+  within(dialog).getByText('Not connected');
+
+  // Stopping the session replaces its row (new phone, disconnected). The open detail modal is
+  // derived from the list by id, so it must show the fresh values — a snapshot would keep
+  // "Not connected" and the QR-ready status forever.
+  fireEvent.click(within(card).getByRole('button', { name: 'Stop' }));
+
+  await waitFor(() => within(dialog).getByText('15550007777'));
+  within(dialog).getByText('Disconnected');
+});
+
+test('the detail modal shows session-not-found after its session is deleted', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  renderSessions();
+
+  const card = (await screen.findByText('stale-engine')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'View' }));
+  await screen.findByRole('dialog');
+
+  fireEvent.click(within(card).getByRole('button', { name: 'Delete' }));
+  const confirm = await screen.findByText(/Are you sure you want to delete session/);
+  const confirmDialog = confirm.closest('[role="dialog"]') as HTMLElement;
+  fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
+
+  await screen.findByText('Session not found');
+});
+
+test('double-clicking Delete confirm fires exactly one DELETE and disables the button while pending', async () => {
+  const { screen, fireEvent, within, waitFor } = rtl;
+  resetFetchCalls();
+  hangDelete = true;
+  renderSessions();
+
+  const card = (await screen.findByText('stale-engine')).closest('.session-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Delete' }));
+  const confirmDialog = (await screen.findByRole('dialog')) as HTMLElement;
+  const deleteButton = within(confirmDialog).getByRole('button', { name: 'Delete' });
+
+  fireEvent.click(deleteButton);
+  await waitFor(() => assert.equal((deleteButton as HTMLButtonElement).disabled, true, 'Delete stayed enabled'));
+  fireEvent.click(deleteButton);
+
+  const deleteCalls = fetchCalls.filter(c => c.method === 'DELETE');
+  assert.equal(deleteCalls.length, 1, 'a second DELETE fired while the first was in flight');
+
+  releaseDelete?.();
+  // Boolean, not assert.equal on the node: handing a live jsdom element to assert.equal makes
+  // Node inspect the cyclic React-wired DOM for the diff and hang (see the QR-modal tests).
+  await waitFor(() => assert.ok(!screen.queryByText('stale-engine'), 'the deleted session card stayed'));
+});
+
+test('pressing Enter twice in the create form fires exactly one POST', async () => {
+  const { screen, fireEvent, within, waitFor } = rtl;
+  resetFetchCalls();
+  hangCreate = true;
+  renderSessions();
+
+  await screen.findByText('new-device');
+  fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
+  const dialog = await screen.findByRole('dialog');
+  const input = within(dialog).getByPlaceholderText('e.g., marketing-bot');
+  fireEvent.change(input, { target: { value: 'enter-bot' } });
+
+  // The Create button disables while creating, but Enter bypasses it — the handler guard must
+  // stop the second submit.
+  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+
+  const createCalls = fetchCalls.filter(c => c.method === 'POST' && c.path === '/api/sessions');
+  assert.equal(createCalls.length, 1, 'Enter fired a duplicate create');
+
+  releaseCreate?.();
+  await waitFor(() => assert.ok(screen.queryByText('enter-bot')));
 });

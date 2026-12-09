@@ -3,9 +3,14 @@ import type { RefObject } from 'react';
 import type { Session } from '../services/api';
 import { useWebSocket } from './useWebSocket';
 import { createSessionFeedState, noteSessionFeedError, subscribeSessionFeed } from '../utils/sessionFeedSubscription';
+import { nextReconnectState } from '../utils/reconnectState';
 
 export interface SessionFeed {
   isConnected: boolean;
+  /** True when the socket gave up permanently — the page shows a reconnect banner (BUG-1.3). */
+  connectionFailed: boolean;
+  /** Manual retry: tears down the dead socket and opens a fresh one. */
+  reconnect: () => void;
 }
 
 export interface UseSessionFeedArgs {
@@ -14,6 +19,8 @@ export interface UseSessionFeedArgs {
   onQRCode: (event: { sessionId: string; qrCode: string }) => void;
   onSessionStatus: (event: { sessionId: string; status: string }) => void;
   onSessionRestriction?: (event: { sessionId: string }) => void;
+  /** Called when the socket reconnects after a gap, so the page can refetch what it missed. */
+  onReconnectSuccess?: () => void;
 }
 
 /**
@@ -33,6 +40,7 @@ export function useSessionFeed({
   onQRCode,
   onSessionStatus,
   onSessionRestriction,
+  onReconnectSuccess,
 }: UseSessionFeedArgs): SessionFeed {
   // Live session-feed subscription state: wildcard first, per-session fallback for scoped keys.
   const feedStateRef = useRef(createSessionFeedState());
@@ -40,7 +48,7 @@ export function useSessionFeed({
   // so the fallback runs after `subscribe` exists — the handler can't reference it directly).
   const [feedErrorFrame, setFeedErrorFrame] = useState<{ code: string } | null>(null);
 
-  const { isConnected, subscribe } = useWebSocket({
+  const { isConnected, connectionFailed, reconnect, subscribe } = useWebSocket({
     onQRCode,
     onSessionStatus,
     onSessionRestriction,
@@ -93,5 +101,25 @@ export function useSessionFeed({
     }
   }, [isConnected, sessions, subscribe]);
 
-  return { isConnected };
+  // A reconnect after a gap means status/QR pushes were missed while disconnected: ask the page
+  // to refetch so the list (and any open detail view derived from it) catches up. The first
+  // connect is not a reconnect — the page already fetched on mount.
+  const reconnectHadConnected = useRef(false);
+  const reconnectWasDisconnected = useRef(false);
+  const onReconnectSuccessRef = useRef(onReconnectSuccess);
+  useEffect(() => {
+    onReconnectSuccessRef.current = onReconnectSuccess;
+  });
+  useEffect(() => {
+    const decision = nextReconnectState({
+      isConnected,
+      hadConnected: reconnectHadConnected.current,
+      wasDisconnected: reconnectWasDisconnected.current,
+    });
+    reconnectHadConnected.current = decision.hadConnected;
+    reconnectWasDisconnected.current = decision.wasDisconnected;
+    if (decision.invalidate) onReconnectSuccessRef.current?.();
+  }, [isConnected]);
+
+  return { isConnected, connectionFailed, reconnect };
 }

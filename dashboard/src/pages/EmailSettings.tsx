@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CheckCircle2, ExternalLink, KeyRound, Loader2, Mail, Save, Send } from 'lucide-react';
 import type { EmailTestResult } from '../services/api';
@@ -39,11 +39,36 @@ export function EmailSettings() {
   const [testError, setTestError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<EmailTestResult | null>(null);
 
-  // Hydrate once per loaded settings; the save mutation seeds the cache with
-  // the stored row, which re-hydrates the form (and clears the typed password).
+  // Unsaved edits must survive a background refetch (window-focus refetch is global): hydrate
+  // only while the form is pristine. A successful save clears the flag, so the cache-seeded
+  // settings re-hydrate the form (and clear the typed password) as before.
+  const dirtyRef = useRef(false);
+  const hydratedSettingsRef = useRef<unknown>(null);
+
   useEffect(() => {
-    if (settings) setForm(emailSettingsFormFromSettings(settings));
-  }, [settings]);
+    if (!settings || settings === hydratedSettingsRef.current) return;
+    hydratedSettingsRef.current = settings;
+    if (form === null || !dirtyRef.current) setForm(emailSettingsFormFromSettings(settings));
+  }, [settings, form]);
+
+  // Error BEFORE the spinner gate: on an initial failure form/settings stay null, so checking
+  // the spinner first would spin forever with the error branch unreachable.
+  if (settingsQuery.isError && !form) {
+    return (
+      <div className="email-settings-page">
+        <PageHeader title={t('emailSettings.title')} subtitle={t('emailSettings.subtitle')} />
+        <section className="es-card">
+          <div className="es-alert error" role="alert">
+            <AlertTriangle size={18} />
+            <span>{settingsQuery.error instanceof Error ? settingsQuery.error.message : t('common.unknownError')}</span>
+            <button type="button" className="btn-secondary" onClick={() => void settingsQuery.refetch()}>
+              {t('common.retry')}
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (settingsQuery.isLoading || !form || !settings) {
     return (
@@ -56,22 +81,10 @@ export function EmailSettings() {
     );
   }
 
-  if (settingsQuery.isError) {
-    return (
-      <div className="email-settings-page">
-        <PageHeader title={t('emailSettings.title')} subtitle={t('emailSettings.subtitle')} />
-        <section className="es-card">
-          <div className="es-alert error" role="alert">
-            <AlertTriangle size={18} />
-            <span>{settingsQuery.error instanceof Error ? settingsQuery.error.message : t('common.unknownError')}</span>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  const patch = (next: Partial<EmailSettingsFormState>) =>
+  const patch = (next: Partial<EmailSettingsFormState>) => {
+    dirtyRef.current = true;
     setForm(current => (current ? { ...current, ...next } : current));
+  };
 
   // A field the environment overrides (SMTP_* / EMAIL_ENABLED) keeps its stored
   // value shadowed; say so under the field, like Infrastructure's env-pin note,
@@ -94,6 +107,7 @@ export function EmailSettings() {
     setFormError(null);
     try {
       await updateMutation.mutateAsync(buildEmailSettingsPayload(form));
+      dirtyRef.current = false;
       toast.success(t('emailSettings.toasts.saved'));
     } catch (err) {
       toast.error(
@@ -166,11 +180,12 @@ export function EmailSettings() {
               id="es-provider"
               className="es-select"
               value={form.provider}
-              onChange={event =>
+              onChange={event => {
+                dirtyRef.current = true;
                 setForm(current =>
                   current ? applyEmailProvider(current, event.target.value as EmailProviderId) : current,
-                )
-              }
+                );
+              }}
             >
               <option value="gmail">{t('emailSettings.form.providers.gmail')}</option>
               <option value="outlook">{t('emailSettings.form.providers.outlook')}</option>

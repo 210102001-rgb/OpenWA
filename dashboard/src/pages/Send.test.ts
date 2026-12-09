@@ -91,6 +91,11 @@ interface FetchCall {
 
 const fetchCalls: FetchCall[] = [];
 const downloads: string[] = [];
+// Stage-2 audit controls: transient sessions failure (gate + Retry), a batch-status endpoint
+// that always errors (bounded polling), and a failing phonebook-groups query (derived error).
+let sessionsFailuresRemaining = 0;
+let batchStatusFails = false;
+let groupsFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
@@ -119,9 +124,16 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(SESSIONS));
+    }
 
     if (method === 'GET' && pathname === '/api/phonebook/groups') {
+      if (groupsFail) return Promise.resolve(jsonResponse({ message: 'groups boom' }, 500));
       return Promise.resolve(
         jsonResponse([
           {
@@ -269,6 +281,7 @@ function installFetchStub(): void {
     }
 
     if (method === 'GET' && pathname === '/api/sessions/sess-1/messages/batch/batch-1') {
+      if (batchStatusFails) return Promise.resolve(jsonResponse({ message: 'status boom' }, 500));
       return Promise.resolve(
         jsonResponse({
           batchId: 'batch-1',
@@ -337,6 +350,9 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  batchStatusFails = false;
+  groupsFail = false;
 });
 
 function renderSend(route = '/send'): { container: HTMLElement } {
@@ -575,4 +591,60 @@ test('routes replace Message Tester with Send and the import accepts XLSX', () =
   assert.ok(!appSource.includes('/chats') && !layoutSource.includes('/chats'));
   assert.ok(sendSource.includes('accept=".xlsx,.csv,.txt"'));
   assert.ok(apiSource.includes("'/messages/send'"));
+});
+
+test('a failed sessions load shows an error with Retry instead of the no-devices state', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderSend();
+
+  await screen.findByText('Could not load sessions.');
+  assert.equal(screen.queryByText(/No sessions found/), null, 'the no-devices state showed for a load failure');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Select Target');
+});
+
+test('batch status polling stops with a message after consecutive status errors', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  batchStatusFails = true;
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.click(screen.getByRole('button', { name: /Select device/ }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Main Device/ }));
+  fireEvent.change(screen.getByPlaceholderText(/1 number per line/), {
+    target: { value: '081234567890|Budi|Jakarta' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('Type your message...'), {
+    target: { value: 'Halo {name}' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+
+  // Five consecutive error rounds (immediate poll + 2s intervals) must stop the loop and say so.
+  await screen.findByText(/Stopped checking batch status: status boom/, undefined, { timeout: 20_000 });
+  const statusCalls = () =>
+    fetchCalls.filter(call => call.method === 'GET' && call.path.includes('/messages/batch/batch-1')).length;
+  assert.equal(statusCalls(), 5, 'polling did not stop after five error rounds');
+
+  await new Promise(resolve => setTimeout(resolve, 2_500));
+  assert.equal(statusCalls(), 5, 'polling resumed after the error stop');
+});
+
+test('a failed groups query shows a retryable error in the group target instead of an empty list', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  groupsFail = true;
+  renderSend();
+
+  await screen.findByText('Select Target');
+  fireEvent.change(screen.getByLabelText(/Select Target/), { target: { value: 'group' } });
+
+  await screen.findByText('Could not load this data.');
+  groupsFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await screen.findByRole('option', { name: /VIP/ });
 });

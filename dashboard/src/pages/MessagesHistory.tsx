@@ -28,6 +28,7 @@ import {
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { ConnectionBanner } from '../components/ConnectionBanner';
 import { CustomSelect } from '../components/CustomSelect';
 import { pageWindow } from '../utils/pageWindow';
 import { shortJid } from '../utils/formatJid';
@@ -74,7 +75,10 @@ export function MessagesHistory() {
 
   // Multi-select across pages (row ids are stable UUIDs) + detail drawer + bulk confirm.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [detail, setDetail] = useState<ChatMessage | null>(null);
+  // Detail drawer target by id only: the rendered message is derived live from the fresh list
+  // below, so ack/edit/revoke/reaction updates arriving over WS show in the open drawer instead
+  // of a click-time snapshot (RISIKO-2.3).
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [confirmBulk, setConfirmBulk] = useState<BulkAction | null>(null);
 
   const limit = 25;
@@ -113,6 +117,7 @@ export function MessagesHistory() {
   });
 
   const messages: ChatMessage[] = data?.messages ?? [];
+  const detail: ChatMessage | null = detailId ? (messages.find(m => m.id === detailId) ?? null) : null;
   const total: number = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit);
 
@@ -135,11 +140,12 @@ export function MessagesHistory() {
     [queryClient, sessionId],
   );
 
-  const { isConnected, subscribe, unsubscribe } = useWebSocket({
+  const { isConnected, connectionFailed, reconnect, subscribe, unsubscribe } = useWebSocket({
     onMessage: refreshHistory,
     onMessageAck: refreshHistory,
     onMessageRevoked: refreshHistory,
     onMessageEdited: refreshHistory,
+    onMessageReaction: refreshHistory,
   });
 
   useEffect(() => {
@@ -150,6 +156,7 @@ export function MessagesHistory() {
         'message.ack',
         'message.revoked',
         'message.edited',
+        'message.reaction',
         'message.persisted',
       ]);
       return () => unsubscribe(sessionId);
@@ -171,6 +178,8 @@ export function MessagesHistory() {
     reconnectWasDisconnected.current = decision.wasDisconnected;
     if (decision.invalidate && sessionId) {
       void queryClient.invalidateQueries({ queryKey: ['messageHistory', sessionId] });
+      // The session picker rides the same gap: statuses/names may have moved while disconnected.
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
     }
   }, [isConnected, sessionId, queryClient]);
 
@@ -196,7 +205,7 @@ export function MessagesHistory() {
     setConfirmClear(false);
     setConfirmBulk(null);
     setSelectedIds(new Set());
-    setDetail(null);
+    setDetailId(null);
   };
 
   const activeFilters: ClearHistoryFilters = {
@@ -219,7 +228,7 @@ export function MessagesHistory() {
   };
 
   const handleDeleteRow = (message: ChatMessage) => {
-    if (!canWrite) return;
+    if (!canWrite || clearMutation.isPending) return;
     clearMutation.mutate(
       { ids: [message.id] },
       {
@@ -231,7 +240,7 @@ export function MessagesHistory() {
             next.delete(message.id);
             return next;
           });
-          if (detail?.id === message.id) setDetail(null);
+          if (detailId === message.id) setDetailId(null);
         },
         onError: () => toast.error(t('messagesHistory.toasts.deleteError')),
       },
@@ -351,7 +360,7 @@ export function MessagesHistory() {
         onSuccess: result => {
           toast.success(t('messagesHistory.toasts.clearDone', { count: result.deleted }));
           setSelectedIds(new Set());
-          if (detail && selectedIds.has(detail.id)) setDetail(null);
+          if (detailId && selectedIds.has(detailId)) setDetailId(null);
         },
         onError: () => toast.error(t('messagesHistory.toasts.deleteError')),
       },
@@ -388,18 +397,18 @@ export function MessagesHistory() {
 
   // ── Detail drawer ──
   const openDetail = (message: ChatMessage) => {
-    setDetail(message);
+    setDetailId(message.id);
   };
-  const closeDetail = () => setDetail(null);
+  const closeDetail = () => setDetailId(null);
 
   useEffect(() => {
-    if (!detail) return;
+    if (!detailId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDetail(null);
+      if (e.key === 'Escape') setDetailId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [detail]);
+  }, [detailId]);
 
   const copyDetailBody = async () => {
     if (!detail?.body) return;
@@ -429,6 +438,8 @@ export function MessagesHistory() {
   return (
     <div className="messages-history-page">
       <PageHeader title={t('messagesHistory.title')} subtitle={t('messagesHistory.subtitle')} />
+
+      {connectionFailed && <ConnectionBanner onReconnect={reconnect} />}
 
       {isError && (
         <div className="error-banner" role="alert">
@@ -716,6 +727,28 @@ export function MessagesHistory() {
         </div>
       )}
 
+      {detailId && !detail && !isLoading && (
+        <div className="detail-overlay" onClick={closeDetail}>
+          <aside
+            className="detail-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('messagesHistory.detail.title')}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="detail-header">
+              <h3>{t('messagesHistory.detail.deletedTitle')}</h3>
+              <button className="icon-btn" onClick={closeDetail} aria-label={t('messagesHistory.actions.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="detail-body-full">
+              <p className="detail-deleted-note">{t('messagesHistory.detail.deletedDesc')}</p>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {detail && (
         <MessageDetailDrawer
           message={detail}
@@ -723,6 +756,7 @@ export function MessagesHistory() {
           canWrite={canWrite}
           canResend={canResend(detail)}
           resending={resendMutation.isPending}
+          deleting={clearMutation.isPending}
           onResend={() => handleResend(detail)}
           onDelete={() => handleDeleteRow(detail)}
           onCopy={copyDetailBody}
@@ -739,13 +773,14 @@ function MessageDetailDrawer(props: {
   canWrite: boolean;
   canResend: boolean;
   resending: boolean;
+  deleting: boolean;
   onResend: () => void;
   onDelete: () => void;
   onCopy: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { message, sessionName, canWrite, canResend, resending, onResend, onDelete, onCopy, onClose } = props;
+  const { message, sessionName, canWrite, canResend, resending, deleting, onResend, onDelete, onCopy, onClose } = props;
   const media = message.metadata?.media;
   const mediaSrc =
     media?.data != null
@@ -862,8 +897,8 @@ function MessageDetailDrawer(props: {
               {resending ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
               {t('messagesHistory.actions.resend')}
             </button>
-            <button className="btn-secondary danger" onClick={onDelete}>
-              <Trash2 size={16} />
+            <button className="btn-secondary danger" onClick={onDelete} disabled={deleting}>
+              {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
               {t('messagesHistory.actions.delete')}
             </button>
           </div>

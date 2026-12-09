@@ -62,9 +62,11 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
 import { buildSendFollowUp, validateSendFollowUp } from '../utils/sfcForms';
+import { BATCH_POLL_INTERVAL_MS, nextBatchPollDecision, nextConsecutiveErrors } from '../utils/batchPoll';
 import './Send.css';
 
 type TargetKind = 'input' | 'contact' | 'allContacts' | 'group' | 'waGroup' | 'waContacts' | 'import' | 'spreadsheet';
@@ -189,6 +191,7 @@ export function Send() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [result, setResult] = useState<UnifiedSendResponse | null>(null);
   const [batchStates, setBatchStates] = useState<Record<string, BatchStatusResponse>>({});
+  const [batchPollError, setBatchPollError] = useState<string | null>(null);
 
   const [editingBatchKey, setEditingBatchKey] = useState<string | null>(null);
   const [editingScheduleAt, setEditingScheduleAt] = useState('');
@@ -293,6 +296,13 @@ export function Send() {
   const totalContacts = allContactsQuery.data?.total ?? 0;
   const contactResults = contactResultsQuery.data?.data ?? [];
   const scheduledLoading = scheduledQueries.some(query => query.isLoading);
+  const templatesError = templateQueries.some(query => query.isError);
+  const scheduledError = scheduledQueries.some(query => query.isError);
+  const refetchErrored = (queries: readonly { isError: boolean; refetch: () => unknown }[]) => {
+    for (const query of queries) {
+      if (query.isError) void query.refetch();
+    }
+  };
 
   const appliedParamsRef = useRef(false);
   useEffect(() => {
@@ -336,35 +346,54 @@ export function Send() {
     const trackable = result.batches.filter(batch => batch.status !== 'scheduled');
     if (trackable.length === 0) return undefined;
     let cancelled = false;
+    let attempts = 0;
+    let consecutiveErrors = 0;
+    const startedAt = Date.now();
     const poll = async () => {
+      let lastError: string | null = null;
       const entries = await Promise.all(
         trackable.map(async batch => {
           try {
             return [batch.batchId, await messageApi.getBatchStatus(batch.sessionId, batch.batchId)] as const;
-          } catch {
+          } catch (err) {
+            lastError = err instanceof Error ? err.message : t('common.unknownError');
             return null;
           }
         }),
       );
       if (cancelled) return;
+      attempts += 1;
       const found = entries.filter((entry): entry is readonly [string, BatchStatusResponse] => entry !== null);
       if (found.length > 0) {
         setBatchStates(previous => ({ ...previous, ...Object.fromEntries(found) }));
       }
-      if (
-        found.length === trackable.length &&
-        found.every(([, status]) => TERMINAL_BATCH_STATUSES.has(status.status))
-      ) {
+      consecutiveErrors = nextConsecutiveErrors(consecutiveErrors, entries.length - found.length);
+      // Bounded polling (RISIKO-1.6): terminal stops cleanly; a run of error rounds or the
+      // attempt/duration cap stops with a visible message instead of polling forever.
+      const decision = nextBatchPollDecision({
+        attempts,
+        consecutiveErrors,
+        elapsedMs: Date.now() - startedAt,
+        foundAll: found.length === trackable.length,
+        allTerminal: found.every(([, status]) => TERMINAL_BATCH_STATUSES.has(status.status)),
+      });
+      if (decision === 'terminal') {
         clearInterval(timer);
+      } else if (decision === 'error') {
+        clearInterval(timer);
+        setBatchPollError(t('send.batchStatusStopped', { message: lastError ?? t('common.unknownError') }));
+      } else if (decision === 'timeout') {
+        clearInterval(timer);
+        setBatchPollError(t('send.batchStatusTimeout'));
       }
     };
-    const timer = setInterval(() => void poll(), 2000);
+    const timer = setInterval(() => void poll(), BATCH_POLL_INTERVAL_MS);
     void poll();
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [result]);
+  }, [result, t]);
 
   const toggleSession = (sessionId: string) => {
     setSelectedSessionIds(previous =>
@@ -535,13 +564,19 @@ export function Send() {
     const ids: string[] = [];
     let offset = 0;
     const limit = 500;
+    // Absolute ceiling + repeated-page break (the fetchAllPages pattern): a dishonest `total`
+    // or a server ignoring offset must not walk forever (RISIKO-1.7).
+    const MAX_CONTACT_IDS = 50_000;
+    let previousFirstId: string | undefined;
     for (;;) {
       const page = await phonebookApi.listContacts({ limit, offset });
+      if (page.data.length > 0 && offset > 0 && page.data[0].id === previousFirstId) break;
+      previousFirstId = page.data[0]?.id;
       ids.push(...page.data.map(contact => contact.id));
       offset += page.data.length;
-      if (ids.length >= page.total || page.data.length === 0) break;
+      if (ids.length >= page.total || page.data.length === 0 || ids.length >= MAX_CONTACT_IDS) break;
     }
-    return ids;
+    return ids.slice(0, MAX_CONTACT_IDS);
   };
 
   const buildPayload = async (): Promise<UnifiedSendPayload | null> => {
@@ -689,6 +724,7 @@ export function Send() {
       const response = await sendApi.send(payload);
       setResult(response);
       setBatchStates({});
+      setBatchPollError(null);
       if (response.recurringScheduleId) {
         toast.success(t('send.toasts.recurringCreated'));
       } else if (response.batches?.some(batch => batch.status === 'scheduled')) {
@@ -835,6 +871,17 @@ export function Send() {
     return (
       <div className="send-page send-loading">
         <Loader2 className="animate-spin" size={32} />
+      </div>
+    );
+  }
+
+  // A failed GET /sessions is not "no devices": surface it with a retry instead of the
+  // empty-device state (RISIKO-3.4).
+  if (sessionsQuery.isError && sessions.length === 0) {
+    return (
+      <div className="send-page">
+        <PageHeader title={t('send.title')} subtitle={t('send.subtitle')} />
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
       </div>
     );
   }
@@ -996,6 +1043,8 @@ export function Send() {
               <div className="send-option-list bordered">
                 {contactResultsQuery.isLoading ? (
                   <p className="send-hint">{t('send.loadingContacts')}</p>
+                ) : contactResultsQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void contactResultsQuery.refetch()} />
                 ) : contactResults.length === 0 ? (
                   <p className="send-hint">{t('send.noContacts')}</p>
                 ) : (
@@ -1025,7 +1074,11 @@ export function Send() {
 
           {targetKind === 'allContacts' && (
             <div className="send-panel">
-              <p className="send-info">{t('send.allContactsInfo', { count: totalContacts })}</p>
+              {allContactsQuery.isError ? (
+                <QueryErrorNotice onRetry={() => void allContactsQuery.refetch()} />
+              ) : (
+                <p className="send-info">{t('send.allContactsInfo', { count: totalContacts })}</p>
+              )}
             </div>
           )}
 
@@ -1046,7 +1099,11 @@ export function Send() {
                     </option>
                   ))}
                 </select>
-                {groups.length === 0 && <p className="send-hint">{t('send.noGroups')}</p>}
+                {groupsQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />
+                ) : (
+                  groups.length === 0 && <p className="send-hint">{t('send.noGroups')}</p>
+                )}
               </div>
             </div>
           )}
@@ -1086,6 +1143,8 @@ export function Send() {
                 </select>
                 {waGroupsQuery.isLoading ? (
                   <p className="send-hint">{t('send.loadingGroups')}</p>
+                ) : waGroupsQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void waGroupsQuery.refetch()} />
                 ) : waSessionId && (waGroupsQuery.data ?? []).length === 0 ? (
                   <p className="send-hint">{t('send.noWaGroups')}</p>
                 ) : null}
@@ -1248,6 +1307,7 @@ export function Send() {
                     ))}
                     <option value={NEW_GROUP_VALUE}>{t('send.createNewGroup')}</option>
                   </select>
+                  {groupsQuery.isError && <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />}
                 </div>
                 {importGroupId === NEW_GROUP_VALUE && (
                   <div className="send-field">
@@ -1557,7 +1617,11 @@ export function Send() {
                     </option>
                   ))}
                 </select>
-                {templates.length === 0 && <p className="send-hint">{t('send.noTemplates')}</p>}
+                {templatesError ? (
+                  <QueryErrorNotice onRetry={() => refetchErrored(templateQueries)} />
+                ) : (
+                  templates.length === 0 && <p className="send-hint">{t('send.noTemplates')}</p>
+                )}
               </div>
               {selectedTemplate && (
                 <div className="send-preview">
@@ -1589,7 +1653,11 @@ export function Send() {
                     </option>
                   ))}
                 </select>
-                {pollTemplates.length === 0 && <p className="send-hint">{t('send.noPolls')}</p>}
+                {pollTemplatesQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void pollTemplatesQuery.refetch()} />
+                ) : (
+                  pollTemplates.length === 0 && <p className="send-hint">{t('send.noPolls')}</p>
+                )}
               </div>
               {selectedPoll && (
                 <div className="send-preview">
@@ -1652,6 +1720,7 @@ export function Send() {
                       </option>
                     ))}
                   </select>
+                  {recurringQuery.isError && <QueryErrorNotice onRetry={() => void recurringQuery.refetch()} />}
                 </div>
                 <div className="send-field">
                   <label htmlFor="send-recurring-name">{t('send.recurringName')}</label>
@@ -1928,6 +1997,7 @@ export function Send() {
               </table>
             </div>
           )}
+          {batchPollError && <QueryErrorNotice message={batchPollError} />}
           {result.followUpIds && result.followUpIds.length > 0 && (
             <p className="send-info">
               <Check size={16} /> {t('send.followUpsCreated', { count: result.followUpIds.length })} ·{' '}
@@ -1946,6 +2016,8 @@ export function Send() {
         </div>
         {scheduledLoading && scheduledRows.length === 0 ? (
           <p className="send-hint">{t('common.loading')}</p>
+        ) : scheduledError && scheduledRows.length === 0 ? (
+          <QueryErrorNotice onRetry={() => refetchErrored(scheduledQueries)} />
         ) : scheduledRows.length === 0 ? (
           <p className="send-hint">{t('send.scheduledEmpty')}</p>
         ) : (
@@ -2039,6 +2111,8 @@ export function Send() {
         </div>
         {recurringQuery.isLoading ? (
           <p className="send-hint">{t('common.loading')}</p>
+        ) : recurringQuery.isError ? (
+          <QueryErrorNotice onRetry={() => void recurringQuery.refetch()} />
         ) : recurringSchedules.length === 0 ? (
           <p className="send-hint">{t('send.recurringEmpty')}</p>
         ) : (

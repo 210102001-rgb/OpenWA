@@ -60,10 +60,12 @@ interface FetchCall {
 
 const fetchCalls: FetchCall[] = [];
 let createShouldConflict = false;
+let apiKeyLoadShouldFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
   createShouldConflict = false;
+  apiKeyLoadShouldFail = false;
 }
 
 function findFetchCall(method: string, path: string): FetchCall | undefined {
@@ -97,6 +99,10 @@ function installFetchStub(): void {
     }
     if (method === 'PUT' && pathname.startsWith('/api/auth/users/')) {
       return Promise.resolve(jsonResponse({ ...USERS[0], ...(body as object) }));
+    }
+    if (method === 'GET' && /^\/api\/auth\/users\/[^/]+\/api-key$/.test(pathname)) {
+      if (apiKeyLoadShouldFail) return Promise.resolve(jsonResponse({ message: 'key store down' }, 500));
+      return Promise.resolve(jsonResponse({ keyPrefix: 'owa_live_ab12', isActive: true }));
     }
 
     return Promise.resolve(jsonResponse({ message: `unstubbed ${method} ${path}` }, 404));
@@ -215,4 +221,23 @@ test('editing a user sends the trimmed email, and clearing it sends null', async
     assert.ok(call, 'expected PUT /auth/users/user-1');
     assert.equal((call!.body as Record<string, unknown>).email, null);
   });
+});
+
+test('a failed API-key lookup offers Retry instead of claiming no key exists', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  apiKeyLoadShouldFail = true;
+  renderPage();
+
+  const row = (await screen.findByText('budi@example.com')).closest('tr') as HTMLElement;
+  fireEvent.click(row.querySelector('button[title="API Key"]') as HTMLElement);
+
+  await screen.findByText(/Could not load this user's API key/);
+  assert.equal(screen.queryByText(/No API key exists/), null, 'must not claim the key is missing');
+  assert.equal(screen.queryByRole('button', { name: /Regenerate API Key/ }), null);
+
+  apiKeyLoadShouldFail = false;
+  fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+
+  await screen.findByText(/owa_live_ab12/);
 });

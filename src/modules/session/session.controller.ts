@@ -528,6 +528,7 @@ export class SessionController {
     total: number;
     active: number;
     ready: number;
+    running: number;
     disconnected: number;
     byStatus: Record<string, number>;
     memoryUsage: { heapUsed: number; heapTotal: number; rss: number };

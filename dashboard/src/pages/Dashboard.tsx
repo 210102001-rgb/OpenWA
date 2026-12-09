@@ -12,6 +12,7 @@ import {
   useStatsOverviewQuery,
 } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
+import { useToast } from '../hooks/useToast';
 import './Dashboard.css';
 
 // recharts is heavy (~150kB gzip); load the analytics section on demand so it never bloats the
@@ -20,6 +21,7 @@ const DashboardCharts = lazy(() => import('../components/DashboardCharts').then(
 
 export function Dashboard() {
   const { t } = useTranslation();
+  const toast = useToast();
   useDocumentTitle(t('dashboard.title'));
   const navigate = useNavigate();
   const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery();
@@ -37,22 +39,22 @@ export function Dashboard() {
   const webhookCount = webhooks.length;
 
   const handleDisconnect = async (id: string) => {
+    if (stopMutation.isPending) return;
     try {
       await stopMutation.mutateAsync(id);
     } catch (err) {
-      console.error('Failed to disconnect:', err);
+      toast.error(t('dashboard.disconnectError'), err instanceof Error ? err.message : undefined);
     }
   };
 
   const statsCards = [
     {
-      // `stats.active` counts running engines — which includes initializing/qr_ready/connecting — so
-      // it overstates what an operator reads as "connected". READY is the only status where the
-      // session can actually send and receive.
+      // `stats.active` counts READY sessions (the /stats/overview definition); `stats.running`
+      // is the engine count including initializing/qr_ready, shown as the detail line.
       label: t('dashboard.stats.activeSessions'),
-      value: stats?.ready ?? 0,
+      value: stats?.active ?? 0,
       icon: MessageSquare,
-      detail: stats ? t('dashboard.stats.sessionsDetail', { running: stats.active, total: stats.total }) : undefined,
+      detail: stats ? t('dashboard.stats.sessionsDetail', { running: stats.running, total: stats.total }) : undefined,
     },
     { label: t('dashboard.stats.messagesToday'), value: messagesToday, icon: Send },
     { label: t('dashboard.stats.webhooksConfigured'), value: webhookCount, icon: Webhook },
@@ -160,7 +162,11 @@ export function Dashboard() {
                     {t('dashboard.view')}
                   </button>
                   {['ready', 'initializing', 'qr_ready'].includes(session.status) && (
-                    <button className="btn-sm danger" onClick={() => handleDisconnect(session.id)}>
+                    <button
+                      className="btn-sm danger"
+                      onClick={() => handleDisconnect(session.id)}
+                      disabled={stopMutation.isPending}
+                    >
                       {t('dashboard.disconnect')}
                     </button>
                   )}

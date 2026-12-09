@@ -42,7 +42,11 @@
     "refresh": "Refresh",
     "errorGeneric": "An error occurred",
     "unknownError": "Unknown error",
-    "retry": "Retry"
+    "retry": "Retry",
+    "realtimeDisconnected": "Realtime connection lost. Live updates are paused — reconnect to resume.",
+    "reconnect": "Reconnect",
+    "sessionsLoadError": "Could not load sessions.",
+    "dataLoadError": "Could not load this data."
   },
   "theme": {
     "light": "Light",
@@ -143,7 +147,8 @@
       "messages": "Messages",
       "empty": "No message activity in this period.",
       "error": "Couldn't load message analytics. Check the server logs."
-    }
+    },
+    "disconnectError": "Failed to disconnect the session"
   },
   "sessionStatus": {
     "created": "New",
@@ -410,7 +415,9 @@
       "session.disconnected": "When a session disconnects",
       "session.qr": "When QR code is generated",
       "all": "All events"
-    }
+    },
+    "sessionsLoadError": "Could not load sessions.",
+    "filterOptionsLoadError": "Could not load contacts/groups for the filter picker."
   },
   "templates": {
     "title": "Templates",
@@ -573,7 +580,8 @@
       "description": "Audit logs will appear here as actions are performed"
     },
     "auditTab": "System Audit Logs",
-    "apiCallsTab": "API Call Logs"
+    "apiCallsTab": "API Call Logs",
+    "exportFailed": "Export failed — no file was downloaded."
   },
   "messagesHistory": {
     "title": "Message History",
@@ -657,7 +665,9 @@
       "call": "Call",
       "callVideo": "Video call",
       "callVoice": "Voice call",
-      "callMissed": "missed"
+      "callMissed": "missed",
+      "deletedTitle": "Message deleted",
+      "deletedDesc": "This message is no longer in the history list. It may have been deleted."
     },
     "hints": {
       "resendBulk": "Re-send the selected messages. Only outgoing text messages are actually sent; the rest are skipped.",
@@ -902,7 +912,9 @@
     "waContactsLoadError": "Could not load WhatsApp contacts for this session. Check the connection and try again.",
     "downloadTemplateXlsx": "Download example (XLSX)",
     "downloadTemplateCsv": "Download example (CSV)",
-    "spreadsheetHelp": "Columns: name, phone, var1, var2 — phone in international digits (e.g. 6281234567890). Fill in the example, upload it to Google Sheets, share it as \"Anyone with the link\", then paste the link below. The name, var1 and var2 placeholders in your message are replaced per recipient."
+    "spreadsheetHelp": "Columns: name, phone, var1, var2 — phone in international digits (e.g. 6281234567890). Fill in the example, upload it to Google Sheets, share it as \"Anyone with the link\", then paste the link below. The name, var1 and var2 placeholders in your message are replaced per recipient.",
+    "batchStatusStopped": "Stopped checking batch status: {{message}}",
+    "batchStatusTimeout": "Batch status checks timed out. Refresh the page to see the latest status."
   },
   "phonebook": {
     "title": "Phonebook",
@@ -989,7 +1001,9 @@
       "action": "Action",
       "send": "Send",
       "loading": "Loading groups...",
-      "empty": "No WhatsApp groups found"
+      "empty": "No WhatsApp groups found",
+      "notConnected": "This session is not connected yet. Connect it first to load its WhatsApp groups.",
+      "participantsLoadError": "Could not load participants"
     },
     "toasts": {
       "contactCreated": "Contacts added",
@@ -1126,7 +1140,8 @@
     "toasts": {
       "saveFailed": "Save Failed"
     },
-    "statusLoadError": "Couldn't load the current infrastructure status. Refresh to try again."
+    "statusLoadError": "Couldn't load the current infrastructure status. Refresh to try again.",
+    "configLoadError": "The saved configuration could not be loaded, so editing is disabled to avoid overwriting it with defaults."
   },
   "plugins": {
     "title": "Plugins",
@@ -1297,7 +1312,8 @@
     "errors": {
       "emailInvalid": "Enter a valid email address.",
       "emailDuplicate": "This email address is already used by another user."
-    }
+    },
+    "apiKeyLoadError": "Could not load this user's API key. The key may still exist — retry before regenerating."
   },
   "invoices": {
     "title": "Invoices",
@@ -1349,7 +1365,8 @@
       "cancel": "Cancel invoice",
       "statusUpdated": "Invoice status updated",
       "statusError": "Failed to update invoice",
-      "scope": "Order for"
+      "scope": "Order for",
+      "paymentLoadError": "Could not load the current payment settings. Saving is disabled until they load, so the stored VA is not overwritten with blanks."
     },
     "packages": {
       "title": "Packages",
@@ -1381,7 +1398,8 @@
       "invalidForm": "Fill the package name, a valid price (>= 0) and duration (>= 1 day).",
       "priceMonthly": "Monthly price",
       "priceAnnual": "Annual price",
-      "custom": "custom"
+      "custom": "custom",
+      "loadError": "Failed to load packages"
     },
     "scope": {
       "device": "Device",
@@ -2051,7 +2069,8 @@
       "title": "Simulate Flow",
       "titleFor": "Simulate: {{name}}",
       "variables": "Variables",
-      "waitingAt": "Parked on node {{node}}"
+      "waitingAt": "Parked on node {{node}}",
+      "staleResult": "This result is stale — the flow definition or the simulation inputs changed since it ran. Run the simulation again."
     },
     "subtitle": "Visual conversations per device: triggers, replies, polls, branches, delays and AI answers.",
     "title": "Flow",
@@ -2086,17 +2105,19 @@
       "forwardRotator": "To a rotator pool",
       "forwardRotatorPool": "Rotator pool",
       "historyWindow": "History messages",
+      "keepKey": "Keep key",
       "keyHint": "Stored on the server and never shown again. Leave empty for providers that need no key.",
       "keySetHint": "A key is stored (shown as bullets + last 4). Type a new key to replace it, or leave the field empty to keep it.",
       "keyWillBeRemoved": "The stored key will be removed when you save.",
-      "keepKey": "Keep key",
       "maxTokens": "Max tokens",
       "minScore": "Minimum score (0-1)",
       "model": "Model",
       "modelPlaceholder": "e.g. hermes-best",
       "notConfigured": "No provider configured yet. Fill in the base URL and model (or pick a preset), then save.",
       "optionalPlaceholder": "Provider default",
+      "presetsLoadError": "Could not load provider presets.",
       "removeKey": "Remove key",
+      "rotatorsLoadError": "Could not load rotator pools.",
       "save": "Save Configuration",
       "selectRotatorPool": "Select a pool",
       "ssrfHint": "The server rejected this configuration. The base URL may point to a private or unreachable address, or a field is out of range. Check the base URL and try again.",

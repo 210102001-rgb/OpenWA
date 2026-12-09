@@ -31,6 +31,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { isPlausiblePhone, PHONE_COUNTRIES } from '../utils/sendTargets';
 import {
@@ -295,6 +296,16 @@ export function Submission() {
     );
   }
 
+  // A failed GET /sessions is not "no devices": surface it with a retry (RISIKO-3.4).
+  if (sessionsQuery.isError && sessions.length === 0) {
+    return (
+      <div className="submission-page">
+        <PageHeader title={t('submission.title')} subtitle={t('submission.subtitle')} />
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
+      </div>
+    );
+  }
+
   return (
     <div className="submission-page">
       <PageHeader
@@ -340,6 +351,8 @@ export function Submission() {
 
           {responsesQuery.isLoading ? (
             <p className="sub-hint">{t('common.loading')}</p>
+          ) : responsesQuery.isError ? (
+            <QueryErrorNotice onRetry={() => void responsesQuery.refetch()} />
           ) : responses.length === 0 ? (
             <p className="sub-hint">{t('submission.review.noResponses')}</p>
           ) : (
@@ -413,6 +426,15 @@ export function Submission() {
             <span className="sub-count">{forms.length}</span>
           </div>
 
+          {responseCountQueries.some(query => query.isError) && (
+            <QueryErrorNotice
+              onRetry={() => {
+                for (const query of responseCountQueries) {
+                  if (query.isError) void query.refetch();
+                }
+              }}
+            />
+          )}
           {formsQuery.isLoading ? (
             <p className="sub-hint">{t('common.loading')}</p>
           ) : formsQuery.isError ? (
@@ -804,7 +826,11 @@ export function Submission() {
                     </option>
                   ))}
                 </select>
-                <p className="sub-hint">{t('submission.form.saveToGroupHint')}</p>
+                {groupsQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />
+                ) : (
+                  <p className="sub-hint">{t('submission.form.saveToGroupHint')}</p>
+                )}
               </div>
               <div className="sub-field">
                 <span className="sub-field-label">{t('submission.enabled')}</span>

@@ -149,6 +149,9 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+// Stage-2 audit controls: transient sessions failure + one derived-query failure.
+let sessionsFailuresRemaining = 0;
+let quickRepliesFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
@@ -175,13 +178,20 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(SESSIONS));
+    }
 
     if (method === 'GET' && pathname === '/api/sessions/sess-1/automation-rules') {
       return Promise.resolve(jsonResponse([RULE_MENU, RULE_BAYAR, RULE_POLL]));
     }
 
     if (method === 'GET' && pathname === '/api/sessions/sess-1/quick-replies') {
+      if (quickRepliesFail) return Promise.resolve(jsonResponse({ message: 'quick replies boom' }, 500));
       return Promise.resolve(jsonResponse(QUICK_REPLIES));
     }
 
@@ -245,6 +255,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  quickRepliesFail = false;
 });
 
 function renderAutoreply(): { container: HTMLElement } {
@@ -486,4 +498,30 @@ test('the default-reply section PATCHes device settings separately from rules', 
     });
   });
   await screen.findByText('Saved');
+});
+
+test('a failed sessions load shows an error with Retry instead of the no-devices state', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderAutoreply();
+
+  await screen.findByText('Could not load sessions.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Menu utama');
+});
+
+test('a failed quick-replies query shows a retryable error in the rule form', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  quickRepliesFail = true;
+  renderAutoreply();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /New Rule/ }));
+
+  await screen.findByText('Could not load this data.');
+  quickRepliesFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByRole('option', { name: /Harga/ });
 });

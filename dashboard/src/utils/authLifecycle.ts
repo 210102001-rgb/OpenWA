@@ -46,3 +46,21 @@ export function resolveStartupValidation(
   if (body?.valid && isUserRole(body.role)) return { action: 'role', role: body.role, scoped: body.scoped ?? false };
   return { action: 'keep' };
 }
+
+/**
+ * Whether the route tree must hold on a loading screen instead of rendering Routes.
+ *
+ * Admin-only routes are registered conditionally on the role. On a deep-link/refresh to an
+ * admin route with a stored key but an EMPTY role cache, rendering Routes before the startup
+ * validation settles means the admin route does not exist yet and the catch-all redirects to
+ * `/` — the user lands on the dashboard instead of the page they refreshed. Holding while
+ * validation is pending (and only then: a cached role registers its routes immediately)
+ * keeps the URL intact until the role lands.
+ */
+export function shouldHoldRoutesForStartupValidation(
+  hasSavedKey: boolean,
+  validationSettled: boolean,
+  role: UserRole | null,
+): boolean {
+  return hasSavedKey && !validationSettled && role === null;
+}

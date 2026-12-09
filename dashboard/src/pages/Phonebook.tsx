@@ -41,6 +41,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES } from '../utils/sendTargets';
 import './Phonebook.css';
@@ -139,13 +140,17 @@ export function Phonebook() {
 
   const sessionsQuery = useSessionsQuery();
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
-  const waGroupsQuery = useSessionGroupsQuery(waSessionId, tab === 'waGroup');
+  const waSession = sessions.find(session => session.id === waSessionId);
+  // Only a connected (ready) session can list WhatsApp groups — asking earlier earns a 409 and
+  // a misleading "no groups" empty state (audit T1), so the query stays disabled until ready.
+  const waSessionReady = isSessionReady(waSession);
+  const waGroupsQuery = useSessionGroupsQuery(waSessionId, tab === 'waGroup' && waSessionReady);
   const waGroups = waGroupsQuery.data ?? [];
   const groupInfoQueries = useQueries({
     queries: waGroups.map(group => ({
       queryKey: [...queryKeys.sessionGroups(waSessionId), group.id, 'info'],
       queryFn: () => sessionApi.getGroupInfo(waSessionId, group.id),
-      enabled: tab === 'waGroup' && !!waSessionId,
+      enabled: tab === 'waGroup' && waSessionReady && !!waSessionId,
       staleTime: 60_000,
     })),
   });
@@ -165,6 +170,12 @@ export function Phonebook() {
   useEffect(() => {
     if (!waSessionId && sessions.length > 0) setWaSessionId(sessions[0].id);
   }, [sessions, waSessionId]);
+
+  // Clamp the page when the total shrinks under it (deleting the last contact of page 3 must
+  // land on page 2, not an empty page 3) — the MessagesHistory pattern (RISIKO-3.7).
+  useEffect(() => {
+    if (contactsQuery.data && page > totalPages) setPage(totalPages);
+  }, [contactsQuery.data, page, totalPages]);
 
   const actionFailed = (err: unknown) => {
     toast.error(
@@ -551,8 +562,11 @@ export function Phonebook() {
             </div>
 
             <p className="pb-hint">{t('phonebook.contact.total', { count: totalContacts })}</p>
+            {groupsQuery.isError && <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />}
             {contactsQuery.isLoading ? (
               <p className="pb-hint">{t('phonebook.contact.loading')}</p>
+            ) : contactsQuery.isError ? (
+              <QueryErrorNotice onRetry={() => void contactsQuery.refetch()} />
             ) : contacts.length === 0 ? (
               <p className="pb-hint">{t('phonebook.contact.empty')}</p>
             ) : (
@@ -664,6 +678,8 @@ export function Phonebook() {
           )}
           {groupsQuery.isLoading ? (
             <p className="pb-hint">{t('common.loading')}</p>
+          ) : groupsQuery.isError ? (
+            <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />
           ) : groups.length === 0 ? (
             <p className="pb-hint">{t('phonebook.group.empty')}</p>
           ) : (
@@ -757,8 +773,16 @@ export function Phonebook() {
               ))}
             </select>
           </div>
-          {waGroupsQuery.isLoading ? (
+          {sessionsQuery.isError ? (
+            <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
+          ) : !waSessionId ? (
+            <p className="pb-hint">{t('phonebook.waGroup.selectSession')}</p>
+          ) : !waSessionReady ? (
+            <p className="pb-hint">{t('phonebook.waGroup.notConnected')}</p>
+          ) : waGroupsQuery.isLoading ? (
             <p className="pb-hint">{t('phonebook.waGroup.loading')}</p>
+          ) : waGroupsQuery.isError ? (
+            <QueryErrorNotice onRetry={() => void waGroupsQuery.refetch()} />
           ) : waGroups.length === 0 ? (
             <p className="pb-hint">{t('phonebook.waGroup.empty')}</p>
           ) : (
@@ -773,11 +797,25 @@ export function Phonebook() {
                 </thead>
                 <tbody>
                   {waGroups.map((group, index) => {
-                    const info = groupInfoQueries[index]?.data;
+                    const infoQuery = groupInfoQueries[index];
+                    const info = infoQuery?.data;
                     return (
                       <tr key={group.id}>
                         <td>{group.name}</td>
-                        <td>{info ? info.participants.length : '—'}</td>
+                        <td>
+                          {info ? (
+                            info.participants.length
+                          ) : infoQuery?.isError ? (
+                            <>
+                              <span className="pb-error">{t('phonebook.waGroup.participantsLoadError')}</span>{' '}
+                              <button type="button" className="btn-secondary" onClick={() => void infoQuery.refetch()}>
+                                {t('common.retry')}
+                              </button>
+                            </>
+                          ) : (
+                            t('common.loading')
+                          )}
+                        </td>
                         <td>
                           <button
                             type="button"
@@ -984,7 +1022,14 @@ export function Phonebook() {
                   </option>
                 ))}
               </select>
-              {readySessions.length === 0 && <p className="pb-hint">{t('phonebook.contact.waImportNoSession')}</p>}
+              {sessionsQuery.isError ? (
+                <QueryErrorNotice
+                  message={t('common.sessionsLoadError')}
+                  onRetry={() => void sessionsQuery.refetch()}
+                />
+              ) : (
+                readySessions.length === 0 && <p className="pb-hint">{t('phonebook.contact.waImportNoSession')}</p>
+              )}
             </div>
             {waImportError && (
               <p className="pb-error" role="alert">

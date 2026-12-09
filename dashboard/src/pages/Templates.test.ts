@@ -61,6 +61,10 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+// Stage-2 audit controls: transient sessions failure + templates/polls load failures.
+let sessionsFailuresRemaining = 0;
+let templatesFail = false;
+let pollsFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
@@ -87,9 +91,16 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(SESSIONS));
+    }
 
     if (method === 'GET' && pathname === '/api/sessions/sess-1/templates') {
+      if (templatesFail) return Promise.resolve(jsonResponse({ message: 'templates boom' }, 500));
       return Promise.resolve(
         jsonResponse([
           {
@@ -106,7 +117,10 @@ function installFetchStub(): void {
       );
     }
 
-    if (method === 'GET' && pathname === '/api/poll-templates') return Promise.resolve(jsonResponse(polls));
+    if (method === 'GET' && pathname === '/api/poll-templates') {
+      if (pollsFail) return Promise.resolve(jsonResponse({ message: 'polls boom' }, 500));
+      return Promise.resolve(jsonResponse(polls));
+    }
 
     if (method === 'POST' && pathname === '/api/poll-templates') {
       const payload = body as Omit<PollFixture, 'id' | 'createdAt' | 'updatedAt'>;
@@ -167,6 +181,9 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  templatesFail = false;
+  pollsFail = false;
 });
 
 function renderTemplates(): { container: HTMLElement } {
@@ -255,4 +272,42 @@ test('editing a poll patches it and deleting removes it after confirm', async ()
     assert.ok(findFetchCall('DELETE', '/api/poll-templates/poll-1'));
   });
   await screen.findByText('No polls saved');
+});
+
+test('a failed sessions load shows an error with Retry instead of the no-sessions page', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderTemplates();
+
+  await screen.findByText('Could not load sessions.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Promo Template');
+});
+
+test('a failed templates load shows a retryable error instead of the empty library', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  templatesFail = true;
+  renderTemplates();
+
+  await screen.findByText('Could not load this data.');
+  templatesFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Promo Template');
+});
+
+test('a failed polls load shows a retryable error in the poll library', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  pollsFail = true;
+  renderTemplates();
+
+  await screen.findByText('Promo Template');
+  fireEvent.click(screen.getByRole('tab', { name: /Poll/ }));
+
+  await screen.findByText('Could not load this data.');
+  pollsFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Promo Poll');
 });

@@ -121,7 +121,7 @@ export function Webhooks() {
   useDocumentTitle(t('webhooks.title'));
   const { canWrite } = useRole();
   const { data: webhooks = [], isLoading: loadingWebhooks, isError: webhooksError } = useWebhooksQuery();
-  const { data: sessions = [] } = useSessionsQuery();
+  const { data: sessions = [], isError: sessionsError } = useSessionsQuery();
   const loading = loadingWebhooks;
   const createMutation = useCreateWebhookMutation();
   const updateMutation = useUpdateWebhookMutation();
@@ -144,8 +144,15 @@ export function Webhooks() {
   // address-book contacts plus its groups (the dashboard no longer lists conversations).
   const activeSessionId = showEditModal ? (editWebhook?.sessionId ?? '') : newWebhook.sessionId;
   const filterPickerEnabled = showCreateModal || showEditModal;
-  const { data: sessionContacts = [] } = useSessionContactsQuery(activeSessionId, filterPickerEnabled);
-  const { data: sessionGroups = [] } = useSessionGroupsQuery(activeSessionId, filterPickerEnabled);
+  const { data: sessionContacts = [], isError: contactsError } = useSessionContactsQuery(
+    activeSessionId,
+    filterPickerEnabled,
+  );
+  const { data: sessionGroups = [], isError: groupsError } = useSessionGroupsQuery(
+    activeSessionId,
+    filterPickerEnabled,
+  );
+  const filterOptionsError = contactsError || groupsError;
   const filterContacts = useMemo<FilterContactOption[]>(() => {
     const options: FilterContactOption[] = [];
     const seen = new Set<string>();
@@ -178,7 +185,7 @@ export function Webhooks() {
   }, [toast]);
 
   const handleCreate = async () => {
-    if (!newWebhook.url || !newWebhook.sessionId) return;
+    if (!newWebhook.url || !newWebhook.sessionId || createMutation.isPending) return;
     try {
       await createMutation.mutateAsync({
         sessionId: newWebhook.sessionId,
@@ -206,7 +213,7 @@ export function Webhooks() {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteMutation.isPending) return;
     try {
       await deleteMutation.mutateAsync({ sessionId: deleteTarget.sessionId, id: deleteTarget.id });
       setShowDeleteModal(false);
@@ -252,7 +259,7 @@ export function Webhooks() {
   };
 
   const handleEdit = async () => {
-    if (!editWebhook) return;
+    if (!editWebhook || updateMutation.isPending) return;
     try {
       await updateMutation.mutateAsync({
         sessionId: editWebhook.sessionId,
@@ -349,8 +356,8 @@ export function Webhooks() {
               <button className="btn-secondary" onClick={() => setShowCreateModal(false)}>
                 {t('common.cancel')}
               </button>
-              <button className="btn-primary" onClick={handleCreate}>
-                {t('common.create')}
+              <button className="btn-primary" onClick={handleCreate} disabled={createMutation.isPending}>
+                {createMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : t('common.create')}
               </button>
             </>
           }
@@ -367,6 +374,11 @@ export function Webhooks() {
               </option>
             ))}
           </select>
+          {sessionsError && (
+            <p className="picker-error" role="alert">
+              <AlertTriangle size={14} /> {t('webhooks.sessionsLoadError')}
+            </p>
+          )}
           <label>{t('common.url')}</label>
           <input
             type="url"
@@ -392,11 +404,18 @@ export function Webhooks() {
             })}
           </div>
           {supportsFilters(newWebhook.events) && (
-            <FilterBuilder
-              filters={newWebhook.filters}
-              onChange={filters => setNewWebhook(prev => ({ ...prev, filters }))}
-              contacts={filterContacts}
-            />
+            <>
+              {filterOptionsError && (
+                <p className="picker-error" role="alert">
+                  <AlertTriangle size={14} /> {t('webhooks.filterOptionsLoadError')}
+                </p>
+              )}
+              <FilterBuilder
+                filters={newWebhook.filters}
+                onChange={filters => setNewWebhook(prev => ({ ...prev, filters }))}
+                contacts={filterContacts}
+              />
+            </>
           )}
         </Modal>
       )}
@@ -412,8 +431,8 @@ export function Webhooks() {
               <button className="btn-secondary" onClick={() => setShowEditModal(false)}>
                 {t('common.cancel')}
               </button>
-              <button className="btn-primary" onClick={handleEdit}>
-                {t('webhooks.saveChanges')}
+              <button className="btn-primary" onClick={handleEdit} disabled={updateMutation.isPending}>
+                {updateMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : t('webhooks.saveChanges')}
               </button>
             </>
           }
@@ -442,11 +461,18 @@ export function Webhooks() {
             })}
           </div>
           {supportsFilters(editWebhook.events) && (
-            <FilterBuilder
-              filters={editWebhook.filters}
-              onChange={filters => setEditWebhook(prev => (prev ? { ...prev, filters } : prev))}
-              contacts={filterContacts}
-            />
+            <>
+              {filterOptionsError && (
+                <p className="picker-error" role="alert">
+                  <AlertTriangle size={14} /> {t('webhooks.filterOptionsLoadError')}
+                </p>
+              )}
+              <FilterBuilder
+                filters={editWebhook.filters}
+                onChange={filters => setEditWebhook(prev => (prev ? { ...prev, filters } : prev))}
+                contacts={filterContacts}
+              />
+            </>
           )}
           <div className="toggle-group">
             <span className="toggle-label">{t('common.status')}</span>
@@ -477,8 +503,8 @@ export function Webhooks() {
               <button className="btn-secondary" onClick={() => setShowDeleteModal(false)}>
                 {t('common.cancel')}
               </button>
-              <button className="btn-danger" onClick={handleDelete}>
-                {t('common.delete')}
+              <button className="btn-danger" onClick={handleDelete} disabled={deleteMutation.isPending}>
+                {deleteMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : t('common.delete')}
               </button>
             </>
           }

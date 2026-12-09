@@ -11,19 +11,35 @@ import type { Contact, Session } from '../services/api';
 
 export const WA_CONTACTS_PAGE_SIZE = 1000;
 
+/** Absolute ceiling for one address-book walk — mirrors fetchAllPages' maxItems default. */
+export const WA_CONTACTS_MAX_ITEMS = 50_000;
+
 export type WaContactPageFetcher = (sessionId: string, limit: number, offset: number) => Promise<Contact[]>;
 
-/** Page through a session's contacts until a short page — address books over 1000 stay whole. */
-export async function fetchAllWaContacts(sessionId: string, fetchPage: WaContactPageFetcher): Promise<Contact[]> {
+/**
+ * Page through a session's contacts until a short page — address books over 1000 stay whole.
+ * Bounded two ways (RISIKO-1.7): an absolute maxItems ceiling, and a repeated-page break — a
+ * server that ignores `offset` returns the same full page forever, which the short-page test
+ * alone would never stop. A page whose first id repeats the previous page's first id (at a
+ * different offset) is that signature; the repeated page is dropped, not duplicated.
+ */
+export async function fetchAllWaContacts(
+  sessionId: string,
+  fetchPage: WaContactPageFetcher,
+  maxItems: number = WA_CONTACTS_MAX_ITEMS,
+): Promise<Contact[]> {
   const all: Contact[] = [];
   let offset = 0;
+  let previousFirstId: string | undefined;
   for (;;) {
     const page = await fetchPage(sessionId, WA_CONTACTS_PAGE_SIZE, offset);
+    if (page.length > 0 && offset > 0 && page[0].id === previousFirstId) break;
+    previousFirstId = page[0]?.id;
     all.push(...page);
-    if (page.length < WA_CONTACTS_PAGE_SIZE) break;
+    if (page.length < WA_CONTACTS_PAGE_SIZE || all.length >= maxItems) break;
     offset += page.length;
   }
-  return all;
+  return all.slice(0, maxItems);
 }
 
 export function isSessionReady(session: Session | undefined): boolean {

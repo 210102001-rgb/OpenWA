@@ -46,6 +46,9 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+// Stage-2 audit controls: transient sessions failure + one derived-query failure.
+let sessionsFailuresRemaining = 0;
+let rotatorsFail = false;
 let patchShouldFail = false;
 
 function resetFetchCalls(): void {
@@ -74,9 +77,18 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse([SESSION]));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse([SESSION]));
+    }
     if (method === 'GET' && pathname === '/api/flows') return Promise.resolve(jsonResponse([FLOW]));
-    if (method === 'GET' && pathname === '/api/rotators') return Promise.resolve(jsonResponse([]));
+    if (method === 'GET' && pathname === '/api/rotators') {
+      if (rotatorsFail) return Promise.resolve(jsonResponse({ message: 'rotators boom' }, 500));
+      return Promise.resolve(jsonResponse([]));
+    }
     if (method === 'GET' && pathname === '/api/submissions') return Promise.resolve(jsonResponse([]));
 
     if (method === 'POST' && pathname === '/api/flows') {
@@ -141,6 +153,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  rotatorsFail = false;
 });
 
 function renderFlow(): { container: HTMLElement } {
@@ -336,4 +350,49 @@ test('simulator posts ordered messages with poll choices and renders the transcr
   await screen.findByText('Completed');
   await screen.findByText('matched any message');
   await screen.findByText('{name}');
+});
+
+test('editor simulation result is marked stale after the graph changes', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  const { container } = renderFlow();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /Edit/ }));
+  await screen.findByText('Edit Flow: Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /Simulate/ }));
+
+  fireEvent.change(await screen.findByLabelText('Message 1'), { target: { value: 'menu' } });
+  fireEvent.click(screen.getByRole('button', { name: /Run simulation/ }));
+  await screen.findByText('Completed');
+  assert.ok(!screen.queryByText(/This result is stale/), 'fresh simulation result was marked stale');
+
+  fireEvent.click(screen.getByRole('button', { name: /Condition/ }));
+
+  await screen.findByText(/This result is stale/);
+  assert.ok(container.querySelector('.fs-result.stale'), 'stale transcript was not visually marked');
+});
+
+test('a failed sessions load shows an error with Retry instead of the no-devices state', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderFlow();
+
+  await screen.findByText('Could not load sessions.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Menu utama');
+});
+
+test('a failed rotators query shows a retryable error in the editor panel', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  rotatorsFail = true;
+  renderFlow();
+
+  await screen.findByText('Menu utama');
+  fireEvent.click(screen.getByRole('button', { name: /Edit/ }));
+  await screen.findByText('Edit Flow: Menu utama');
+
+  await screen.findByText('Could not load this data.');
 });

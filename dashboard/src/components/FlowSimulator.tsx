@@ -13,6 +13,8 @@ interface FlowSimulatorProps {
   onBeforeRun?: () => Promise<boolean>;
   /** True when the editor has unsaved changes (the run button saves first). */
   dirty?: boolean;
+  /** Signature of the editor definition; a result produced under a different signature is stale. */
+  graphSignature?: string;
 }
 
 /**
@@ -21,7 +23,7 @@ interface FlowSimulatorProps {
  * transcript with final variables. The backend simulates against the SAVED
  * definition and sends nothing.
  */
-export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimulatorProps) {
+export function FlowSimulator({ flowId, onBeforeRun, dirty = false, graphSignature }: FlowSimulatorProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [rows, setRows] = useState<SimulateRow[]>(() => [emptySimulateRow()]);
@@ -29,6 +31,7 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
   const [senderPhone, setSenderPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [result, setResult] = useState<SimulateFlowResult | null>(null);
+  const [resultSignature, setResultSignature] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
 
   const simulateMutation = useSimulateFlowMutation();
@@ -36,6 +39,12 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
 
   const patchRow = (index: number, patch: Partial<SimulateRow>) =>
     setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  // A transcript only describes the definition + inputs it was produced from. Editing the graph
+  // or the simulation inputs afterwards marks it stale instead of presenting it as current
+  // (audit RISIKO-3.8).
+  const currentSignature = `${graphSignature ?? ''}|${JSON.stringify(rows)}|${senderName}|${senderPhone}`;
+  const stale = result !== null && resultSignature !== null && resultSignature !== currentSignature;
 
   const run = async () => {
     if (running) return;
@@ -45,6 +54,7 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
       return;
     }
     setFormError(null);
+    const runSignature = currentSignature;
     try {
       if (onBeforeRun) {
         setPreparing(true);
@@ -54,6 +64,7 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
       }
       const outcome = await simulateMutation.mutateAsync({ id: flowId, data: built.payload });
       setResult(outcome);
+      setResultSignature(runSignature);
     } catch (err) {
       setPreparing(false);
       toast.error(
@@ -150,6 +161,7 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
             className="btn-secondary"
             onClick={() => {
               setResult(null);
+              setResultSignature(null);
               setRows([emptySimulateRow()]);
             }}
           >
@@ -160,8 +172,15 @@ export function FlowSimulator({ flowId, onBeforeRun, dirty = false }: FlowSimula
       </div>
       {dirty && <p className="fs-hint">{t('flow.simulate.dirtyHint')}</p>}
 
+      {result && stale && (
+        <div className="fs-alert error" role="alert">
+          <AlertTriangle size={18} />
+          <span>{t('flow.simulate.staleResult')}</span>
+        </div>
+      )}
+
       {result && (
-        <div className="fs-result">
+        <div className={`fs-result${stale ? ' stale' : ''}`}>
           <div className="fs-result-head">
             <span className={`fs-badge fs-status-${result.status}`}>{t(`flow.simulate.status.${result.status}`)}</span>
             {result.waitingNodeId && (

@@ -80,6 +80,18 @@
   white-space: nowrap;
 }
 
+/* Phone width: the EMAIL column used to clip mid-address at the card edge with no ellipsis
+   or scroll cue. Cap the cell and ellipsize (the full address stays on the title tooltip). */
+@media (max-width: 480px) {
+  .users-page .email-cell {
+    display: inline-block;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+}
+
 .users-page .badge {
   display: inline-block;
   padding: 0.25rem 0.625rem;

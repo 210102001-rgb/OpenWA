@@ -16,6 +16,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { ConditionsEditor } from '../components/ConditionsEditor';
 import { FlowCanvas } from '../components/FlowCanvas';
@@ -282,6 +283,16 @@ export function FlowPage() {
     );
   }
 
+  // A failed GET /sessions is not "no devices": surface it with a retry (RISIKO-3.4).
+  if (sessionsQuery.isError && sessions.length === 0) {
+    return (
+      <div className="flow-page">
+        <PageHeader title={t('flow.title')} subtitle={t('flow.subtitle')} />
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
+      </div>
+    );
+  }
+
   // ── Editor view ─────────────────────────────────────────────────────
   if (editingFlow) {
     return (
@@ -481,6 +492,8 @@ export function FlowPage() {
           </section>
 
           <section className="fl-card fl-panel-card">
+            {rotatorsQuery.isError && <QueryErrorNotice onRetry={() => void rotatorsQuery.refetch()} />}
+            {submissionsQuery.isError && <QueryErrorNotice onRetry={() => void submissionsQuery.refetch()} />}
             {selectedNode ? (
               <NodePanel
                 key={selectedNode.id}
@@ -505,7 +518,12 @@ export function FlowPage() {
           <section className="fl-card">
             <h2 className="fl-section-title">{t('flow.simulate.title')}</h2>
             <p className="fl-hint">{t('flow.simulate.subtitle')}</p>
-            <FlowSimulator flowId={editingFlow.id} dirty={dirty} onBeforeRun={dirty ? saveFlow : undefined} />
+            <FlowSimulator
+              flowId={editingFlow.id}
+              dirty={dirty}
+              graphSignature={snapshotOf(graph, meta)}
+              onBeforeRun={dirty ? saveFlow : undefined}
+            />
           </section>
         )}
       </div>

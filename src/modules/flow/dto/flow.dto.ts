@@ -59,7 +59,11 @@ export class FlowNodeDto {
       'send_poll: {name, options[2–12], allowMultipleAnswers?}; wait_reply: {variable, timeoutMinutes?}; ' +
       'condition: {kind: variable|keyword|poll_choice, variable?, operator?, value?, filters?, caseSensitive?}; ' +
       'delay: {seconds}; set_variable: {variable, value}; forward: {recipients?, rotatorPoolId?}; ' +
-      'ai_reply: {questionVariable?, outputVariable?}; start_submission: {formId}; end: {}',
+      'ai_reply: {questionVariable?, outputVariable?}; start_submission: {formId}; end: {}. ' +
+      'The start/condition `filters` value uses the webhook filter shape: ' +
+      '{ conditions: [{ field: "body", operator: "contains", value: "harga" }] } — `conditions` is an ' +
+      'ARRAY of { field, operator, value } objects, not a per-field map like { body: { contains: [...] } }. ' +
+      'A start node needs anyMessage: true or at least one filter condition.',
     type: 'object',
     additionalProperties: true,
   })

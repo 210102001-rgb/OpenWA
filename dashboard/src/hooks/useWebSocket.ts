@@ -145,6 +145,17 @@ warnIfInsecureHttpUrl(SOCKET_URL, 'VITE_WS_URL');
 
 export function useWebSocket(events: WebSocketEvents = {}) {
   const socketRef = useRef<Socket | null>(null);
+  // The live socket as state, so the handler effect below re-runs whenever a NEW socket replaces
+  // the old one (manual reconnect). Reading socketRef once in an effect keyed on the caller's
+  // `events` identity only re-attached handlers by accident — a caller memoising `events` would
+  // leave the reconnected socket with no `message` handler at all (RISIKO-1.8).
+  const [socket, setSocket] = useState<Socket | null>(null);
+  // Latest callbacks, read by the socket handler: the handler is registered once per socket and
+  // must never capture a stale `events` object from an earlier render.
+  const eventsRef = useRef(events);
+  useEffect(() => {
+    eventsRef.current = events;
+  });
   const [isConnected, setIsConnected] = useState(false);
   // True when the connection is dead until the user retries: Socket.IO either exhausted its
   // reconnection attempts, or the server itself closed the socket (rate limit, auth rejection,
@@ -164,7 +175,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
       return;
     }
 
-    socketRef.current = io(`${SOCKET_URL}/events`, {
+    const created = io(`${SOCKET_URL}/events`, {
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 5,
@@ -179,12 +190,15 @@ export function useWebSocket(events: WebSocketEvents = {}) {
       },
     });
 
-    socketRef.current.on('connect', () => {
+    socketRef.current = created;
+    setSocket(created);
+
+    created.on('connect', () => {
       setIsConnected(true);
       setConnectionFailed(false);
     });
 
-    socketRef.current.on('disconnect', reason => {
+    created.on('disconnect', reason => {
       setIsConnected(false);
       // A server-initiated close (handshake rate limit, auth rejection, key eviction) sets
       // Socket.IO's skipReconnect: no auto-reconnect runs, so `reconnect_failed` never fires
@@ -196,12 +210,12 @@ export function useWebSocket(events: WebSocketEvents = {}) {
       }
     });
 
-    socketRef.current.on('connect_error', error => {
+    created.on('connect_error', error => {
       console.warn('[WebSocket] Connection error:', error.message);
     });
 
     // `reconnect_failed` is emitted on the Manager once all reconnectionAttempts are exhausted.
-    socketRef.current.io.on('reconnect_failed', () => {
+    created.io.on('reconnect_failed', () => {
       console.warn('[WebSocket] Reconnection failed after max attempts');
       setConnectionFailed(true);
     });
@@ -213,6 +227,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
     if (socketRef.current) {
       socketRef.current.disconnect();
       socketRef.current = null;
+      setSocket(null);
     }
     connect();
   }, [connect]);
@@ -244,24 +259,25 @@ export function useWebSocket(events: WebSocketEvents = {}) {
         socketRef.current.disconnect();
         socketRef.current = null;
       }
+      setSocket(null);
     };
   }, [connect]);
 
-  // Register the single envelope handler and fan out to the typed callbacks.
+  // Register the single envelope handler and fan out to the typed callbacks. Keyed on the socket
+  // instance (not the caller's `events` identity): every fresh socket — including one created by
+  // reconnect() — gets the handler, and the handler always reads the latest callbacks via ref.
   useEffect(() => {
-    if (!socketRef.current) return;
-
-    const socket = socketRef.current;
+    if (!socket) return;
 
     const handleIncomingMessage = (msg: ServerEventEnvelope | ServerAckFrame | ServerErrorFrame) => {
       if (!msg || typeof msg.type !== 'string') return;
 
       if (msg.type === 'error') {
-        events.onServerError?.({ code: String(msg.code ?? ''), message: String(msg.message ?? '') });
+        eventsRef.current.onServerError?.({ code: String(msg.code ?? ''), message: String(msg.message ?? '') });
         return;
       }
       if (msg.type === 'subscribed') {
-        events.onSubscribed?.({
+        eventsRef.current.onSubscribed?.({
           sessionId: String(msg.sessionId ?? ''),
           events: Array.isArray(msg.events) ? msg.events : [],
         });
@@ -273,23 +289,23 @@ export function useWebSocket(events: WebSocketEvents = {}) {
 
       switch (event) {
         case 'session.status':
-          events.onSessionStatus?.({ sessionId, status: String(data.status), timestamp: msg.timestamp });
+          eventsRef.current.onSessionStatus?.({ sessionId, status: String(data.status), timestamp: msg.timestamp });
           break;
         case 'session.qr':
-          events.onQRCode?.({ sessionId, qrCode: String(data.qrCode), timestamp: msg.timestamp });
+          eventsRef.current.onQRCode?.({ sessionId, qrCode: String(data.qrCode), timestamp: msg.timestamp });
           break;
         case 'message.received':
         case 'message.sent':
-          events.onMessage?.({ sessionId, message: data, timestamp: msg.timestamp });
+          eventsRef.current.onMessage?.({ sessionId, message: data, timestamp: msg.timestamp });
           break;
         case 'status.received':
-          events.onStatusReceived?.({ sessionId, timestamp: msg.timestamp });
+          eventsRef.current.onStatusReceived?.({ sessionId, timestamp: msg.timestamp });
           break;
         case 'session.restriction':
-          events.onSessionRestriction?.({ sessionId, timestamp: msg.timestamp });
+          eventsRef.current.onSessionRestriction?.({ sessionId, timestamp: msg.timestamp });
           break;
         case 'message.ack':
-          events.onMessageAck?.({
+          eventsRef.current.onMessageAck?.({
             sessionId,
             id: String(data.id),
             messageId: String(data.messageId),
@@ -299,7 +315,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
           });
           break;
         case 'message.reaction':
-          events.onMessageReaction?.({
+          eventsRef.current.onMessageReaction?.({
             sessionId,
             messageId: String(data.messageId),
             chatId: String(data.chatId),
@@ -312,7 +328,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
           });
           break;
         case 'message.revoked':
-          events.onMessageRevoked?.({
+          eventsRef.current.onMessageRevoked?.({
             sessionId,
             id: String(data.id),
             // Not String()-coerced like its neighbours: the field is optional on the wire, and
@@ -337,7 +353,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
           ) {
             break;
           }
-          events.onMessageEdited?.({
+          eventsRef.current.onMessageEdited?.({
             sessionId,
             messageId: data.messageId,
             chatId: data.chatId,
@@ -355,7 +371,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
     return () => {
       socket.off('message', handleIncomingMessage);
     };
-  }, [events]);
+  }, [socket]);
 
   return { isConnected, connectionFailed, reconnect, subscribe, unsubscribe };
 }

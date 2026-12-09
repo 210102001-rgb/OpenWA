@@ -15,6 +15,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
 import { parsePipeTargets, PHONE_COUNTRIES, toDateTimeLocalValue } from '../utils/sendTargets';
 import {
@@ -194,6 +195,16 @@ export function FollowUp() {
     return (
       <div className="followup-page followup-loading">
         <Loader2 className="animate-spin" size={32} />
+      </div>
+    );
+  }
+
+  // A failed GET /sessions is not "no devices": surface it with a retry (RISIKO-3.4).
+  if (sessionsQuery.isError && sessions.length === 0) {
+    return (
+      <div className="followup-page">
+        <PageHeader title={t('followUp.title')} subtitle={t('followUp.subtitle')} />
+        <QueryErrorNotice message={t('common.sessionsLoadError')} onRetry={() => void sessionsQuery.refetch()} />
       </div>
     );
   }
@@ -467,7 +478,11 @@ export function FollowUp() {
                     </option>
                   ))}
                 </select>
-                {groups.length === 0 && <p className="fu-hint">{t('followUp.form.noGroups')}</p>}
+                {groupsQuery.isError ? (
+                  <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />
+                ) : (
+                  groups.length === 0 && <p className="fu-hint">{t('followUp.form.noGroups')}</p>
+                )}
               </div>
             )}
 

@@ -124,15 +124,36 @@ function AiConfigSection({ canWrite, actionFailed }: { canWrite: boolean; action
   const [form, setForm] = useState<AiConfigFormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [ssrfError, setSsrfError] = useState<string | null>(null);
+  // Unsaved edits must survive a background refetch (window-focus refetch is global): hydrate
+  // only while the form is pristine. A successful save clears the flag, so the cache-seeded
+  // config re-hydrates the form (and clears the typed key field) as before.
+  const dirtyRef = useRef(false);
+  const hydratedConfigRef = useRef<unknown>(null);
 
-  // Hydrate once per loaded config; the mutation seeds the cache with the saved
-  // config, which re-hydrates the form (and clears the typed key field).
   useEffect(() => {
-    if (config) setForm(aiConfigFormFromConfig(config));
-  }, [config]);
+    if (!config || config === hydratedConfigRef.current) return;
+    hydratedConfigRef.current = config;
+    if (form === null || !dirtyRef.current) setForm(aiConfigFormFromConfig(config));
+  }, [config, form]);
 
   const rotators = useMemo(() => rotatorsQuery.data ?? [], [rotatorsQuery.data]);
   const presets = useMemo(() => presetsQuery.data ?? [], [presetsQuery.data]);
+
+  // Error BEFORE the spinner gate: on an initial failure form/config stay null, so checking
+  // the spinner first would spin forever with the error branch unreachable.
+  if (configQuery.isError && !form) {
+    return (
+      <section className="ai-card">
+        <div className="ai-alert error" role="alert">
+          <AlertTriangle size={18} />
+          <span>{configQuery.error instanceof Error ? configQuery.error.message : t('common.unknownError')}</span>
+          <button type="button" className="btn-secondary" onClick={() => void configQuery.refetch()}>
+            {t('common.retry')}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (configQuery.isLoading || !form || !config) {
     return (
@@ -142,18 +163,10 @@ function AiConfigSection({ canWrite, actionFailed }: { canWrite: boolean; action
     );
   }
 
-  if (configQuery.isError) {
-    return (
-      <section className="ai-card">
-        <div className="ai-alert error" role="alert">
-          <AlertTriangle size={18} />
-          <span>{configQuery.error instanceof Error ? configQuery.error.message : t('common.unknownError')}</span>
-        </div>
-      </section>
-    );
-  }
-
-  const patch = (next: Partial<AiConfigFormState>) => setForm(current => (current ? { ...current, ...next } : current));
+  const patch = (next: Partial<AiConfigFormState>) => {
+    dirtyRef.current = true;
+    setForm(current => (current ? { ...current, ...next } : current));
+  };
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
@@ -168,6 +181,7 @@ function AiConfigSection({ canWrite, actionFailed }: { canWrite: boolean; action
     setSsrfError(null);
     try {
       await updateMutation.mutateAsync(buildAiConfigPayload(form));
+      dirtyRef.current = false;
       toast.success(t('ai.toasts.configSaved'));
     } catch (err) {
       if (isBadRequest(err)) {
@@ -213,6 +227,15 @@ function AiConfigSection({ canWrite, actionFailed }: { canWrite: boolean; action
               maxLength={2048}
               disabled={!canWrite}
             />
+            {presetsQuery.isError && (
+              <div className="ai-alert error" role="alert">
+                <AlertTriangle size={16} />
+                <span>{t('ai.config.presetsLoadError')}</span>
+                <button type="button" className="btn-secondary" onClick={() => void presetsQuery.refetch()}>
+                  {t('common.retry')}
+                </button>
+              </div>
+            )}
             {presets.length > 0 && (
               <div className="ai-presets">
                 {presets.map(preset => (
@@ -422,6 +445,15 @@ function AiConfigSection({ canWrite, actionFailed }: { canWrite: boolean; action
                   </option>
                 ))}
               </select>
+              {rotatorsQuery.isError && (
+                <div className="ai-alert error" role="alert">
+                  <AlertTriangle size={16} />
+                  <span>{t('ai.config.rotatorsLoadError')}</span>
+                  <button type="button" className="btn-secondary" onClick={() => void rotatorsQuery.refetch()}>
+                    {t('common.retry')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

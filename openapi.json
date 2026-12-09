@@ -12906,7 +12906,16 @@
           },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message."
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message. Shape: { conditions: [{ field, operator, value }], logic?: \"and\" | \"or\" } — `conditions` is an ARRAY of { field, operator, value } objects, not a per-field map like { body: { contains: [...] } }.",
+            "example": {
+              "conditions": [
+                {
+                  "field": "body",
+                  "operator": "contains",
+                  "value": "harga"
+                }
+              ]
+            }
           },
           "cooldownSeconds": {
             "type": "number",
@@ -12952,8 +12961,17 @@
           },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message.",
-            "nullable": true
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message. Shape: { conditions: [{ field, operator, value }], logic?: \"and\" | \"or\" } — `conditions` is an ARRAY of { field, operator, value } objects, not a per-field map like { body: { contains: [...] } }.",
+            "nullable": true,
+            "example": {
+              "conditions": [
+                {
+                  "field": "body",
+                  "operator": "contains",
+                  "value": "harga"
+                }
+              ]
+            }
           },
           "replyText": {
             "type": "string"
@@ -13097,7 +13115,16 @@
           },
           "conditions": {
             "type": "object",
-            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message."
+            "description": "Match conditions in the webhook filter format (message family: sender, recipient, body, type, isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: \"or\" is set. Omitted or empty means the rule matches every inbound message. Shape: { conditions: [{ field, operator, value }], logic?: \"and\" | \"or\" } — `conditions` is an ARRAY of { field, operator, value } objects, not a per-field map like { body: { contains: [...] } }.",
+            "example": {
+              "conditions": [
+                {
+                  "field": "body",
+                  "operator": "contains",
+                  "value": "harga"
+                }
+              ]
+            }
           },
           "cooldownSeconds": {
             "type": "number",
@@ -18095,7 +18122,7 @@
           },
           "data": {
             "type": "object",
-            "description": "Per-type data bag, validated as a whole on save. start: {anyMessage?, filters?}; send_text: {text}; send_poll: {name, options[2–12], allowMultipleAnswers?}; wait_reply: {variable, timeoutMinutes?}; condition: {kind: variable|keyword|poll_choice, variable?, operator?, value?, filters?, caseSensitive?}; delay: {seconds}; set_variable: {variable, value}; forward: {recipients?, rotatorPoolId?}; ai_reply: {questionVariable?, outputVariable?}; start_submission: {formId}; end: {}",
+            "description": "Per-type data bag, validated as a whole on save. start: {anyMessage?, filters?}; send_text: {text}; send_poll: {name, options[2–12], allowMultipleAnswers?}; wait_reply: {variable, timeoutMinutes?}; condition: {kind: variable|keyword|poll_choice, variable?, operator?, value?, filters?, caseSensitive?}; delay: {seconds}; set_variable: {variable, value}; forward: {recipients?, rotatorPoolId?}; ai_reply: {questionVariable?, outputVariable?}; start_submission: {formId}; end: {}. The start/condition `filters` value uses the webhook filter shape: { conditions: [{ field: \"body\", operator: \"contains\", value: \"harga\" }] } — `conditions` is an ARRAY of { field, operator, value } objects, not a per-field map like { body: { contains: [...] } }. A start node needs anyMessage: true or at least one filter condition.",
             "additionalProperties": true
           }
         },

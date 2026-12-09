@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, Loader2, ReceiptText, Search } from 'lucide-react';
 import { billingApi, type BillingInvoice } from '../services/api';
@@ -112,6 +112,7 @@ export function Invoices() {
 
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [search, setSearch] = useState('');
@@ -129,37 +130,72 @@ export function Invoices() {
   const [savingGlobalVa, setSavingGlobalVa] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      setInvoices(await billingApi.listInvoices());
-    } catch (err) {
-      toast.error(t('invoices.list.error'), err instanceof Error ? err.message : undefined);
-    } finally {
-      setLoading(false);
-    }
-  }, [t, toast]);
+  // The toast context value is a fresh object whenever toasts change; depending on it would
+  // re-arm the mount/focus effects after every toast (a refetch storm). Read it through a ref.
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
+
+  const fetchAll = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        setInvoices(await billingApi.listInvoices());
+        setListError(null);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : undefined;
+        setListError(message ?? t('invoices.list.error'));
+        if (!silent) toastRef.current.error(t('invoices.list.error'), message);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
 
+  // Payment settings load state: a failed load must never look like "no VA configured" —
+  // saving from blank fields would overwrite the real global VA with nulls.
+  const [paymentSettingsState, setPaymentSettingsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const loadPaymentSettings = useCallback(async () => {
+    setPaymentSettingsState('loading');
+    try {
+      const settings = await billingApi.getPaymentSettings();
+      setGlobalVa({
+        bank: settings.vaBank ?? '',
+        number: settings.vaNumber ?? '',
+        name: settings.vaName ?? '',
+        note: settings.vaNote ?? '',
+      });
+      setPaymentSettingsState('ready');
+    } catch {
+      setPaymentSettingsState('error');
+    }
+  }, []);
+
   useEffect(() => {
     if (!canManage) return;
-    billingApi
-      .getPaymentSettings()
-      .then(settings =>
-        setGlobalVa({
-          bank: settings.vaBank ?? '',
-          number: settings.vaNumber ?? '',
-          name: settings.vaName ?? '',
-          note: settings.vaNote ?? '',
-        }),
-      )
-      .catch(() => undefined);
-  }, [canManage]);
+    void loadPaymentSettings();
+  }, [canManage, loadPaymentSettings]);
+
+  // Invoices get paid by other admins/webhooks while this page sits open — refresh on
+  // window focus (silently, no spinner flash) instead of showing stale "unpaid" rows.
+  useEffect(() => {
+    const onFocus = () => {
+      void fetchAll(true);
+      // Never reload the VA form under an open payment modal — it would clobber typing.
+      if (canManage && !showPaymentModal) void loadPaymentSettings();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fetchAll, canManage, loadPaymentSettings, showPaymentModal]);
 
   const handleSaveGlobalVa = useCallback(async () => {
+    if (paymentSettingsState !== 'ready' || savingGlobalVa) return;
     setSavingGlobalVa(true);
     try {
       await billingApi.updatePaymentSettings({
@@ -175,7 +211,7 @@ export function Invoices() {
     } finally {
       setSavingGlobalVa(false);
     }
-  }, [globalVa, t, toast]);
+  }, [globalVa, paymentSettingsState, savingGlobalVa, t, toast]);
 
   useEffect(() => {
     setVaInput(selected?.vaNumber ?? '');
@@ -304,7 +340,16 @@ export function Invoices() {
           </select>
         </div>
 
-        {filteredInvoices.length === 0 ? (
+        {listError ? (
+          <div className="empty-state" role="alert">
+            <ReceiptText size={48} />
+            <h3>{t('invoices.list.error')}</h3>
+            <p>{listError}</p>
+            <button className="btn-sm btn-primary" onClick={() => void fetchAll()}>
+              {t('common.retry')}
+            </button>
+          </div>
+        ) : filteredInvoices.length === 0 ? (
           <div className="empty-state">
             <ReceiptText size={48} />
             <h3>{t('invoices.list.emptyTitle')}</h3>
@@ -498,13 +543,30 @@ export function Invoices() {
               <button className="btn-sm" onClick={() => setShowPaymentModal(false)}>
                 {t('invoices.packages.cancel')}
               </button>
-              <button className="btn-sm btn-primary" onClick={handleSaveGlobalVa} disabled={savingGlobalVa}>
+              <button
+                className="btn-sm btn-primary"
+                onClick={handleSaveGlobalVa}
+                disabled={savingGlobalVa || paymentSettingsState !== 'ready'}
+              >
                 {savingGlobalVa ? t('invoices.packages.saving') : t('invoices.detail.paymentSave')}
               </button>
             </>
           }
         >
           <p className="text-muted">{t('invoices.detail.paymentHint')}</p>
+          {paymentSettingsState === 'loading' && (
+            <p className="text-muted">
+              <Loader2 size={14} className="animate-spin" /> {t('common.loading')}
+            </p>
+          )}
+          {paymentSettingsState === 'error' && (
+            <div role="alert">
+              <p className="text-muted">{t('invoices.detail.paymentLoadError')}</p>
+              <button className="btn-sm btn-primary" onClick={() => void loadPaymentSettings()}>
+                {t('common.retry')}
+              </button>
+            </div>
+          )}
           <div className="form-grid">
             <label>
               Bank

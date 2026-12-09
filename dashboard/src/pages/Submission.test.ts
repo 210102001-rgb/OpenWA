@@ -74,6 +74,9 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+// Stage-2 audit controls: transient sessions failure + one derived-query failure.
+let sessionsFailuresRemaining = 0;
+let responsesFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
@@ -101,7 +104,13 @@ function installFetchStub(): void {
     }
     fetchCalls.push({ method, path, body });
 
-    if (method === 'GET' && pathname === '/api/sessions') return Promise.resolve(jsonResponse(SESSIONS));
+    if (method === 'GET' && pathname === '/api/sessions') {
+      if (sessionsFailuresRemaining > 0) {
+        sessionsFailuresRemaining -= 1;
+        return Promise.resolve(jsonResponse({ message: 'sessions boom' }, 500));
+      }
+      return Promise.resolve(jsonResponse(SESSIONS));
+    }
 
     if (method === 'GET' && pathname === '/api/phonebook/groups') {
       return Promise.resolve(
@@ -128,6 +137,7 @@ function installFetchStub(): void {
 
     const responsesMatch = pathname.match(/^\/api\/submissions\/([^/]+)\/responses$/);
     if (method === 'GET' && responsesMatch) {
+      if (responsesFail) return Promise.resolve(jsonResponse({ message: 'responses boom' }, 500));
       const limit = Number(query.get('limit') ?? RESPONSES.length);
       const offset = Number(query.get('offset') ?? 0);
       return Promise.resolve(jsonResponse({ data: RESPONSES.slice(offset, offset + limit), total: RESPONSES.length }));
@@ -198,6 +208,8 @@ afterEach(() => {
   rtl.cleanup();
   queryClient?.clear();
   queryClient = undefined;
+  sessionsFailuresRemaining = 0;
+  responsesFail = false;
 });
 
 function renderSubmission(): { container: HTMLElement } {
@@ -328,4 +340,31 @@ test('start posts the respondent and surfaces the backend 400 verbatim', async (
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[1].body, { phone: '081234567890', name: 'Budi', countryCode: '62' });
   });
+});
+
+test('a failed sessions load shows an error with Retry instead of an empty page', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  sessionsFailuresRemaining = 1;
+  renderSubmission();
+
+  await screen.findByText('Could not load sessions.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Pendaftaran');
+});
+
+test('a failed responses query shows an error in review instead of no-responses', async () => {
+  const { screen, fireEvent, within } = rtl;
+  resetFetchCalls();
+  responsesFail = true;
+  renderSubmission();
+
+  const nameCell = await screen.findByText('Pendaftaran');
+  const row = nameCell.closest('tr') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { name: /Review/ }));
+
+  await screen.findByText('Could not load this data.');
+  responsesFail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Budi Santoso');
 });

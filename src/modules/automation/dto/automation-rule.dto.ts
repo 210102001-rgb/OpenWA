@@ -39,7 +39,14 @@ const CONDITIONS_DESCRIPTION =
   'Match conditions in the webhook filter format (message family: sender, recipient, body, type, ' +
   'isGroup, fromMe, hasMedia, mentions). Body conditions accept contains/equals/startsWith/endsWith ' +
   'and a keyword list (string[]) matching any keyword. Conditions combine with AND unless logic: "or" ' +
-  'is set. Omitted or empty means the rule matches every inbound message.';
+  'is set. Omitted or empty means the rule matches every inbound message. Shape: ' +
+  '{ conditions: [{ field, operator, value }], logic?: "and" | "or" } — `conditions` is an ARRAY of ' +
+  '{ field, operator, value } objects, not a per-field map like { body: { contains: [...] } }.';
+
+/** A valid conditions payload, shown as the OpenAPI example so the array shape is unambiguous. */
+export const CONDITIONS_EXAMPLE = {
+  conditions: [{ field: 'body', operator: 'contains', value: 'harga' }],
+};
 
 const RESPONSE_TYPE_DESCRIPTION =
   'How the rule answers: "text" sends replyText (or the quickReplyId text); "poll" sends a poll built ' +
@@ -232,7 +239,7 @@ export class CreateAutomationRuleDto {
   @MaxLength(36)
   quickReplyId?: string | null;
 
-  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION })
+  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION, example: CONDITIONS_EXAMPLE })
   @IsOptional()
   @IsValidWebhookFilters()
   conditions?: WebhookFilters | null;
@@ -342,7 +349,7 @@ export class UpdateAutomationRuleDto {
   @MaxLength(36)
   quickReplyId?: string | null;
 
-  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION })
+  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION, example: CONDITIONS_EXAMPLE })
   @IsOptional()
   @IsValidWebhookFilters()
   conditions?: WebhookFilters | null;
@@ -389,7 +396,7 @@ export class AutomationRuleResponseDto {
   @Expose()
   enabled!: boolean;
 
-  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION, nullable: true })
+  @ApiPropertyOptional({ description: CONDITIONS_DESCRIPTION, nullable: true, example: CONDITIONS_EXAMPLE })
   @Expose()
   conditions!: WebhookFilters | null;
 

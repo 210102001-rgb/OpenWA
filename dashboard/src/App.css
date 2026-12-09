@@ -163,6 +163,23 @@ a:hover {
   color: var(--error);
 }
 
+/* Realtime-lost banner + compact query-error notice: text wraps, the action stays reachable. */
+.connection-banner,
+.query-error-notice {
+  flex-wrap: wrap;
+}
+
+.connection-banner .error-banner-text,
+.query-error-notice .error-banner-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.query-error-notice {
+  margin-bottom: 1rem;
+}
+
 /* yarl theme — match dashboard dark palette. */
 .yarl__container {
   --yarl__color_backdrop: rgba(0, 0, 0, 0.92);

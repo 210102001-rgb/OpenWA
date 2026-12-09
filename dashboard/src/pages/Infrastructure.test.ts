@@ -92,9 +92,11 @@ interface FetchCall {
 }
 
 const fetchCalls: FetchCall[] = [];
+let configLoadShouldFail = false;
 
 function resetFetchCalls(): void {
   fetchCalls.length = 0;
+  configLoadShouldFail = false;
 }
 
 function findFetchCall(method: string, path: string): FetchCall | undefined {
@@ -124,7 +126,10 @@ function installFetchStub(): void {
     fetchCalls.push({ method, path, body });
 
     if (method === 'GET' && path === '/api/infra/status') return Promise.resolve(jsonResponse(INFRA_STATUS));
-    if (method === 'GET' && path === '/api/infra/config') return Promise.resolve(jsonResponse(SAVED_CONFIG));
+    if (method === 'GET' && path === '/api/infra/config') {
+      if (configLoadShouldFail) return Promise.resolve(jsonResponse({ message: 'config store down' }, 500));
+      return Promise.resolve(jsonResponse(SAVED_CONFIG));
+    }
     if (method === 'GET' && path === '/api/infra/engines') return Promise.resolve(jsonResponse(ENGINES));
     if (method === 'GET' && path === '/api/infra/engines/current') return Promise.resolve(jsonResponse(CURRENT_ENGINE));
     if (method === 'PUT' && path === '/api/infra/config') {
@@ -289,4 +294,21 @@ test('a successful save opens the restart modal', async () => {
   // this test clear of handleRestart's uncancelled setInterval/setTimeout chain.
   within(dialog).getByRole('button', { name: 'Restart Now' });
   within(dialog).getByRole('button', { name: 'Restart Later' });
+});
+
+test('a failed /config load blocks the editable form (no Save over defaults) and Retry recovers', async () => {
+  const { screen, fireEvent } = rtl;
+  resetFetchCalls();
+  configLoadShouldFail = true;
+  const { container } = renderInfrastructure();
+
+  await screen.findByText(/saved configuration could not be loaded/);
+  assert.equal(screen.queryByRole('button', { name: /Save Configuration/ }), null, 'Save must not render');
+  assert.equal(container.querySelector('.form-group'), null, 'editable fields must not render');
+
+  configLoadShouldFail = false;
+  fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+
+  await screen.findByRole('button', { name: /Save Configuration/ });
+  assert.equal(fieldInput(container, 'Username').value, 'openwa_admin');
 });
