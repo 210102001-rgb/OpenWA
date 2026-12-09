@@ -12,6 +12,7 @@ const ENV_KEYS = [
   'SMTP_PASS',
   'SMTP_FROM_NAME',
   'SMTP_FROM_ADDRESS',
+  'EMAIL_LOGO_URL',
 ];
 
 describe('EmailSettingsService', () => {
@@ -98,6 +99,22 @@ describe('EmailSettingsService', () => {
     view = EmailSettingsResponseDto.fromEffective(await service.getEffective());
     expect(view.passwordSet).toBe(false);
     expect(view.passwordLast4).toBeNull();
+  });
+
+  it('logoUrl defaults to null, upserts trimmed, clears with null, and EMAIL_LOGO_URL overrides', async () => {
+    expect((await service.getEffective()).logoUrl).toBeNull();
+
+    const saved = await service.upsert({ logoUrl: '  https://cdn.example.com/beacon.png ' });
+    expect(saved.logoUrl).toBe('https://cdn.example.com/beacon.png');
+
+    // Omit: unchanged. Null: cleared.
+    expect((await service.upsert({ fromName: 'OpenWA' })).logoUrl).toBe('https://cdn.example.com/beacon.png');
+    expect((await service.upsert({ logoUrl: null })).logoUrl).toBeNull();
+
+    process.env.EMAIL_LOGO_URL = 'https://env.example.com/beacon.png';
+    const overridden = await service.getEffective();
+    expect(overridden.logoUrl).toBe('https://env.example.com/beacon.png');
+    expect(overridden.envOverrides).toContain('logoUrl');
   });
 
   it('refuses to enable without a host (stored or env)', async () => {

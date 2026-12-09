@@ -57,6 +57,22 @@ describe('UpdateEmailSettingsDto validation', () => {
     await expect(errorsFor(update({ alertCooldownMinutes: 1440 }), 'alertCooldownMinutes')).resolves.toEqual([]);
   });
 
+  it('accepts an HTTPS logoUrl and null (clear), rejects http, junk, and blanks', async () => {
+    await expect(
+      errorsFor(update({ logoUrl: 'https://cdn.example.com/goffi-beacon-logo.png' }), 'logoUrl'),
+    ).resolves.toEqual([]);
+    await expect(errorsFor(update({ logoUrl: null }), 'logoUrl')).resolves.toEqual([]);
+    expect((await errorsFor(update({ logoUrl: 'http://cdn.example.com/logo.png' }), 'logoUrl')).length).toBeGreaterThan(
+      0,
+    );
+    expect((await errorsFor(update({ logoUrl: 'cdn.example.com/logo.png' }), 'logoUrl')).length).toBeGreaterThan(0);
+    expect((await errorsFor(update({ logoUrl: 'not a url' }), 'logoUrl')).length).toBeGreaterThan(0);
+    expect((await errorsFor(update({ logoUrl: '   ' }), 'logoUrl')).length).toBeGreaterThan(0);
+    expect(
+      (await errorsFor(update({ logoUrl: `https://example.com/${'a'.repeat(1024)}` }), 'logoUrl')).length,
+    ).toBeGreaterThan(0);
+  });
+
   it('rejects ambiguous boolean spellings instead of coercing them', async () => {
     expect((await errorsFor(update({ enabled: 'yes' }), 'enabled')).length).toBeGreaterThan(0);
     await expect(errorsFor(update({ enabled: 'true' }), 'enabled')).resolves.toEqual([]);

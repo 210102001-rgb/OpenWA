@@ -1507,6 +1507,10 @@ export interface EmailSettings {
   fromAddress: string | null;
   /** Minimum minutes between two alert emails for the same session (0–1440). */
   alertCooldownMinutes: number;
+  /** Public HTTPS logo URL for rendered email; null falls back to the dashboard
+   * logo, then an inline CID image. Optional only because a dashboard can be
+   * served by a gateway that predates the field. */
+  logoUrl?: string | null;
   /** Field names an environment variable (SMTP_* / EMAIL_ENABLED) currently overrides;
    * stored values for these stay shadowed until the variable is removed. Optional only
    * because a dashboard can be served by a gateway that predates the field. */
@@ -1529,6 +1533,8 @@ export interface EmailSettingsPayload {
   fromName?: string | null;
   fromAddress?: string | null;
   alertCooldownMinutes?: number;
+  /** Hosted HTTPS logo URL; null clears it back to the dashboard/CID fallback. */
+  logoUrl?: string | null;
 }
 
 export interface EmailTestResult {

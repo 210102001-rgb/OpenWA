@@ -47,6 +47,14 @@ export class EmailSettings {
   @Column({ type: 'int', default: EMAIL_DEFAULT_ALERT_COOLDOWN_MINUTES })
   alertCooldownMinutes!: number;
 
+  /**
+   * Optional HTTPS URL of a publicly hosted brand logo for rendered email. When set,
+   * emails reference this URL and attach nothing (Gmail lists CID images as
+   * attachments); null falls back to the dashboard-hosted logo, then the inline CID.
+   */
+  @Column({ type: 'varchar', length: 1024, nullable: true })
+  logoUrl!: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

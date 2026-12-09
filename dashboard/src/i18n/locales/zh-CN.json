@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail：在账户安全中为此应用生成应用密码并粘贴到这里——普通 Yahoo 密码无法使用。"
       },
       "simpleTransportHint": "此服务商的服务器、端口和加密会自动设置。",
-      "fromNameOptionalHint": "可选。留空则以“OpenWA”名义发送。"
+      "fromNameOptionalHint": "可选。留空则以“OpenWA”名义发送。",
+      "logoUrl": "Logo URL（可选）",
+      "logoUrlPlaceholder": "例如 https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "警报邮件中显示的 Logo 的公开 HTTPS 地址。留空则使用内置 Logo。使用托管 Logo 可避免邮件应用（如 Gmail）将 Logo 列为附件。"
     },
     "test": {
       "title": "发送测试邮件",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "密码不能只有空格。留空可保留已保存的密码。",
       "senderEmailRequired": "请输入发件邮箱地址。",
       "senderEmailInvalid": "请输入有效的发件邮箱地址。",
-      "appPasswordRequired": "请输入此邮箱的应用密码。"
+      "appPasswordRequired": "请输入此邮箱的应用密码。",
+      "logoUrlInvalid": "请输入有效的 HTTPS Logo URL，或留空。"
     },
     "toasts": {
       "saved": "邮件设置已保存",

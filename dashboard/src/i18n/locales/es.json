@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail: en Seguridad de la cuenta, genera una contraseña de aplicación para esta app y pégala aquí: tu contraseña normal de Yahoo no funcionará."
       },
       "simpleTransportHint": "El servidor, el puerto y el cifrado se configuran automáticamente para este proveedor.",
-      "fromNameOptionalHint": "Opcional. Déjalo vacío para enviar como «OpenWA»."
+      "fromNameOptionalHint": "Opcional. Déjalo vacío para enviar como «OpenWA».",
+      "logoUrl": "URL del logotipo (opcional)",
+      "logoUrlPlaceholder": "p. ej. https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "Dirección HTTPS pública del logotipo que se muestra en los correos de alerta. Déjalo vacío para usar el logotipo integrado. Un logotipo alojado evita que las apps de correo (p. ej. Gmail) lo listen como adjunto."
     },
     "test": {
       "title": "Enviar un correo de prueba",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "La contraseña no puede ser solo espacios. Déjalo vacío para mantener la contraseña guardada.",
       "senderEmailRequired": "Introduce la dirección de correo del remitente.",
       "senderEmailInvalid": "Introduce una dirección de correo del remitente válida.",
-      "appPasswordRequired": "Introduce la contraseña de aplicación de este buzón."
+      "appPasswordRequired": "Introduce la contraseña de aplicación de este buzón.",
+      "logoUrlInvalid": "Introduce una URL de logotipo HTTPS válida o déjala vacía."
     },
     "toasts": {
       "saved": "Ajustes de correo guardados",

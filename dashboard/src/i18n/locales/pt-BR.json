@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail: em Segurança da conta, gere uma senha de app para este aplicativo e cole aqui — sua senha normal do Yahoo não funcionará."
       },
       "simpleTransportHint": "Servidor, porta e criptografia são definidos automaticamente para este provedor.",
-      "fromNameOptionalHint": "Opcional. Deixe vazio para enviar como “OpenWA”."
+      "fromNameOptionalHint": "Opcional. Deixe vazio para enviar como “OpenWA”.",
+      "logoUrl": "URL do logotipo (opcional)",
+      "logoUrlPlaceholder": "ex.: https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "Endereço HTTPS público do logotipo exibido nos e-mails de alerta. Deixe vazio para usar o logotipo integrado. Um logotipo hospedado impede que apps de e-mail (ex.: Gmail) o listem como anexo."
     },
     "test": {
       "title": "Enviar e-mail de teste",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "A senha não pode ser só espaços. Deixe vazio para manter a senha salva.",
       "senderEmailRequired": "Digite o endereço de e-mail do remetente.",
       "senderEmailInvalid": "Digite um endereço de e-mail do remetente válido.",
-      "appPasswordRequired": "Digite a senha de app desta caixa de e-mail."
+      "appPasswordRequired": "Digite a senha de app desta caixa de e-mail.",
+      "logoUrlInvalid": "Insira uma URL HTTPS válida para o logotipo ou deixe vazio."
     },
     "toasts": {
       "saved": "Configurações de e-mail salvas",

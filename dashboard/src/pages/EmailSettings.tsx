@@ -422,6 +422,22 @@ export function EmailSettings() {
             <p className="es-hint">{t('emailSettings.form.cooldownHint')}</p>
           </div>
 
+          <div className="es-field">
+            <label htmlFor="es-logo-url">{t('emailSettings.form.logoUrl')}</label>
+            <input
+              id="es-logo-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={form.logoUrl}
+              onChange={event => patch({ logoUrl: event.target.value })}
+              placeholder={t('emailSettings.form.logoUrlPlaceholder')}
+              maxLength={1024}
+            />
+            <p className="es-hint">{t('emailSettings.form.logoUrlHint')}</p>
+            {envNote('logoUrl')}
+          </div>
+
           <div className="es-actions">
             <button type="submit" className="btn-primary" disabled={updateMutation.isPending}>
               {updateMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}

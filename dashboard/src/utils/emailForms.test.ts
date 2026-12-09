@@ -102,6 +102,32 @@ test('a typed password is sent verbatim; an explicit clear sends null', () => {
   assert.equal(cleared.password, null);
 });
 
+test('logoUrl round-trips through the form, clears with null, and must be HTTPS', () => {
+  const withLogo = { ...SETTINGS, logoUrl: 'https://cdn.example.com/beacon.png' };
+  const form = emailSettingsFormFromSettings(withLogo);
+  assert.equal(form.logoUrl, 'https://cdn.example.com/beacon.png');
+  assert.equal(buildEmailSettingsPayload(form).logoUrl, 'https://cdn.example.com/beacon.png');
+  assert.equal(validateEmailSettingsForm(form), null);
+
+  // Emptied clears server-side with null (never a blank string).
+  const cleared = buildEmailSettingsPayload({ ...form, logoUrl: '  ' });
+  assert.equal(cleared.logoUrl, null);
+  assert.equal(validateEmailSettingsForm({ ...form, logoUrl: '' }), null);
+
+  // http / malformed values are refused client-side with the logoUrlInvalid key.
+  assert.deepEqual(validateEmailSettingsForm({ ...form, logoUrl: 'http://cdn.example.com/beacon.png' }), {
+    key: 'logoUrlInvalid',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, logoUrl: 'cdn.example.com/beacon.png' }), {
+    key: 'logoUrlInvalid',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, logoUrl: 'bukan url' }), { key: 'logoUrlInvalid' });
+
+  // A gateway predating the field (no logoUrl in the response) hydrates as empty.
+  assert.equal(emailSettingsFormFromSettings(SETTINGS).logoUrl, '');
+  assert.equal(buildEmailSettingsPayload(emailSettingsFormFromSettings(SETTINGS)).logoUrl, null);
+});
+
 test('text fields are trimmed in the payload, and emptied ones clear with null', () => {
   const payload = buildEmailSettingsPayload({
     ...emailSettingsFormFromSettings(SETTINGS),

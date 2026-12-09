@@ -163,6 +163,31 @@ test('form hydrates from the API and saving untouched sends no password', async 
   });
 });
 
+test('logo URL field saves a hosted HTTPS URL and refuses http', async () => {
+  const { screen, fireEvent, waitFor } = rtl;
+  resetFetchCalls();
+  renderPage();
+
+  const logoInput = (await screen.findByLabelText('Logo URL (optional)')) as HTMLInputElement;
+  assert.equal(logoInput.value, '');
+
+  fireEvent.change(logoInput, { target: { value: 'https://cdn.example.com/goffi-beacon-logo.png' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }));
+
+  await waitFor(() => {
+    const call = findFetchCall('PUT', '/api/settings/email');
+    assert.ok(call, 'expected PUT /settings/email');
+    assert.equal((call!.body as Record<string, unknown>).logoUrl, 'https://cdn.example.com/goffi-beacon-logo.png');
+  });
+
+  resetFetchCalls();
+  fireEvent.change(logoInput, { target: { value: 'http://cdn.example.com/goffi-beacon-logo.png' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }));
+
+  await screen.findByText('Enter a valid HTTPS logo URL, or leave it empty.');
+  assert.equal(findFetchCall('PUT', '/api/settings/email'), undefined);
+});
+
 test('typing a new password sends it once; removing it sends null', async () => {
   const { screen, fireEvent, waitFor } = rtl;
   resetFetchCalls();

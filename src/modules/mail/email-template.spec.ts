@@ -121,16 +121,34 @@ describe('email-template', () => {
   });
 
   it('prefers the hosted logo URL with a public HTTPS dashboard, else the inline CID', () => {
-    expect(resolveLogoSrc({ DASHBOARD_URL: 'https://wa.example.com' })).toBe(
+    expect(resolveLogoSrc({ env: { DASHBOARD_URL: 'https://wa.example.com' } })).toBe(
       'https://wa.example.com/goffi-beacon-logo.png',
     );
-    expect(resolveLogoSrc({ BASE_URL: 'https://wa.example.com/' })).toBe(
+    expect(resolveLogoSrc({ env: { BASE_URL: 'https://wa.example.com/' } })).toBe(
       'https://wa.example.com/goffi-beacon-logo.png',
     );
     // Plain HTTP (local/tunnel deployments) keeps the CID path — a hosted
     // http logo would be blocked as mixed content by webmail clients.
-    expect(resolveLogoSrc({ DASHBOARD_URL: 'http://localhost:2785' })).toBe('cid:goffi-beacon-logo');
-    expect(resolveLogoSrc({})).toBe('cid:goffi-beacon-logo');
+    expect(resolveLogoSrc({ env: { DASHBOARD_URL: 'http://localhost:2785' } })).toBe('cid:goffi-beacon-logo');
+    expect(resolveLogoSrc({ env: {} })).toBe('cid:goffi-beacon-logo');
+  });
+
+  it('logo source priority: explicit Logo URL > HTTPS dashboard > CID', () => {
+    const explicit = 'https://cdn.example.com/beacon.png';
+    // Explicit Logo URL wins over the dashboard-hosted logo.
+    expect(resolveLogoSrc({ logoUrl: explicit, env: { DASHBOARD_URL: 'https://wa.example.com' } })).toBe(explicit);
+    // Explicit Logo URL alone (no dashboard URL) is used as-is.
+    expect(resolveLogoSrc({ logoUrl: explicit, env: {} })).toBe(explicit);
+    // Surrounding whitespace from a stored/env value is tolerated.
+    expect(resolveLogoSrc({ logoUrl: `  ${explicit}  `, env: {} })).toBe(explicit);
+    // Non-HTTPS or malformed explicit values are ignored (DTO rejects them
+    // at save time; env-provided values reach here unvalidated).
+    expect(resolveLogoSrc({ logoUrl: 'http://cdn.example.com/beacon.png', env: {} })).toBe('cid:goffi-beacon-logo');
+    expect(resolveLogoSrc({ logoUrl: 'not a url', env: { DASHBOARD_URL: 'https://wa.example.com' } })).toBe(
+      'https://wa.example.com/goffi-beacon-logo.png',
+    );
+    expect(resolveLogoSrc({ logoUrl: null, env: {} })).toBe('cid:goffi-beacon-logo');
+    expect(resolveLogoSrc({ logoUrl: '', env: {} })).toBe('cid:goffi-beacon-logo');
   });
 
   it('renders the hosted logo URL without any cid reference', () => {
