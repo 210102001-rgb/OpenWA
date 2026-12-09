@@ -35,8 +35,12 @@ export class HealthController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'Basic health check' })
-  @ApiResponse({ status: 200, description: 'Application is healthy' })
+  @ApiOperation({
+    summary: 'Basic health check',
+    description:
+      'Public, unauthenticated: returns ok with the server timestamp and the running application version. Does not probe dependencies — use /health/ready for that.',
+  })
+  @ApiResponse({ status: 200, description: 'Application is healthy (status, timestamp, version)' })
   check(): { status: string; timestamp: string; version: string } {
     return {
       status: 'ok',
@@ -46,7 +50,11 @@ export class HealthController {
   }
 
   @Get('live')
-  @ApiOperation({ summary: 'Liveness probe for Kubernetes' })
+  @ApiOperation({
+    summary: 'Liveness probe for Kubernetes',
+    description:
+      'Public, unauthenticated. Deliberately static — it only proves the process is alive, so a transient dependency outage never triggers a pod kill; dependency failures are readiness’ job.',
+  })
   @ApiResponse({ status: 200, description: 'Application is alive' })
   liveness(): { status: string } {
     // Liveness only reflects process liveness — deliberately static so a transient
@@ -55,9 +63,17 @@ export class HealthController {
   }
 
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness probe — verifies the auth/audit + data databases respond' })
-  @ApiResponse({ status: 200, description: 'Application is ready to accept traffic' })
-  @ApiResponse({ status: 503, description: 'A required dependency is down' })
+  @ApiOperation({
+    summary: 'Readiness probe — verifies the auth/audit + data databases respond',
+    description:
+      'Public, unauthenticated. Probes both databases with a bounded SELECT 1 (3s each) and reports per-dependency up/down detail. While the process is draining for shutdown it reports 503 immediately so load balancers stop routing new traffic before teardown.',
+  })
+  @ApiResponse({ status: 200, description: 'Application is ready to accept traffic (per-dependency detail included)' })
+  @ApiResponse({
+    status: 503,
+    description:
+      'A required dependency is down, or the process is draining for shutdown (body carries status=error with per-dependency detail)',
+  })
   async readiness(): Promise<HealthCheckResult> {
     // While draining (shutdown started), report 503 so the LB/orchestrator stops
     // routing new traffic before teardown — even if the DBs are still up.

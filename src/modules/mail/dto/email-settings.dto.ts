@@ -7,7 +7,11 @@ import type { EffectiveEmailSettings } from '../email-settings.service';
 const NON_BLANK = /\S/;
 
 export class UpdateEmailSettingsDto {
-  @ApiPropertyOptional({ description: 'Whether notification email (incl. disconnect alerts) is sent', default: false })
+  @ApiPropertyOptional({
+    description: 'Whether notification email (incl. disconnect alerts) is sent',
+    default: false,
+    example: true,
+  })
   @IsOptional()
   @ToStrictBoolean()
   @IsBoolean()
@@ -25,7 +29,7 @@ export class UpdateEmailSettingsDto {
   @MaxLength(255)
   host?: string | null;
 
-  @ApiPropertyOptional({ description: 'SMTP port', default: 587, minimum: 1, maximum: 65535 })
+  @ApiPropertyOptional({ description: 'SMTP port', default: 587, minimum: 1, maximum: 65535, example: 587 })
   @IsOptional()
   @ToStrictNumber()
   @IsInt()
@@ -33,7 +37,11 @@ export class UpdateEmailSettingsDto {
   @Max(65535)
   port?: number;
 
-  @ApiPropertyOptional({ description: 'Implicit TLS (usually port 465); false negotiates STARTTLS', default: false })
+  @ApiPropertyOptional({
+    description: 'Implicit TLS (usually port 465); false negotiates STARTTLS',
+    default: false,
+    example: false,
+  })
   @IsOptional()
   @ToStrictBoolean()
   @IsBoolean()
@@ -56,6 +64,7 @@ export class UpdateEmailSettingsDto {
     writeOnly: true,
     nullable: true,
     maxLength: 512,
+    example: 'smtp-password',
   })
   @IsOptional()
   @IsString()
@@ -93,6 +102,7 @@ export class UpdateEmailSettingsDto {
     default: 15,
     minimum: 0,
     maximum: 1440,
+    example: 15,
   })
   @IsOptional()
   @ToStrictNumber()
@@ -103,34 +113,68 @@ export class UpdateEmailSettingsDto {
 }
 
 export class EmailSettingsResponseDto {
-  @ApiProperty({ description: 'Effective enabled flag (EMAIL_ENABLED env wins over the stored value)' })
+  @ApiProperty({
+    description: 'Effective enabled flag (EMAIL_ENABLED env wins over the stored value)',
+    example: true,
+  })
   enabled!: boolean;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Effective SMTP host (SMTP_HOST env wins over the stored value); null when unset',
+    example: 'smtp.example.com',
+  })
   host!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Effective SMTP port', example: 587 })
   port!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Effective implicit-TLS flag (true = implicit TLS, false = STARTTLS)', example: false })
   secure!: boolean;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Effective SMTP username; null when unset',
+    example: 'alerts@example.com',
+  })
   username!: string | null;
 
-  @ApiProperty({ description: 'Whether an SMTP password is in effect (the password itself is never returned)' })
+  @ApiProperty({
+    description: 'Whether an SMTP password is in effect (the password itself is never returned)',
+    example: true,
+  })
   passwordSet!: boolean;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Last 4 characters of the effective password' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Last 4 characters of the effective password; null when no password is set',
+    example: 'w0rd',
+  })
   passwordLast4!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Effective display name on outgoing mail; null when unset',
+    example: 'OpenWA',
+  })
   fromName!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Effective sender address; falls back to the username at send time when null',
+    example: 'alerts@example.com',
+  })
   fromAddress!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Minimum minutes between two disconnect alerts for the same session (0 = no cooldown)',
+    example: 15,
+  })
   alertCooldownMinutes!: number;
 
   @ApiProperty({
@@ -169,9 +213,12 @@ export class TestEmailDto {
 }
 
 export class TestEmailResponseDto {
-  @ApiProperty({ description: 'True when the SMTP server accepted the test email' })
+  @ApiProperty({ description: 'True when the SMTP server accepted the test email', example: true })
   ok!: boolean;
 
-  @ApiProperty({ description: 'Human-readable outcome (never contains the SMTP password)' })
+  @ApiProperty({
+    description: 'Human-readable outcome (never contains the SMTP password)',
+    example: 'Email sent to admin@example.com',
+  })
   message!: string;
 }

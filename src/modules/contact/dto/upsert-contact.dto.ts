@@ -5,7 +5,7 @@ import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 export const ADDRESSBOOK_NAME_MAX_LENGTH = 100;
 
 export class UpsertContactDto {
-  @ApiProperty({ description: "The contact's first name.", maxLength: ADDRESSBOOK_NAME_MAX_LENGTH })
+  @ApiProperty({ description: "The contact's first name.", example: 'Budi', maxLength: ADDRESSBOOK_NAME_MAX_LENGTH })
   @IsString()
   @MinLength(1)
   @MaxLength(ADDRESSBOOK_NAME_MAX_LENGTH)
@@ -13,6 +13,7 @@ export class UpsertContactDto {
 
   @ApiPropertyOptional({
     description: "The contact's last name. Omit for a single-name contact — WhatsApp allows those.",
+    example: 'Santoso',
     maxLength: ADDRESSBOOK_NAME_MAX_LENGTH,
   })
   @IsOptional()

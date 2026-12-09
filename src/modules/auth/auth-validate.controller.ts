@@ -1,5 +1,6 @@
 import { Controller, Post, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiHeader } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { CurrentApiKey } from './decorators/auth.decorators';
 import { ApiKey } from './entities/api-key.entity';
 
@@ -8,10 +9,33 @@ import { ApiKey } from './entities/api-key.entity';
 export class AuthValidateController {
   @Post('validate')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Validate an API key' })
-  @ApiHeader({ name: 'X-API-Key', description: 'API key to validate' })
-  @ApiResponse({ status: 200, description: 'API key is valid' })
-  @ApiResponse({ status: 401, description: 'Invalid or missing API key' })
+  @ApiOperation({
+    summary: 'Validate an API key',
+    description:
+      'Checks the credential presented in the `X-API-Key` header (or `Authorization: Bearer`) against the ' +
+      'global API-key guard, including its client-IP and session-scope restrictions. On success it reports ' +
+      'the credential’s role and whether it is session-scoped (`scoped`), which dashboards use to hide ' +
+      'menus a scoped credential cannot reach. A missing or invalid key never reaches the handler — the ' +
+      'guard answers 401 first.',
+  })
+  @ApiHeader({ name: 'X-API-Key', description: 'API key to validate', example: 'owa_k1_abc123...' })
+  @ApiResponse({
+    status: 200,
+    description: 'API key is valid; the body reports `valid`, `role` and `scoped`.',
+    schema: {
+      type: 'object',
+      properties: {
+        valid: { type: 'boolean', example: true },
+        role: { type: 'string', example: 'OPERATOR' },
+        scoped: { type: 'boolean', example: false },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or missing API key (also: revoked, expired, or not allowed from this client IP).',
+    type: ApiErrorResponseDto,
+  })
   validate(@CurrentApiKey() apiKey?: ApiKey): { valid: boolean; role?: string; scoped?: boolean } {
     // This route is behind the global API-key guard, so only a validated key reaches this handler
     // (a missing/invalid key 401s first). The guard has already verified the key — including its

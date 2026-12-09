@@ -57,7 +57,35 @@ export function createSwaggerConfig(): Omit<OpenAPIObject, 'paths'> {
   return (
     new DocumentBuilder()
       .setTitle('OpenWA API')
-      .setDescription('Open Source WhatsApp API Gateway - Free, Self-Hosted HTTP API')
+      .setDescription(
+        [
+          'Open Source WhatsApp API Gateway - Free, Self-Hosted HTTP API.',
+          '',
+          '## Authentication',
+          '',
+          'Every endpoint except the public health checks and `POST /api/auth/login` requires an API key in the `X-API-Key` header. Click **Authorize** above and paste a key to try requests from this page. A missing, invalid, revoked, or expired key returns `401`. `GET /api/metrics` is the one exception: it uses a `METRICS_TOKEN` bearer token instead of an API key.',
+          '',
+          '## Roles and session fence',
+          '',
+          'API keys carry a role — `admin`, `operator`, or `viewer` — and may be restricted to a list of WhatsApp sessions (`allowedSessions`). Endpoints that require a higher role return `403`, as do endpoints that reject session-scoped keys outright. A session-scoped key only ever sees its own sessions: addressing a session outside its fence is rejected at authentication (`401`), resources bound to sessions outside the fence are treated as not visible (`404`), and list endpoints silently narrow to the sessions inside the fence. Unrestricted (admin) keys see every session.',
+          '',
+          '## Errors',
+          '',
+          'All errors share one JSON shape: `{ "message": ..., "error": "...", "statusCode": 404 }`. `message` is a string, except DTO validation failures (`400`), where it is an array with one entry per failed constraint. Common codes: `400` validation or invalid input, `401` missing/invalid API key, `403` insufficient role, or a session-scoped key on a route that requires an unscoped key, `404` resource not found (or not visible to the key), `409` conflict with existing state (e.g. a duplicate email or an operation that is invalid for the current state).',
+          '',
+          '## Template variables',
+          '',
+          'Message text may contain `{{key}}` placeholders (the legacy `{key}` form is also accepted). Values come from the per-message `variables` map (API sends), Phonebook contact variables, spreadsheet/CSV columns (each header becomes a variable name, e.g. `customer`, `status`), or the pipe target format `number|name|var1|var2`. Example: text `Hi {{customer}}, your status is {{status}}` with `variables: { "customer": "Budi", "status": "Paid" }`. A placeholder whose key has no value is sent literally (e.g. `{{status}}` stays visible) rather than blanked, so missing data is easy to spot.',
+          '',
+          '## Pagination',
+          '',
+          'List endpoints accept `limit` and `offset` query parameters. `limit` defaults to and is capped at 1000; `offset` defaults to 0. Responses are plain JSON arrays (no envelope) unless the endpoint documents a paged shape.',
+          '',
+          '## Phone numbers',
+          '',
+          'Numbers are international digits without `+` or separators (e.g. `6281234567890`). WhatsApp chat ids use the `<digits>@c.us` form for individuals and `<id>@g.us` for groups.',
+        ].join('\n'),
+      )
       .setVersion(version)
       .addApiKey({ type: 'apiKey', name: 'X-API-Key', in: 'header' }, API_KEY_SECURITY_SCHEME)
       // The METRICS_TOKEN bearer gates only GET /api/metrics (applied per-operation there —
@@ -94,9 +122,23 @@ export function createSwaggerConfig(): Omit<OpenAPIObject, 'paths'> {
       .addTag('infrastructure', 'Infrastructure & datastore management')
       .addTag('integration', 'Integration Fabric (provider webhooks & instances)')
       .addTag('auth', 'API key management')
+      .addTag('users', 'Dashboard user management')
       .addTag('audit', 'Audit log')
       .addTag('metrics', 'Prometheus metrics')
       .addTag('health', 'Health check endpoints')
+      .addTag('send', 'Unified send (multi-device, targets, scheduling)')
+      .addTag('phonebook', 'Phonebook contacts and imports')
+      .addTag('automation', 'Autoreply rules, chaining, and quick replies')
+      .addTag('rotators', 'Recipient rotator pools (weighted round-robin)')
+      .addTag('flows', 'Visual conversation flows')
+      .addTag('ai', 'AI reply configuration, knowledge base, and usage logs')
+      .addTag('submissions', 'Form submissions (multi-step data collection)')
+      .addTag('follow-ups', 'Scheduled follow-up messages')
+      .addTag('poll-templates', 'Reusable poll templates')
+      .addTag('recurring-schedules', 'Recurring send schedules')
+      .addTag('media', 'Media upload and handling')
+      .addTag('otp', 'One-time passcode delivery')
+      .addTag('billing', 'Packages, invoices, and payments')
       // ORDER MATTERS. Swagger UI resolves "Try it" against servers[0], substituting the variable
       // defaults — it does not consider the origin the page was served from. A templated server
       // alone therefore aimed every request at `http://localhost:2785`, so on any deployment that

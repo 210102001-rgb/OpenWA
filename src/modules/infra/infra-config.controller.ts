@@ -11,6 +11,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { IsArray, IsOptional, IsString } from 'class-validator';
 import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
@@ -41,13 +42,22 @@ import {
 // @ToStrictNumber transforms that keep a form-encoded 'false' from being coerced to `true`.
 
 class RestartDto {
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description: 'Managed Docker profiles to start (postgres, redis, minio); other names are ignored',
+    type: [String],
+    example: ['postgres', 'redis'],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   profiles?: string[];
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description:
+      'Managed Docker profiles to stop (containers are retained, never deleted); profiles also being started win',
+    type: [String],
+    example: ['minio'],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
@@ -108,8 +118,18 @@ export class InfraConfigController {
 
   @Get('config')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Read the saved infrastructure configuration for the dashboard form' })
+  @ApiOperation({
+    summary: 'Read the saved infrastructure configuration for the dashboard form',
+    description:
+      'Returns the configuration persisted in data/.env.generated (database, Redis, queue, storage, engine) so the dashboard form can hydrate. Secret values are never returned — passwordSet / s3CredentialsSet flags say whether one is stored. This is the saved state, not necessarily the running state: changes apply on the next restart. Requires an unscoped admin key.',
+  })
   @ApiResponse({ status: 200, description: 'Saved configuration (secrets omitted)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   getConfig(): SavedConfigResponse {
     const saved = readGeneratedEnv();
 
@@ -158,9 +178,53 @@ export class InfraConfigController {
 
   @Put('config')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Save infrastructure configuration to .env file' })
-  @ApiResponse({ status: 200, description: 'Configuration saved' })
-  @ApiBody({ description: 'Configuration to save', type: SaveConfigDto })
+  @ApiOperation({
+    summary: 'Save infrastructure configuration to .env file',
+    description:
+      'Merges the submitted sections into data/.env.generated (written owner-only, 0600): absent sections and fields keep their stored values, empty secret fields preserve the stored secret, and keys made stale by a mode switch are dropped. The merged result is checked against the production boot guard before writing, so a save that would crash-loop the next boot is refused. Changes take effect on restart. An I/O failure returns 200 with saved=false; validation failures are 400. Requires an unscoped admin key.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Save outcome: saved flag, env file path, and Docker profiles the new config requires',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation failed (unknown engine, line break in a value), or the merged config would be rejected at production boot',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
+  @ApiBody({
+    description: 'Configuration sections to merge into the saved config',
+    type: SaveConfigDto,
+    examples: {
+      builtinPostgres: {
+        summary: 'Switch to the built-in Postgres',
+        value: {
+          database: { type: 'postgres', builtIn: true },
+          redis: { enabled: true, builtIn: true },
+          queue: { enabled: true },
+        },
+      },
+      externalS3: {
+        summary: 'External S3 storage',
+        value: {
+          storage: {
+            type: 's3',
+            s3Bucket: 'openwa-media',
+            s3Region: 'ap-southeast-1',
+            s3AccessKey: 'AKIA…',
+            s3SecretKey: '…',
+          },
+        },
+      },
+    },
+  })
   saveConfig(@Body() config: SaveConfigDto): { message: string; saved: boolean; envPath: string; profiles: string[] } {
     try {
       const profiles: string[] = [];
@@ -353,9 +417,30 @@ export class InfraConfigController {
   @Post('restart')
   @HttpCode(HttpStatus.OK)
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Request server restart with Docker orchestration' })
-  @ApiResponse({ status: 200, description: 'Server will restart with new profiles' })
-  @ApiBody({ required: false, type: RestartDto })
+  @ApiOperation({
+    summary: 'Request server restart with Docker orchestration',
+    description:
+      'Orchestrates the managed Docker profiles (postgres, redis, minio — other names are ignored), stopping removed profiles stop-only (containers retained, never deleted), then starts a graceful shutdown after a short drain window during which readiness reports 503. When Docker is unavailable the request is written to a signal file for the host script instead. The response estimates the restart duration. Requires an unscoped admin key.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Restart scheduled: profiles applied, orchestration/removal results, and estimated seconds',
+  })
+  @ApiResponse({ status: 400, description: 'Request validation failed', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
+  @ApiBody({
+    required: false,
+    type: RestartDto,
+    examples: {
+      plain: { summary: 'Plain restart', value: {} },
+      withProfiles: { summary: 'Restart enabling Postgres + Redis', value: { profiles: ['postgres', 'redis'] } },
+    },
+  })
   async requestRestart(@Body() body?: RestartDto): Promise<{
     message: string;
     restarting: boolean;

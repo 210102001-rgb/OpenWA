@@ -16,7 +16,7 @@ export class ArchiveChatDto {
   })
   chatId!: string;
 
-  @ApiProperty({ description: 'true to archive, false to unarchive.' })
+  @ApiProperty({ description: 'true to archive, false to unarchive.', example: true })
   // Read strictly: under the pipe's implicit conversion the string "false" would become boolean
   // true, archiving a chat the caller asked to restore.
   @ToStrictBoolean()

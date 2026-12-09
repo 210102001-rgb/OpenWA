@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Req, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import { CreateApiKeyDto, UpdateApiKeyDto, ApiKeyResponseDto, ApiKeyCreatedResponseDto } from './dto';
@@ -35,11 +36,49 @@ export class AuthController {
 
   @Post()
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Create a new API key (admin only)' })
+  @ApiOperation({
+    summary: 'Create a new API key (admin only)',
+    description:
+      'Mints a new API key with the requested role and optional IP/session restrictions. The plaintext ' +
+      'key is returned exactly once in the `apiKey` field — only its hash is stored, so it cannot be ' +
+      'retrieved later. Requires an unscoped ADMIN credential; the creation is written to the audit log.',
+  })
+  @ApiBody({
+    type: CreateApiKeyDto,
+    examples: {
+      operatorKey: {
+        summary: 'Session-scoped operator key',
+        value: {
+          name: 'Production Bot',
+          role: 'OPERATOR',
+          allowedSessions: ['8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a'],
+          allowedIps: ['192.168.1.1', '10.0.0.0/8'],
+        },
+      },
+      minimalKey: { summary: 'Minimal key (defaults apply)', value: { name: 'Read-only dashboard' } },
+    },
+  })
   @ApiResponse({
     status: 201,
-    description: 'API key created',
+    description: 'API key created; `apiKey` holds the plaintext key, shown only this once.',
     type: ApiKeyCreatedResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (one message per failed DTO constraint).',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
   })
   async create(
     @Body() dto: CreateApiKeyDto,
@@ -69,7 +108,24 @@ export class AuthController {
 
   @Get()
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'List all API keys (admin only)' })
+  @ApiOperation({
+    summary: 'List all API keys (admin only)',
+    description:
+      'Returns every API key, newest metadata included (role, restrictions, expiry, usage). Plaintext ' +
+      'keys are never returned — identify a key by its `keyPrefix`. Requires an unscoped ADMIN credential.',
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
   @ApiResponse({
     status: 200,
     description: 'All API keys (the plaintext key is never returned; only the keyPrefix).',
@@ -94,7 +150,26 @@ export class AuthController {
 
   @Get(':id')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Get API key details (admin only)' })
+  @ApiOperation({
+    summary: 'Get API key details (admin only)',
+    description:
+      'Returns one API key by id, including its role, IP/session restrictions, expiry and usage counters. ' +
+      'The plaintext key is never returned. Requires an unscoped ADMIN credential.',
+  })
+  @ApiParam({ name: 'id', description: 'API key ID', example: '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a' })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'No API key with this id.', type: ApiErrorResponseDto })
   @ApiResponse({
     status: 200,
     description: 'The API key (plaintext never returned; only the keyPrefix).',
@@ -117,11 +192,50 @@ export class AuthController {
     };
   }
 
+  @ApiBody({
+    type: UpdateApiKeyDto,
+    examples: {
+      example: {
+        summary: 'Rename and rescope a key',
+        value: { name: 'Integration key', role: 'operator', allowedIps: ['203.0.113.10'] },
+      },
+    },
+  })
   @Put(':id')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Update API key (admin only)' })
+  @ApiOperation({
+    summary: 'Update API key (admin only)',
+    description:
+      'Partially updates a key (name, role, allowed IPs/sessions, expiry); omitted fields keep their ' +
+      'stored values. Changing role, restrictions or expiry evicts the key’s live event sockets so the ' +
+      'new scope applies immediately. A change that would strip the last usable (active, unexpired, ' +
+      'unscoped) ADMIN key is refused with 409. Requires an unscoped ADMIN credential.',
+  })
+  @ApiParam({ name: 'id', description: 'API key ID', example: '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a' })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (one message per failed DTO constraint).',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'No API key with this id.', type: ApiErrorResponseDto })
   @ApiResponse({ status: 200, description: 'The updated API key.', type: ApiKeyResponseDto })
-  @ApiResponse({ status: 409, description: 'The change would remove the last usable admin key.' })
+  @ApiResponse({
+    status: 409,
+    description: 'The change would remove the last usable admin key.',
+    type: ApiErrorResponseDto,
+  })
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateApiKeyDto,
@@ -163,9 +277,29 @@ export class AuthController {
   @Delete(':id')
   @RequireRole(ApiKeyRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete API key (admin only)' })
+  @ApiOperation({
+    summary: 'Delete API key (admin only)',
+    description:
+      'Permanently deletes a key and evicts its live event sockets. Deleting the last usable (active, ' +
+      'unexpired, unscoped) ADMIN key is refused with 409 so key management cannot lock itself out. ' +
+      'Requires an unscoped ADMIN credential.',
+  })
+  @ApiParam({ name: 'id', description: 'API key ID', example: '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a' })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'No API key with this id.', type: ApiErrorResponseDto })
   @ApiResponse({ status: 204, description: 'API key deleted' })
-  @ApiResponse({ status: 409, description: 'The key is the last usable admin key.' })
+  @ApiResponse({ status: 409, description: 'The key is the last usable admin key.', type: ApiErrorResponseDto })
   async delete(@Param('id') id: string, @Req() req: Request, @CurrentApiKey() actor?: ApiKey): Promise<void> {
     const target = await this.authService.findOne(id);
     await this.authService.delete(id);
@@ -178,9 +312,29 @@ export class AuthController {
   @Post(':id/revoke')
   @RequireRole(ApiKeyRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Revoke API key (admin only)' })
+  @ApiOperation({
+    summary: 'Revoke API key (admin only)',
+    description:
+      'Deactivates a key (`isActive` becomes false) without deleting its record, and evicts its live ' +
+      'event sockets. The key fails validation from its next request on. Revoking the last usable ' +
+      'ADMIN key is refused with 409. Requires an unscoped ADMIN credential.',
+  })
+  @ApiParam({ name: 'id', description: 'API key ID', example: '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a' })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential (API key or JWT), or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'No API key with this id.', type: ApiErrorResponseDto })
   @ApiResponse({ status: 200, description: 'The revoked API key (isActive now false).', type: ApiKeyResponseDto })
-  @ApiResponse({ status: 409, description: 'The key is the last usable admin key.' })
+  @ApiResponse({ status: 409, description: 'The key is the last usable admin key.', type: ApiErrorResponseDto })
   async revoke(
     @Param('id') id: string,
     @Req() req: Request,

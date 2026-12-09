@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Put, Req } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
@@ -40,7 +41,26 @@ export class EmailSettingsController {
   @Get()
   @RequireRole(ApiKeyRole.ADMIN)
   @RequireUnscopedKey()
-  @ApiOperation({ summary: 'Get effective email (SMTP) settings; env-overridden fields are marked' })
+  @ApiOperation({
+    summary: 'Get effective email (SMTP) settings; env-overridden fields are marked',
+    description:
+      'Returns the SMTP settings actually used for sending: the stored row merged with environment ' +
+      'overrides (`SMTP_*` / `EMAIL_ENABLED` win over stored values). Fields currently shadowed by the ' +
+      'environment are listed in `envOverrides`. The password is never returned — only `passwordSet` ' +
+      'and `passwordLast4`. Requires an unscoped ADMIN credential.',
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential, or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
   @ApiResponse({
     status: 200,
     description: 'Effective settings (password never returned)',
@@ -53,9 +73,54 @@ export class EmailSettingsController {
   @Put()
   @RequireRole(ApiKeyRole.ADMIN)
   @RequireUnscopedKey()
-  @ApiOperation({ summary: 'Update email (SMTP) settings (partial upsert; password write-only)' })
+  @ApiOperation({
+    summary: 'Update email (SMTP) settings (partial upsert; password write-only)',
+    description:
+      'Partially updates the stored SMTP settings: omitted fields keep their stored values, `null` ' +
+      'clears a nullable field, and the password is write-only (omit to keep, `null` to clear, a string ' +
+      'to replace). The save is refused when email would be enabled without a host anywhere (stored or ' +
+      'via `SMTP_HOST`). Fields overridden by the environment are still stored but stay shadowed until ' +
+      'the env var is removed. The response is the effective settings. Requires an unscoped ADMIN ' +
+      'credential.',
+  })
+  @ApiBody({
+    type: UpdateEmailSettingsDto,
+    examples: {
+      enableSmtp: {
+        summary: 'Enable SMTP notifications',
+        value: {
+          enabled: true,
+          host: 'smtp.example.com',
+          port: 587,
+          secure: false,
+          username: 'alerts@example.com',
+          password: 'smtp-password',
+          fromName: 'OpenWA',
+          fromAddress: 'alerts@example.com',
+          alertCooldownMinutes: 15,
+        },
+      },
+      disableEmail: { summary: 'Disable email notifications', value: { enabled: false } },
+    },
+  })
   @ApiResponse({ status: 200, description: 'Saved effective settings', type: EmailSettingsResponseDto })
-  @ApiResponse({ status: 400, description: 'Invalid field, or enabled without a host' })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed, or email enabled without a host.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential, or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
   async update(@Body() dto: UpdateEmailSettingsDto, @Req() req: Request): Promise<EmailSettingsResponseDto> {
     const effective = await this.emailSettingsService.upsert(dto);
     await this.auditService.logInfo(AuditAction.EMAIL_SETTINGS_UPDATED, {
@@ -70,10 +135,39 @@ export class EmailSettingsController {
   @HttpCode(HttpStatus.OK)
   @RequireRole(ApiKeyRole.ADMIN)
   @RequireUnscopedKey()
-  @ApiOperation({ summary: 'Send a test email through the configured SMTP server' })
+  @ApiOperation({
+    summary: 'Send a test email through the configured SMTP server',
+    description:
+      'Sends the branded test email (text + HTML) to the given recipient through the effective SMTP ' +
+      'settings, proving the configuration end to end. A disabled or unconfigured mail setup answers ' +
+      '400 and an SMTP-level failure (DNS, auth, timeout) answers 502; both carry ' +
+      '`{ ok: false, message }` with the password scrubbed from the message. A malformed recipient ' +
+      'address is a validation 400 in the standard error shape. Requires an unscoped ADMIN credential.',
+  })
+  @ApiBody({
+    type: TestEmailDto,
+    examples: { testSend: { summary: 'Send a test email', value: { to: 'admin@example.com' } } },
+  })
   @ApiResponse({ status: 200, description: 'Test email accepted by the SMTP server', type: TestEmailResponseDto })
-  @ApiResponse({ status: 400, description: 'Email disabled or not configured', type: TestEmailResponseDto })
-  @ApiResponse({ status: 502, description: 'SMTP send failed', type: TestEmailResponseDto })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Email disabled or not configured (`{ ok: false, message }`), or a validation failure in the standard error shape.',
+    type: TestEmailResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'Missing, invalid, revoked, or expired credential, or the credential is not allowed from this client IP or for this session.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 502, description: 'SMTP send failed (`{ ok: false, message }`)', type: TestEmailResponseDto })
   async test(@Body() dto: TestEmailDto, @Req() req: Request): Promise<TestEmailResponseDto> {
     const rendered = renderTestEmail({
       sentAtIso: new Date().toISOString(),

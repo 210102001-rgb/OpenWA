@@ -136,7 +136,7 @@ export const SEND_TEXT_BODY_EXAMPLES = {
 
 export class SendMediaMessageDto {
   @ApiProperty({
-    description: 'WhatsApp chat ID',
+    description: 'WhatsApp chat ID (phone@c.us for individual, groupId@g.us for groups)',
     example: '628123456789@c.us',
   })
   @IsString()
@@ -153,7 +153,9 @@ export class SendMediaMessageDto {
   url?: string;
 
   @ApiPropertyOptional({
-    description: 'Base64 encoded media data',
+    description:
+      'Base64-encoded media data (a data: URI prefix is accepted and stripped). When both url and base64 are given, base64 wins. Capped by MEDIA_DOWNLOAD_MAX_BYTES (413 above it).',
+    example: '/9j/4AAQSkZJRgABAQAAAQABAAD...',
   })
   @IsOptional()
   @IsString()
@@ -235,6 +237,7 @@ export class SendAudioMessageDto extends SendMediaMessageDto {
       'Send as a WhatsApp voice note (PTT — mic bubble + waveform). Provide audio/ogg; codecs=opus ' +
       'bytes for reliable playback; when the mimetype is omitted it defaults to that for voice notes. ' +
       'Expects a JSON boolean. Default false = plain audio file. Only valid on send-audio.',
+    example: true,
   })
   @ToStrictBoolean()
   @IsOptional()

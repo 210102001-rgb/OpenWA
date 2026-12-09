@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, ConflictException, HttpCode, HttpStatus, Optional } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, QueryRunner } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -305,8 +306,18 @@ export class InfraDataController {
 
   @Get('export-data')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Export all data from Data DB for migration' })
-  @ApiResponse({ status: 200, description: 'Exported data as JSON' })
+  @ApiOperation({
+    summary: 'Export all data from Data DB for migration',
+    description:
+      'Dumps every Data DB table (sessions, webhooks, messages, templates, integration and delivery-failure tables, and more) as one JSON document with per-table counts, for migration or backup. Tables that genuinely do not exist in an older schema are listed in skippedTables instead of failing the export; any other read error fails it rather than producing a partial backup. Inline media payloads are stripped newest-first once a shared size budget is exhausted. The payload contains webhook and plugin-instance secrets — handle it as a credential. The export is audited (counts only). Requires an unscoped admin key.',
+  })
+  @ApiResponse({ status: 200, description: 'Exported data as JSON (tables, counts, skippedTables)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   async exportData(): Promise<{
     exportedAt: string;
     dataDbType: string;
@@ -440,7 +451,11 @@ export class InfraDataController {
   @Post('import-data')
   @HttpCode(HttpStatus.OK)
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Import data to Data DB (replaces existing data)' })
+  @ApiOperation({
+    summary: 'Import data to Data DB (replaces existing data)',
+    description:
+      'Replaces the Data DB contents with an export-data payload inside one transaction; a failed or warning-producing import rolls back. Live engines for sessions the backup removes block the import with 409 unless stopOrphans stops them in-request or force proceeds and leaves reconciliation to a restart. The response reports imported counts, warnings, notices, and orphan-engine reconciliation. Requires an unscoped admin key.',
+  })
   @ApiBody({
     description: 'Exported data from export-data endpoint',
     schema: {
@@ -467,13 +482,25 @@ export class InfraDataController {
           },
         },
       },
+      example: { tables: { sessions: [], webhooks: [], messages: [] }, stopOrphans: true },
     },
   })
-  @ApiResponse({ status: 200, description: 'Data imported successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Data imported: counts, warnings, notices, and orphan-engine reconciliation',
+  })
+  @ApiResponse({ status: 400, description: 'Request validation failed', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   @ApiResponse({
     status: 409,
     description:
       'Refused, with the reason in `code`. IMPORT_ALREADY_RUNNING: another import is running — wait for it. IMPORT_NESTED_TRANSACTION: another database transaction holds this connection, so a restore could not be made durable — retry with nothing else in flight. IMPORT_WOULD_ORPHAN_ENGINES: live engines exist for sessions the backup would remove — retry with stopOrphans=true to stop them in-request, or force=true to proceed and restart after. Only the last of these is retryable with stopOrphans; the others leave nothing to decide',
+    type: ApiErrorResponseDto,
   })
   async importData(
     @Body()

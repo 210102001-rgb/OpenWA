@@ -40,22 +40,31 @@ export type SubscribableEvent = (typeof SUBSCRIBABLE_EVENTS)[number] | '*';
 
 // Client -> Server: Subscribe request
 export interface WSSubscribeRequest {
+  /** Message discriminator. */
   type: 'subscribe';
-  sessionId: string; // Session ID or '*' for all
-  events: string[]; // Event types or ['*'] for all
+  /** Session to subscribe to, or '*' for every session the key may access. */
+  sessionId: string;
+  /** Event types to receive (see SUBSCRIBABLE_EVENTS), or ['*'] for all. */
+  events: string[];
+  /** Client-chosen correlation id echoed on the confirmation/error. */
   requestId?: string;
 }
 
 // Client -> Server: Unsubscribe request
 export interface WSUnsubscribeRequest {
+  /** Message discriminator. */
   type: 'unsubscribe';
+  /** Session to unsubscribe from ('*' removes the all-sessions subscription). */
   sessionId: string;
+  /** Client-chosen correlation id echoed on the confirmation/error. */
   requestId?: string;
 }
 
 // Client -> Server: Ping
 export interface WSPingRequest {
+  /** Message discriminator. */
   type: 'ping';
+  /** Client-chosen correlation id echoed on the pong. */
   requestId?: string;
 }
 
@@ -64,45 +73,67 @@ export type WSClientMessage = WSSubscribeRequest | WSUnsubscribeRequest | WSPing
 
 // Server -> Client: Subscription confirmed
 export interface WSSubscribedResponse {
+  /** Message discriminator. */
   type: 'subscribed';
+  /** Session the subscription was registered for. */
   sessionId: string;
+  /** Event types now subscribed. */
   events: string[];
+  /** Correlation id from the subscribe request, when one was sent. */
   requestId?: string;
+  /** Server timestamp (ISO 8601). */
   timestamp: string;
 }
 
 // Server -> Client: Unsubscription confirmed
 export interface WSUnsubscribedResponse {
+  /** Message discriminator. */
   type: 'unsubscribed';
+  /** Session the subscription was removed for. */
   sessionId: string;
+  /** Correlation id from the unsubscribe request, when one was sent. */
   requestId?: string;
+  /** Server timestamp (ISO 8601). */
   timestamp: string;
 }
 
 // Server -> Client: Event payload
 export interface WSEventMessage {
+  /** Message discriminator. */
   type: 'event';
   payload: {
+    /** Event type (one of SUBSCRIBABLE_EVENTS). */
     event: string;
+    /** Session the event belongs to. */
     sessionId: string;
+    /** Event-specific data (shape depends on the event type). */
     data: unknown;
   };
+  /** Server timestamp (ISO 8601). */
   timestamp: string;
 }
 
 // Server -> Client: Error
 export interface WSErrorResponse {
+  /** Message discriminator. */
   type: 'error';
+  /** Machine-readable error code. */
   code: string;
+  /** Human-readable error message. */
   message: string;
+  /** Correlation id from the offending request, when one was sent. */
   requestId?: string;
+  /** Server timestamp (ISO 8601). */
   timestamp: string;
 }
 
 // Server -> Client: Pong
 export interface WSPongResponse {
+  /** Message discriminator. */
   type: 'pong';
+  /** Correlation id from the ping, when one was sent. */
   requestId?: string;
+  /** Server timestamp (ISO 8601). */
   timestamp: string;
 }
 

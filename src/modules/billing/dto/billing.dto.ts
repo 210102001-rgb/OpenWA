@@ -35,34 +35,34 @@ export class CreatePackageDto {
 }
 
 export class UpdatePackageDto {
-  @ApiPropertyOptional({ description: 'Package display name', maxLength: NAME_MAX_LENGTH })
+  @ApiPropertyOptional({ description: 'Package display name', example: 'Regular', maxLength: NAME_MAX_LENGTH })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(NAME_MAX_LENGTH)
   name?: string;
 
-  @ApiPropertyOptional({ description: 'Price per 30 days in whole currency units' })
+  @ApiPropertyOptional({ description: 'Price per 30 days in whole currency units', example: 50000 })
   @IsOptional()
   @ToStrictNumber()
   @IsInt()
   @Min(0)
   monthlyPrice?: number;
 
-  @ApiPropertyOptional({ description: 'Price per 365 days in whole currency units' })
+  @ApiPropertyOptional({ description: 'Price per 365 days in whole currency units', example: 500000 })
   @IsOptional()
   @ToStrictNumber()
   @IsInt()
   @Min(0)
   annualPrice?: number;
 
-  @ApiPropertyOptional({ description: 'ISO currency code' })
+  @ApiPropertyOptional({ description: 'ISO currency code', example: 'IDR' })
   @IsOptional()
   @IsString()
   @MaxLength(3)
   currency?: string;
 
-  @ApiPropertyOptional({ description: 'Inactive packages cannot be ordered' })
+  @ApiPropertyOptional({ description: 'Inactive packages cannot be ordered', example: true })
   @IsOptional()
   @ToStrictBoolean()
   @IsBoolean()
@@ -70,7 +70,7 @@ export class UpdatePackageDto {
 }
 
 export class CreateOrderDto {
-  @ApiProperty({ description: 'Package to order for the session', example: 'c0a7…' })
+  @ApiProperty({ description: 'Package to order for the session', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   @IsUUID()
   packageId!: string;
 
@@ -104,7 +104,11 @@ export class CreateOrderDto {
   @Min(0)
   amount?: number;
 
-  @ApiPropertyOptional({ description: 'Operator note stored on the invoice', maxLength: NOTES_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Operator note stored on the invoice',
+    example: 'Promo Q1',
+    maxLength: NOTES_MAX_LENGTH,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)
@@ -122,12 +126,13 @@ export class CreateBillingOrderDto {
 
   @ApiPropertyOptional({
     description: 'Session id — required when scope is device, ignored for account orders',
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
   })
   @IsOptional()
   @IsUUID()
   sessionId?: string;
 
-  @ApiProperty({ description: 'Package to order', example: 'c0a7…' })
+  @ApiProperty({ description: 'Package to order', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   @IsUUID()
   packageId!: string;
 
@@ -161,7 +166,11 @@ export class CreateBillingOrderDto {
   @Min(0)
   amount?: number;
 
-  @ApiPropertyOptional({ description: 'Operator note stored on the invoice', maxLength: NOTES_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Operator note stored on the invoice',
+    example: 'Promo Q1',
+    maxLength: NOTES_MAX_LENGTH,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)
@@ -173,7 +182,11 @@ export class UpdateInvoiceStatusDto {
   @IsIn([InvoiceStatus.PAID, InvoiceStatus.CANCELLED])
   status!: InvoiceStatus.PAID | InvoiceStatus.CANCELLED;
 
-  @ApiPropertyOptional({ description: 'Operator note stored on the invoice', maxLength: NOTES_MAX_LENGTH })
+  @ApiPropertyOptional({
+    description: 'Operator note stored on the invoice',
+    example: 'Promo Q1',
+    maxLength: NOTES_MAX_LENGTH,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)
@@ -209,7 +222,12 @@ export class UpdateInvoicePaymentDto {
   @MaxLength(100)
   vaName?: string | null;
 
-  @ApiPropertyOptional({ description: 'Extra payment instructions', maxLength: NOTES_MAX_LENGTH, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Extra payment instructions',
+    example: 'Transfer before the due date',
+    maxLength: NOTES_MAX_LENGTH,
+    nullable: true,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)
@@ -217,92 +235,149 @@ export class UpdateInvoicePaymentDto {
 }
 
 export class PackageResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Package ID', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Package display name (unique)', example: 'Regular' })
   name!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Price per 30 days in whole currency units', example: 50000 })
   monthlyPrice!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Price per 365 days in whole currency units', example: 500000 })
   annualPrice!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'ISO currency code', example: 'IDR' })
   currency!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Whether the package can currently be ordered', example: true })
   isActive!: boolean;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation timestamp', example: '2026-12-01T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update timestamp', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 }
 
 export class InvoiceResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Invoice ID', example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Human-readable invoice number (INV-YYYYMMDD-XXXXXX)', example: 'INV-20261209-AB12CD' })
   invoiceNumber!: string;
 
-  @ApiProperty({ enum: ['device', 'account'] })
+  @ApiProperty({
+    description: 'What the order applies to: one device (session) or the whole account',
+    enum: ['device', 'account'],
+    example: 'device',
+  })
   orderScope!: 'device' | 'account';
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Billed session ID; null for account-scope invoices',
+    type: String,
+    nullable: true,
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
+  })
   sessionId!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Session name snapshot at order time (account label for account orders)',
+    example: 'Sales phone',
+  })
   sessionName!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Ordered package ID; null after the package is deleted',
+    type: String,
+    nullable: true,
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
+  })
   packageId!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Package name snapshot frozen at order time', example: 'Regular' })
   packageName!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Invoice total in whole currency units', example: 50000 })
   amount!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'ISO currency code', example: 'IDR' })
   currency!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Coverage label for the billed period', example: 'November 2026' })
   billingPeriod!: string;
 
-  @ApiProperty({ enum: InvoiceStatus })
+  @ApiProperty({ description: 'Payment state', enum: InvoiceStatus, example: InvoiceStatus.UNPAID })
   status!: InvoiceStatus;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Coverage period start',
+    type: String,
+    nullable: true,
+    example: '2026-11-01T00:00:00.000Z',
+  })
   periodStart!: Date | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Coverage period end',
+    type: String,
+    nullable: true,
+    example: '2026-11-30T23:59:59.999Z',
+  })
   periodEnd!: Date | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'When the invoice was marked paid; null while unpaid or cancelled',
+    type: String,
+    nullable: true,
+    example: '2026-12-09T03:00:00.000Z',
+  })
   paidAt!: Date | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Operator note stored on the invoice',
+    type: String,
+    nullable: true,
+    example: 'Promo Q1',
+  })
   notes!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Per-invoice VA override number; null falls back to the global payment settings',
+    type: String,
+    nullable: true,
+    example: '8808 0000 1111 2222',
+  })
   vaNumber!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Bank name behind the VA override',
+    type: String,
+    nullable: true,
+    example: 'BCA',
+  })
   vaBank!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'VA account holder name',
+    type: String,
+    nullable: true,
+    example: 'PT Goffi Beacon',
+  })
   vaName!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'Extra payment instructions for this invoice',
+    type: String,
+    nullable: true,
+    example: 'Transfer before the due date',
+  })
   vaNote!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Creation timestamp', example: '2026-12-01T03:00:00.000Z' })
   createdAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Last update timestamp', example: '2026-12-09T03:00:00.000Z' })
   updatedAt!: Date;
 }

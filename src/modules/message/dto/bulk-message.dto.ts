@@ -18,29 +18,39 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
+import { TEMPLATE_VARIABLES_DOC } from '../../../common/utils/template-render';
 
 class BulkMediaDto {
-  @ApiPropertyOptional({ description: 'Media URL (http/https)' })
+  @ApiPropertyOptional({
+    description: 'Media URL (http/https, server-fetched and SSRF-guarded)',
+    example: 'https://example.com/image.jpg',
+  })
   @IsOptional()
   @IsString()
   url?: string;
 
-  @ApiPropertyOptional({ description: 'Base64-encoded media data' })
+  @ApiPropertyOptional({
+    description: 'Base64-encoded media data. When both url and base64 are given, base64 wins.',
+    example: '/9j/4AAQSkZJRgABAQAAAQABAAD...',
+  })
   @IsOptional()
   @IsString()
   base64?: string;
 
-  @ApiPropertyOptional({ description: 'Media MIME type' })
+  @ApiPropertyOptional({ description: 'Media MIME type (required when using base64)', example: 'image/jpeg' })
   @IsOptional()
   @IsString()
   mimetype?: string;
 
-  @ApiPropertyOptional({ description: 'Filename (documents only)' })
+  @ApiPropertyOptional({ description: 'Filename (documents only)', example: 'report.pdf' })
   @IsOptional()
   @IsString()
   filename?: string;
 
-  @ApiPropertyOptional({ description: 'Audio only: send as a WhatsApp voice note (PTT)' })
+  @ApiPropertyOptional({
+    description: 'Audio only: send as a WhatsApp voice note (PTT); provide Ogg/Opus bytes for reliable playback',
+    example: true,
+  })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
@@ -48,17 +58,23 @@ class BulkMediaDto {
 }
 
 class BulkPollDto {
-  @ApiProperty({ description: 'Poll question (Fonnte "Message")', maxLength: 255 })
+  @ApiProperty({
+    description:
+      'Poll question (Fonnte "Message"). Supports template variables ({{key}}) from the message `variables` map.',
+    maxLength: 255,
+    example: 'Seberapa puas anda dengan layanan kami?',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
   name!: string;
 
   @ApiProperty({
-    description: 'Poll choices (Fonnte "Choice 1..12")',
+    description: 'Poll choices (Fonnte "Choice 1..12"). Each choice supports template variables ({{key}}).',
     type: [String],
     minItems: 2,
     maxItems: 12,
+    example: ['Sangat puas', 'Puas', 'Kurang puas'],
   })
   @IsArray()
   @ArrayMinSize(2)
@@ -68,7 +84,11 @@ class BulkPollDto {
   @MaxLength(100, { each: true })
   choices!: string[];
 
-  @ApiPropertyOptional({ description: 'Fonnte "Select: Multiple" (default single choice)', default: false })
+  @ApiPropertyOptional({
+    description: 'Fonnte "Select: Multiple" (default single choice)',
+    default: false,
+    example: false,
+  })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
@@ -77,15 +97,17 @@ class BulkPollDto {
 
 class BulkPdfDto {
   @ApiProperty({
-    description: 'Text rendered into a generated PDF document (Fonnte ImakePDF). Supports {name}/{var1} variables.',
+    description:
+      'Text rendered into a generated PDF document (Fonnte ImakePDF). Supports template variables such as {{name}} (see the per-message `variables` map).',
     maxLength: 20000,
+    example: 'Invoice for {{customer}} — status: {{status}}',
   })
   @IsString()
   @IsNotEmpty()
   @MaxLength(20000)
   text!: string;
 
-  @ApiPropertyOptional({ description: 'PDF filename (default document.pdf)', maxLength: 255 })
+  @ApiPropertyOptional({ description: 'PDF filename (default document.pdf)', maxLength: 255, example: 'invoice.pdf' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -93,7 +115,11 @@ class BulkPdfDto {
 }
 
 class BulkMessageContentDto {
-  @ApiPropertyOptional({ description: 'Text content for text messages', maxLength: 4096 })
+  @ApiPropertyOptional({
+    description: `Text content for text messages. ${TEMPLATE_VARIABLES_DOC}`,
+    maxLength: 4096,
+    example: 'Hi {{customer}}, status anda {{status}}',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(4096)
@@ -102,31 +128,35 @@ class BulkMessageContentDto {
   // Typed nested DTOs (not bare object literals) so the global ValidationPipe's whitelist /
   // forbidNonWhitelisted actually reaches their fields — otherwise unknown props inside a media
   // object pass straight through and are persisted verbatim.
-  @ApiPropertyOptional({ description: 'Image URL or base64', type: BulkMediaDto })
+  @ApiPropertyOptional({ description: 'Image media (type image): url or base64+mimetype', type: BulkMediaDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => BulkMediaDto)
   image?: BulkMediaDto;
 
-  @ApiPropertyOptional({ description: 'Video URL or base64', type: BulkMediaDto })
+  @ApiPropertyOptional({ description: 'Video media (type video): url or base64+mimetype', type: BulkMediaDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => BulkMediaDto)
   video?: BulkMediaDto;
 
-  @ApiPropertyOptional({ description: 'Audio URL or base64', type: BulkMediaDto })
+  @ApiPropertyOptional({ description: 'Audio media (type audio): url or base64+mimetype', type: BulkMediaDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => BulkMediaDto)
   audio?: BulkMediaDto;
 
-  @ApiPropertyOptional({ description: 'Document URL or base64', type: BulkMediaDto })
+  @ApiPropertyOptional({ description: 'Document media (type document): url or base64+mimetype', type: BulkMediaDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => BulkMediaDto)
   document?: BulkMediaDto;
 
-  @ApiPropertyOptional({ description: 'Caption for media messages', maxLength: 1024 })
+  @ApiPropertyOptional({
+    description: 'Caption for media messages. Supports template variables ({{key}}) from the message `variables` map.',
+    maxLength: 1024,
+    example: 'Hi {{customer}}, invoice anda terlampir',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(1024)
@@ -153,36 +183,58 @@ class BulkMessageItemDto {
   @IsString()
   chatId!: string;
 
-  @ApiProperty({ description: 'Message type', enum: ['text', 'image', 'video', 'audio', 'document', 'poll'] })
+  @ApiProperty({
+    description: 'Message type — selects which content field is sent',
+    enum: ['text', 'image', 'video', 'audio', 'document', 'poll'],
+    example: 'text',
+  })
   @IsIn(['text', 'image', 'video', 'audio', 'document', 'poll'])
   type!: 'text' | 'image' | 'video' | 'audio' | 'document' | 'poll';
 
-  @ApiProperty({ description: 'Message content based on type' })
+  @ApiProperty({
+    description:
+      "Message content based on type. Template variables ({{key}}) in any text field — text, caption, poll question/choices, PDF text — are substituted from this message's `variables` map.",
+  })
   @ValidateNested()
   @Type(() => BulkMessageContentDto)
   content!: BulkMessageContentDto;
 
-  @ApiPropertyOptional({ description: 'Variables for template substitution' })
+  @ApiPropertyOptional({
+    description:
+      'Per-recipient template variable values for this message. Keys fill the matching {{key}} placeholders in the content; a placeholder without a key here is sent literally. ' +
+      TEMPLATE_VARIABLES_DOC,
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: { customer: 'Budi Santoso', status: 'Lunas' },
+  })
   @IsOptional()
   @IsObject()
   variables?: Record<string, string>;
 }
 
 class BulkMessageOptionsDto {
-  @ApiPropertyOptional({ description: 'Delay between messages in ms (min: 1000, default: 3000)', default: 3000 })
+  @ApiPropertyOptional({
+    description: 'Delay between messages in ms (min: 1000, max: 60000, default: 3000)',
+    default: 3000,
+    example: 3000,
+  })
   @IsOptional()
   @IsNumber()
   @Min(1000)
   @Max(60000)
   delayBetweenMessages?: number;
 
-  @ApiPropertyOptional({ description: 'Add random 0-2s to delay', default: true })
+  @ApiPropertyOptional({ description: 'Add random 0-2s to delay', default: true, example: true })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
   randomizeDelay?: boolean;
 
-  @ApiPropertyOptional({ description: 'Stop batch on first error', default: false })
+  @ApiPropertyOptional({
+    description: 'Stop batch on first error (default: continue with the remaining messages)',
+    default: false,
+    example: false,
+  })
   @ToStrictBoolean()
   @IsOptional()
   @IsBoolean()
@@ -190,7 +242,7 @@ class BulkMessageOptionsDto {
 
   @ApiPropertyOptional({
     description:
-      'Batas bawah jeda acak antar pesan (ms). Harus dikirim bersama maxDelay. Jika keduanya diisi, delayBetweenMessages dan randomizeDelay diabaikan.',
+      'Lower bound of the random inter-message delay (ms). Must be sent together with maxDelay; when both are set, delayBetweenMessages and randomizeDelay are ignored.',
     minimum: 1000,
     maximum: 120000,
     example: 30000,
@@ -202,7 +254,8 @@ class BulkMessageOptionsDto {
   minDelay?: number;
 
   @ApiPropertyOptional({
-    description: 'Batas atas jeda acak antar pesan (ms). Harus dikirim bersama minDelay.',
+    description:
+      'Upper bound of the random inter-message delay (ms). Must be sent together with minDelay and be >= minDelay.',
     minimum: 1000,
     maximum: 120000,
     example: 50000,
@@ -215,7 +268,7 @@ class BulkMessageOptionsDto {
 
   @ApiPropertyOptional({
     description:
-      'Jeda (ms) sebelum batch ini mulai bila harus menunggu batch lain di session yang sama. Kosong = pakai env.',
+      'Gap (ms) before this batch starts when it must wait behind another batch on the same session. Omitted = server default (env).',
     minimum: 0,
     maximum: 600000,
     example: 120000,
@@ -253,6 +306,7 @@ class BulkMessageOptionsDto {
   @ApiPropertyOptional({
     description: 'Fonnte "Typing": show a typing indicator before each text/captioned-media send',
     default: false,
+    example: false,
   })
   @ToStrictBoolean()
   @IsOptional()
@@ -261,7 +315,10 @@ class BulkMessageOptionsDto {
 }
 
 export class SendBulkMessageDto {
-  @ApiPropertyOptional({ description: 'Custom batch ID (auto-generated if not provided)' })
+  @ApiPropertyOptional({
+    description: 'Custom batch ID, unique per session (auto-generated as batch_<random> if not provided)',
+    example: 'promo-desember-2026',
+  })
   @IsOptional()
   @IsString()
   batchId?: string;
@@ -276,7 +333,10 @@ export class SendBulkMessageDto {
   @Type(() => BulkMessageItemDto)
   messages!: BulkMessageItemDto[];
 
-  @ApiPropertyOptional({ description: 'Batch processing options' })
+  @ApiPropertyOptional({
+    description: 'Batch processing options (delays, scheduling, typing simulation)',
+    type: BulkMessageOptionsDto,
+  })
   @IsOptional()
   @ValidateNested()
   @Type(() => BulkMessageOptionsDto)
@@ -284,22 +344,36 @@ export class SendBulkMessageDto {
 }
 
 export class BulkMessageResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Batch ID (the custom batchId when one was supplied)', example: 'batch_a1b2c3d4' })
   batchId!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Batch status at creation: processing (immediate) or scheduled (future scheduleAt)',
+    example: 'processing',
+  })
   status!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Messages accepted into the batch, after exact duplicates were collapsed', example: 2 })
   totalMessages!: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Rough estimate of when the batch finishes (ISO 8601)',
+    example: '2026-12-09T03:05:00.000Z',
+  })
   estimatedCompletionTime?: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'When a scheduled batch becomes due' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'When a scheduled batch becomes due (ISO 8601); null for immediate batches',
+    example: '2026-12-10T01:00:00.000Z',
+  })
   scheduledAt?: string | null;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Relative URL to poll for batch status and per-message results',
+    example: '/api/sessions/my-session/messages/batch/batch_a1b2c3d4',
+  })
   statusUrl!: string;
 }
 

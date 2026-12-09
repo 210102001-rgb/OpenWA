@@ -10,6 +10,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { isPathWithin } from '../../common/utils/path-safety';
@@ -104,8 +105,18 @@ export class InfraStorageController implements OnApplicationBootstrap {
 
   @Get('storage/files/count')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Get file count in current storage' })
-  @ApiResponse({ status: 200, description: 'File count and size' })
+  @ApiOperation({
+    summary: 'Get file count in current storage',
+    description:
+      'Counts the files held by the active storage backend (local or S3) with their total size, for sizing a storage migration. Requires an unscoped admin key.',
+  })
+  @ApiResponse({ status: 200, description: 'Storage type, file count, and total size (bytes and MB)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   async getStorageFileCount(): Promise<{
     storageType: string;
     count: number;
@@ -123,8 +134,18 @@ export class InfraStorageController implements OnApplicationBootstrap {
 
   @Get('storage/export')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Export all storage files as tar.gz' })
-  @ApiResponse({ status: 200, description: 'Tar.gz archive stream' })
+  @ApiOperation({
+    summary: 'Export all storage files as tar.gz',
+    description:
+      'Archives every stored file into a tar.gz under data/exports/ on the persistent volume and returns its cwd-relative path for the import round-trip. The archive is swept after a TTL (1 hour by default), so import it promptly. The export is audited. Requires an unscoped admin key.',
+  })
+  @ApiResponse({ status: 200, description: 'Export completed: message plus the archive path (download)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   async exportStorage(): Promise<{ message: string; download: string }> {
     // Note: In production, this would return a StreamableFile
     // For simplicity, we'll save to a temp file and return the path
@@ -179,9 +200,33 @@ export class InfraStorageController implements OnApplicationBootstrap {
   @Post('storage/import')
   @HttpCode(HttpStatus.OK)
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Import storage files from tar.gz' })
-  @ApiBody({ description: 'Path to tar.gz file to import' })
-  @ApiResponse({ status: 200, description: 'Import result' })
+  @ApiOperation({
+    summary: 'Import storage files from tar.gz',
+    description:
+      'Imports a tar.gz archive (as produced by storage/export) into the active storage backend. The path must resolve inside the data directory; archive, gzip, or resource-cap failures surface as 400 with the reason. The import is audited. Requires an unscoped admin key.',
+  })
+  @ApiBody({
+    type: ImportStorageDto,
+    examples: {
+      import: {
+        summary: 'Import a previous export',
+        value: { filePath: 'data/exports/storage-export-1765286400000-0f8fad5b-d9cb-469f-a165-70867728950e.tar.gz' },
+      },
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Import result: imported flag, file count, storage type' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'filePath is outside the data directory, the file does not exist, or the archive could not be imported',
+    type: ApiErrorResponseDto,
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
   async importStorage(
     @Body() body: ImportStorageDto,
   ): Promise<{ imported: boolean; count: number; storageType: string }> {

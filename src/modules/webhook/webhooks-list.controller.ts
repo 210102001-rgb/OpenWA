@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { WebhookService } from './webhook.service';
 import { WebhookResponseDto } from './dto';
 import { WebhookDeliveryFailure } from './entities/webhook-delivery-failure.entity';
@@ -13,11 +14,34 @@ export class WebhooksListController {
 
   @Get('delivery-failures')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'List recently-failed webhook deliveries (all retries exhausted)' })
+  @ApiOperation({
+    summary: 'List recently-failed webhook deliveries (all retries exhausted)',
+    description:
+      'Returns deliveries that failed permanently after every retry, most recent first, so an operator can see what was lost during a receiver outage. Admin only; a session-scoped admin key only sees failures for its allowed sessions, and asking for a session outside that scope returns an empty list.',
+  })
   @ApiResponse({ status: 200, description: 'Permanently-failed webhook deliveries, most recent first' })
-  @ApiQuery({ name: 'sessionId', required: false, description: 'Filter to a single session' })
-  @ApiQuery({ name: 'limit', required: false, description: 'Max records to return (1-1000, default 1000)' })
-  @ApiQuery({ name: 'offset', required: false, description: 'Number of records to skip (for paging)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient (admin required)', type: ApiErrorResponseDto })
+  @ApiQuery({
+    name: 'sessionId',
+    required: false,
+    description: 'Filter to a single session',
+    example: 'c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Max records to return (1-1000, default 1000)',
+    example: 100,
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    type: Number,
+    description: 'Number of records to skip (for paging)',
+    example: 0,
+  })
   async deliveryFailures(
     @CurrentApiKey() apiKey?: ApiKey,
     @Query('sessionId') sessionId?: string,
@@ -38,14 +62,32 @@ export class WebhooksListController {
 
   @Get()
   @RequireRole(ApiKeyRole.OPERATOR)
-  @ApiOperation({ summary: 'List webhooks visible to the calling key (scoped to its allowed sessions)' })
+  @ApiOperation({
+    summary: 'List webhooks visible to the calling key (scoped to its allowed sessions)',
+    description:
+      'Cross-session webhook list, newest first. A session-scoped key only sees webhooks of its allowed sessions; an unrestricted key sees all. Secrets and custom headers are never included.',
+  })
   @ApiResponse({
     status: 200,
     description: 'List of webhooks',
     type: [WebhookResponseDto],
   })
-  @ApiQuery({ name: 'limit', required: false, description: 'Max webhooks to return (1-1000, default 1000)' })
-  @ApiQuery({ name: 'offset', required: false, description: 'Number of webhooks to skip (for paging)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'API key role is insufficient', type: ApiErrorResponseDto })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Max webhooks to return (1-1000, default 1000)',
+    example: 100,
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    type: Number,
+    description: 'Number of webhooks to skip (for paging)',
+    example: 0,
+  })
   async findAll(
     @CurrentApiKey() apiKey?: ApiKey,
     @Query('limit') limit?: string,

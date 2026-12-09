@@ -33,7 +33,7 @@ export const GROUP_DESCRIPTION_MAX_LENGTH = 1024;
 export const GROUP_PARTICIPANTS_MAX = 256;
 
 export class CreateGroupDto {
-  @ApiProperty({ description: 'Group subject/name', maxLength: GROUP_NAME_MAX_LENGTH })
+  @ApiProperty({ description: 'Group subject/name', example: 'Project Alpha', maxLength: GROUP_NAME_MAX_LENGTH })
   @IsString()
   @IsNotEmpty()
   @MaxLength(GROUP_NAME_MAX_LENGTH)
@@ -41,6 +41,7 @@ export class CreateGroupDto {
 
   @ApiProperty({
     description: 'Participant WhatsApp IDs (e.g. 628123456789@c.us)',
+    example: ['628123456789@c.us', '628987654321@c.us'],
     type: [String],
     maxItems: GROUP_PARTICIPANTS_MAX,
   })
@@ -54,6 +55,7 @@ export class CreateGroupDto {
 export class ParticipantsDto {
   @ApiProperty({
     description: 'Participant WhatsApp IDs (e.g. 628123456789@c.us)',
+    example: ['628123456789@c.us', '628987654321@c.us'],
     type: [String],
     maxItems: GROUP_PARTICIPANTS_MAX,
   })
@@ -65,7 +67,11 @@ export class ParticipantsDto {
 }
 
 export class GroupSubjectDto {
-  @ApiProperty({ description: 'New group subject/name', maxLength: GROUP_NAME_MAX_LENGTH })
+  @ApiProperty({
+    description: 'New group subject/name',
+    example: 'Project Alpha — 2026',
+    maxLength: GROUP_NAME_MAX_LENGTH,
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(GROUP_NAME_MAX_LENGTH)
@@ -75,6 +81,7 @@ export class GroupSubjectDto {
 export class GroupDescriptionDto {
   @ApiProperty({
     description: 'New group description (may be empty to clear it)',
+    example: 'Coordination group for the Alpha launch.',
     maxLength: GROUP_DESCRIPTION_MAX_LENGTH,
   })
   @IsString()
@@ -85,6 +92,7 @@ export class GroupDescriptionDto {
 export class JoinGroupDto {
   @ApiProperty({
     description: 'Group invite code (the token from a https://chat.whatsapp.com/<code> link)',
+    example: 'AbCdEfGhIjKlMnOpQrStUv',
     maxLength: 128,
   })
   @IsString()
@@ -110,7 +118,7 @@ export class SetGroupPictureDto {
   @ValidateIf((o: SetGroupPictureDto) => !o.base64)
   url?: string;
 
-  @ApiPropertyOptional({ description: 'Base64 encoded image data' })
+  @ApiPropertyOptional({ description: 'Base64 encoded image data', example: '/9j/4AAQSkZJRgABAQAAAQABAAD…' })
   @IsOptional()
   @IsString()
   @ValidateIf((o: SetGroupPictureDto) => !o.url)
@@ -126,13 +134,13 @@ export class SetGroupPictureDto {
 }
 
 export class GroupSettingsDto {
-  @ApiPropertyOptional({ description: 'Only admins can send messages (announce group)' })
+  @ApiPropertyOptional({ description: 'Only admins can send messages (announce group)', example: true })
   @ToStrictBoolean()
   @ValidateIf((o: GroupSettingsDto) => o.announce !== undefined)
   @IsBoolean()
   announce?: boolean;
 
-  @ApiPropertyOptional({ description: 'Only admins can edit group info (locked group)' })
+  @ApiPropertyOptional({ description: 'Only admins can edit group info (locked group)', example: false })
   @ToStrictBoolean()
   @ValidateIf((o: GroupSettingsDto) => o.locked !== undefined)
   @IsBoolean()
@@ -141,6 +149,7 @@ export class GroupSettingsDto {
   @ApiPropertyOptional({
     description:
       'Disappearing-messages timer in seconds; 0 disables. Known values: 86400 (24h), 604800 (7d), 7776000 (90d)',
+    example: 604800,
     minimum: 0,
   })
   @ToStrictNumber()
@@ -151,6 +160,7 @@ export class GroupSettingsDto {
 
   @ApiPropertyOptional({
     description: "Who may add participants: 'all' (any member) or 'admins' (admins only)",
+    example: 'admins',
     enum: ['all', 'admins'],
   })
   @ValidateIf((o: GroupSettingsDto) => o.memberAddMode !== undefined)
