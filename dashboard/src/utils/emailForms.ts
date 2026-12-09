@@ -118,6 +118,8 @@ export interface EmailSettingsFormState {
   fromName: string;
   fromAddress: string;
   alertCooldownMinutes: string;
+  /** Optional public HTTPS logo URL for rendered email (both modes). */
+  logoUrl: string;
 }
 
 export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSettingsFormState {
@@ -134,6 +136,7 @@ export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSet
     fromName: settings.fromName ?? '',
     fromAddress: settings.fromAddress ?? '',
     alertCooldownMinutes: String(settings.alertCooldownMinutes ?? 0),
+    logoUrl: settings.logoUrl ?? '',
   };
 }
 
@@ -166,6 +169,15 @@ export function emailPasswordPlaceholder(settings: Pick<EmailSettings, 'password
 export interface EmailSettingsFormError {
   /** i18n key suffix under emailSettings.errors. */
   key: string;
+}
+
+/** True for an absolute https URL (the only shape a hosted email logo may take). */
+export function isHttpsLogoUrl(value: string): boolean {
+  try {
+    return new URL(value.trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 function parseWholeNumber(text: string): number | null {
@@ -207,6 +219,11 @@ export function validateEmailSettingsForm(
 
   if (!form.clearPassword && form.password !== '' && form.password.trim() === '') return { key: 'passwordBlank' };
 
+  // Optional hosted logo: empty means "use the dashboard/CID fallback"; a
+  // filled value must be an absolute HTTPS URL (the backend DTO enforces
+  // the same rule — http images are blocked as mixed content by webmail).
+  if (form.logoUrl.trim() !== '' && !isHttpsLogoUrl(form.logoUrl)) return { key: 'logoUrlInvalid' };
+
   const cooldown = parseWholeNumber(form.alertCooldownMinutes);
   if (cooldown === null || cooldown < 0 || cooldown > 1440) return { key: 'cooldownRange' };
 
@@ -242,6 +259,7 @@ export function buildEmailSettingsPayload(form: EmailSettingsFormState): EmailSe
         fromName: nullableText(form.fromName) ?? EMAIL_DEFAULT_FROM_NAME,
         fromAddress: nullableText(form.senderEmail),
         alertCooldownMinutes: Number(form.alertCooldownMinutes),
+        logoUrl: nullableText(form.logoUrl),
       }
     : {
         enabled: form.enabled,
@@ -252,6 +270,7 @@ export function buildEmailSettingsPayload(form: EmailSettingsFormState): EmailSe
         fromName: nullableText(form.fromName),
         fromAddress: nullableText(form.fromAddress),
         alertCooldownMinutes: Number(form.alertCooldownMinutes),
+        logoUrl: nullableText(form.logoUrl),
       };
   if (form.clearPassword) payload.password = null;
   else if (form.password !== '') payload.password = form.password;

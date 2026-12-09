@@ -169,10 +169,11 @@ export class EmailSettingsController {
   })
   @ApiResponse({ status: 502, description: 'SMTP send failed (`{ ok: false, message }`)', type: TestEmailResponseDto })
   async test(@Body() dto: TestEmailDto, @Req() req: Request): Promise<TestEmailResponseDto> {
+    const settings = await this.emailSettingsService.getEffective();
     const rendered = renderTestEmail({
       sentAtIso: new Date().toISOString(),
       dashboardUrl: resolveDashboardUrl(),
-      logoSrc: resolveLogoSrc(),
+      logoSrc: resolveLogoSrc({ logoUrl: settings.logoUrl }),
     });
     const result = await this.mailService.send(dto.to, rendered.subject, rendered.text, { html: rendered.html });
 

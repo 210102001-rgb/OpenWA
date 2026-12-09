@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail : dans Sécurité du compte, générez un mot de passe d’application pour cette application et collez-le ici — votre mot de passe Yahoo habituel ne fonctionnera pas."
       },
       "simpleTransportHint": "Le serveur, le port et le chiffrement sont définis automatiquement pour ce fournisseur.",
-      "fromNameOptionalHint": "Facultatif. Laissez vide pour envoyer sous le nom « OpenWA »."
+      "fromNameOptionalHint": "Facultatif. Laissez vide pour envoyer sous le nom « OpenWA ».",
+      "logoUrl": "URL du logo (facultatif)",
+      "logoUrlPlaceholder": "ex. https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "Adresse HTTPS publique du logo affiché dans les e-mails d'alerte. Laissez vide pour utiliser le logo intégré. Un logo hébergé empêche les applications de messagerie (p. ex. Gmail) de le lister comme pièce jointe."
     },
     "test": {
       "title": "Envoyer un e-mail de test",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "Le mot de passe ne peut pas contenir que des espaces. Laissez vide pour conserver le mot de passe enregistré.",
       "senderEmailRequired": "Saisissez l’adresse e-mail d’envoi.",
       "senderEmailInvalid": "Saisissez une adresse e-mail d’envoi valide.",
-      "appPasswordRequired": "Saisissez le mot de passe d’application de cette boîte."
+      "appPasswordRequired": "Saisissez le mot de passe d’application de cette boîte.",
+      "logoUrlInvalid": "Saisissez une URL de logo HTTPS valide ou laissez le champ vide."
     },
     "toasts": {
       "saved": "Paramètres e-mail enregistrés",

@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail: Erstellen Sie unter „Kontosicherheit\" ein App-Passwort für diese App und fügen Sie es hier ein — Ihr normales Yahoo-Passwort funktioniert nicht."
       },
       "simpleTransportHint": "Server, Port und Verschlüsselung werden für diesen Anbieter automatisch gesetzt.",
-      "fromNameOptionalHint": "Optional. Leer lassen, um als „OpenWA\" zu senden."
+      "fromNameOptionalHint": "Optional. Leer lassen, um als „OpenWA\" zu senden.",
+      "logoUrl": "Logo-URL (optional)",
+      "logoUrlPlaceholder": "z. B. https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "Öffentliche HTTPS-Adresse des Logos in Benachrichtigungs-E-Mails. Leer lassen, um das integrierte Logo zu verwenden. Ein gehostetes Logo verhindert, dass Mail-Apps (z. B. Gmail) das Logo als Anhang auflisten."
     },
     "test": {
       "title": "Test-E-Mail senden",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "Das Passwort darf nicht nur aus Leerzeichen bestehen. Leer lassen, um das gespeicherte Passwort zu behalten.",
       "senderEmailRequired": "Geben Sie die Absender-E-Mail-Adresse ein.",
       "senderEmailInvalid": "Geben Sie eine gültige Absender-E-Mail-Adresse ein.",
-      "appPasswordRequired": "Geben Sie das App-Passwort für dieses Postfach ein."
+      "appPasswordRequired": "Geben Sie das App-Passwort für dieses Postfach ein.",
+      "logoUrlInvalid": "Geben Sie eine gültige HTTPS-Logo-URL ein oder lassen Sie das Feld leer."
     },
     "toasts": {
       "saved": "E-Mail-Einstellungen gespeichert",

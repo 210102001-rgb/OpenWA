@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 import type { EffectiveEmailSettings } from '../email-settings.service';
 
@@ -110,6 +110,22 @@ export class UpdateEmailSettingsDto {
   @Min(0)
   @Max(1440)
   alertCooldownMinutes?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Public HTTPS URL of the brand logo shown in rendered email. When set, emails reference this ' +
+      'URL and attach nothing (some mail clients list inline CID images as attachments). When unset, ' +
+      'the logo falls back to the public dashboard URL, then to an inline CID image. Send null to clear.',
+    example: 'https://example.com/goffi-beacon-logo.png',
+    nullable: true,
+    maxLength: 1024,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(NON_BLANK)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(1024)
+  logoUrl?: string | null;
 }
 
 export class EmailSettingsResponseDto {
@@ -177,6 +193,16 @@ export class EmailSettingsResponseDto {
   })
   alertCooldownMinutes!: number;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Effective hosted-logo HTTPS URL for rendered email (EMAIL_LOGO_URL env wins over the stored value); ' +
+      'null means the logo falls back to the public dashboard URL, then to an inline CID image',
+    example: 'https://example.com/goffi-beacon-logo.png',
+  })
+  logoUrl!: string | null;
+
   @ApiProperty({
     type: [String],
     description:
@@ -198,6 +224,7 @@ export class EmailSettingsResponseDto {
       fromName: effective.fromName,
       fromAddress: effective.fromAddress,
       alertCooldownMinutes: effective.alertCooldownMinutes,
+      logoUrl: effective.logoUrl,
       envOverrides: effective.envOverrides,
     };
   }

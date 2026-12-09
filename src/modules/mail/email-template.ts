@@ -15,9 +15,13 @@ import { EMAIL_LOGO_PNG } from './email-logo-asset';
  *   to system fonts, since webfonts are unreliable in mail clients.
  *
  * The markup is table-based with inline styles for Gmail/Outlook-class
- * clients. Every dynamic value is HTML-escaped. The plain-text part carries
- * the same information as the HTML part (balanced multipart — never an
- * image-only message, which spam filters penalize).
+ * clients: the core layout never depends on the <style> block (its media
+ * query only tightens padding on narrow screens), surfaces carry bgcolor
+ * fallbacks so dark-mode inversion keeps the card readable, and the card
+ * caps at 600px with a fluid width for Gmail mobile. Every dynamic value
+ * is HTML-escaped. The plain-text part carries the same information as
+ * the HTML part (balanced multipart — never an image-only message, which
+ * spam filters penalize).
  */
 
 export const BRAND_NAME = 'Goffi Beacon';
@@ -117,16 +121,33 @@ export function resolveLogo(): ResolvedLogo {
   return { cid: LOGO_CID, filename: 'goffi-beacon-logo.png', content: EMAIL_LOGO_PNG, contentType: 'image/png' };
 }
 
+/** True for an absolute https URL — the only shape a hosted email image may take. */
+export function isHttpsUrl(value: string | null | undefined): value is string {
+  if (!value) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Header logo source for rendered emails. With a public HTTPS dashboard
- * URL the hosted logo is referenced directly and nothing is attached —
- * the lightest, most reliable rendering path. Otherwise the logo rides
- * as an inline CID attachment (MailService attaches it with
- * Content-Disposition: inline when the HTML references the cid). Returns
- * null when neither is available; the text wordmark then stands alone.
+ * Header logo source for rendered emails, in priority order:
+ * 1. the explicit Logo URL from Email Settings (sys_pref / EMAIL_LOGO_URL) —
+ *    a publicly hosted image, so the message attaches nothing at all;
+ * 2. the logo on a public HTTPS dashboard URL (DASHBOARD_URL / BASE_URL);
+ * 3. the inline CID attachment (MailService attaches it with
+ *    Content-Disposition: inline when the HTML references the cid).
+ * Hosted paths beat CID because Gmail (notably its Android app) lists even
+ * correctly-inline CID images in the attachment strip. Returns null when
+ * no source is available; the text wordmark then stands alone. A non-HTTPS
+ * or malformed explicit URL is ignored here (the DTO rejects it at save
+ * time; this guard covers env-provided values).
  */
-export function resolveLogoSrc(env: NodeJS.ProcessEnv = process.env): string | null {
-  const dashboardUrl = resolveDashboardUrl(env);
+export function resolveLogoSrc(options?: { logoUrl?: string | null; env?: NodeJS.ProcessEnv }): string | null {
+  const explicit = options?.logoUrl?.trim();
+  if (isHttpsUrl(explicit)) return explicit;
+  const dashboardUrl = resolveDashboardUrl(options?.env ?? process.env);
   if (dashboardUrl && dashboardUrl.startsWith('https://')) {
     return `${dashboardUrl}${HOSTED_LOGO_PATH}`;
   }
@@ -153,7 +174,7 @@ function triColorBar(): string {
 
 function header(logoSrc: string | null | undefined): string {
   const logoCell = logoSrc
-    ? `<td width="52" valign="middle" style="padding-right:12px;"><img src="${escapeHtml(logoSrc)}" width="44" height="44" alt="${BRAND_NAME} logo" style="display:block;width:44px;height:44px;border:0;" /></td>`
+    ? `<td width="52" valign="middle" style="padding-right:12px;"><img src="${escapeHtml(logoSrc)}" width="44" height="44" alt="${BRAND_NAME} logo" style="display:block;width:44px;height:44px;max-width:44px;border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;" /></td>`
     : '';
   return `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -231,17 +252,17 @@ function layout(options: {
         <tr>
           <td bgcolor="${COLORS.card}" style="border:1px solid ${COLORS.border};border-radius:12px;overflow:hidden;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr><td class="card-pad" style="padding:20px 28px 16px 28px;">${header(options.logoSrc)}</td></tr>
+              <tr><td class="card-pad" bgcolor="${COLORS.card}" style="padding:20px 24px 16px 24px;background-color:${COLORS.card};">${header(options.logoSrc)}</td></tr>
               <tr><td>${triColorBar()}</td></tr>
               <tr>
-                <td class="card-pad" style="padding:24px 28px 8px 28px;">
+                <td class="card-pad" bgcolor="${COLORS.card}" style="padding:24px 24px 8px 24px;background-color:${COLORS.card};">
                   <div style="font-family:${FONT_STACK};font-size:20px;line-height:26px;font-weight:700;color:${COLORS.textPrimary};">${escapeHtml(options.title)}</div>
                   <div style="margin-top:10px;">${options.pill}</div>
                 </td>
               </tr>
-              <tr><td class="card-pad" style="padding:8px 28px 24px 28px;">${options.bodyHtml}</td></tr>
+              <tr><td class="card-pad" bgcolor="${COLORS.card}" style="padding:8px 24px 24px 24px;background-color:${COLORS.card};">${options.bodyHtml}</td></tr>
               <tr>
-                <td class="card-pad" style="padding:16px 28px 22px 28px;border-top:1px solid ${COLORS.border};">
+                <td class="card-pad" bgcolor="${COLORS.card}" style="padding:16px 24px 22px 24px;border-top:1px solid ${COLORS.border};background-color:${COLORS.card};">
                   <div style="font-family:${FONT_STACK};font-size:12px;line-height:17px;color:${COLORS.textSecondary};">Email ini dikirim otomatis oleh ${BRAND_NAME}. Mohon tidak dibalas.</div>
                   ${footer}
                 </td>

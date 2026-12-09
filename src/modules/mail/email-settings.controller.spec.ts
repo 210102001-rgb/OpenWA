@@ -17,6 +17,7 @@ function makeSettings(overrides: Partial<EffectiveEmailSettings> = {}): Effectiv
     fromName: 'OpenWA',
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
+    logoUrl: null,
     envOverrides: ['host'],
     ...overrides,
   };
@@ -50,6 +51,7 @@ describe('EmailSettingsController', () => {
       fromName: 'OpenWA',
       fromAddress: 'alerts@example.com',
       alertCooldownMinutes: 15,
+      logoUrl: null,
       envOverrides: ['host'],
     });
     expect(JSON.stringify(view)).not.toContain('smtp-secret-42');
@@ -77,6 +79,16 @@ describe('EmailSettingsController', () => {
     expect(sendCalls[0][2]).toContain('email tes');
     expect(sendCalls[0][3].html).toContain('Goffi Beacon');
     expect(auditService.logInfo).toHaveBeenCalledWith(AuditAction.EMAIL_TEST_SENT, expect.anything());
+  });
+
+  it('POST test renders the hosted logo URL from settings (no cid reference)', async () => {
+    settingsService.getEffective.mockResolvedValue(
+      makeSettings({ logoUrl: 'https://cdn.example.com/goffi-beacon-logo.png' }),
+    );
+    await controller.test({ to: 'admin@example.com' }, req);
+    const sendCalls = mailService.send.mock.calls as unknown as Array<[string, string, string, { html?: string }]>;
+    expect(sendCalls[0][3].html).toContain('src="https://cdn.example.com/goffi-beacon-logo.png"');
+    expect(sendCalls[0][3].html).not.toContain('cid:');
   });
 
   it('POST test maps disabled/not-configured to 400 {ok:false}', async () => {

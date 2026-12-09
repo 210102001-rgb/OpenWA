@@ -47,6 +47,7 @@ function makeSettings(overrides: Partial<EffectiveEmailSettings> = {}): Effectiv
     fromName: 'OpenWA',
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
+    logoUrl: null,
     envOverrides: [],
     ...overrides,
   };
@@ -91,6 +92,16 @@ describe('DisconnectAlertService', () => {
     expect(text).toContain('UTC');
     expect(text).toContain('Sessions');
     expect(auditService.logInfo).toHaveBeenCalled();
+  });
+
+  it('renders the hosted logo URL from settings in the alert HTML (no cid)', async () => {
+    settingsService.getEffective.mockResolvedValue(
+      makeSettings({ logoUrl: 'https://cdn.example.com/goffi-beacon-logo.png' }),
+    );
+    await service.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
+    const [, , , options] = mailService.send.mock.calls[0] as [string, string, string, { html?: string }];
+    expect(options.html).toContain('src="https://cdn.example.com/goffi-beacon-logo.png"');
+    expect(options.html).not.toContain('cid:');
   });
 
   it('uses the failed subject and status on a FAILED transition', async () => {

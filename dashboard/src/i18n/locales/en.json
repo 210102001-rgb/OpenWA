@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail: in Account security, generate an app password for this app and paste it here — your normal Yahoo password will not work."
       },
       "simpleTransportHint": "Server, port and encryption are set automatically for this provider.",
-      "fromNameOptionalHint": "Optional. Leave empty to send as \"OpenWA\"."
+      "fromNameOptionalHint": "Optional. Leave empty to send as \"OpenWA\".",
+      "logoUrl": "Logo URL (optional)",
+      "logoUrlPlaceholder": "e.g. https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "Public HTTPS address of the logo shown in alert emails. Leave empty to use the built-in logo. A hosted logo keeps mail apps (e.g. Gmail) from listing the logo as an attachment."
     },
     "test": {
       "title": "Send a test email",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "The password cannot be only spaces. Leave it blank to keep the saved password.",
       "senderEmailRequired": "Enter the sender email address.",
       "senderEmailInvalid": "Enter a valid sender email address.",
-      "appPasswordRequired": "Enter the app password for this mailbox."
+      "appPasswordRequired": "Enter the app password for this mailbox.",
+      "logoUrlInvalid": "Enter a valid HTTPS logo URL, or leave it empty."
     },
     "toasts": {
       "saved": "Email settings saved",

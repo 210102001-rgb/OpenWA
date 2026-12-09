@@ -22,6 +22,8 @@ export interface EffectiveEmailSettings {
   fromName: string | null;
   fromAddress: string | null;
   alertCooldownMinutes: number;
+  /** Optional HTTPS hosted-logo URL for rendered email; null = dashboard logo, then CID. */
+  logoUrl: string | null;
   /** API field names an env var currently overrides (see envOverrides marking on GET). */
   envOverrides: string[];
 }
@@ -36,6 +38,7 @@ const ENV_FIELDS = {
   password: 'SMTP_PASS',
   fromName: 'SMTP_FROM_NAME',
   fromAddress: 'SMTP_FROM_ADDRESS',
+  logoUrl: 'EMAIL_LOGO_URL',
 } as const;
 
 function envString(key: string): string | undefined {
@@ -104,6 +107,7 @@ export class EmailSettingsService {
         fromName: null,
         fromAddress: null,
         alertCooldownMinutes: EMAIL_DEFAULT_ALERT_COOLDOWN_MINUTES,
+        logoUrl: null,
       });
 
     if (dto.enabled !== undefined) settings.enabled = dto.enabled;
@@ -117,6 +121,7 @@ export class EmailSettingsService {
       settings.fromAddress = dto.fromAddress === null ? null : dto.fromAddress.trim();
     }
     if (dto.alertCooldownMinutes !== undefined) settings.alertCooldownMinutes = dto.alertCooldownMinutes;
+    if (dto.logoUrl !== undefined) settings.logoUrl = dto.logoUrl === null ? null : dto.logoUrl.trim();
 
     // Validate the EFFECTIVE result: enabling with no host anywhere (stored or env)
     // would arm alerts that can only fail, so refuse the save instead.
@@ -142,6 +147,7 @@ export class EmailSettingsService {
       fromName: settings?.fromName ?? null,
       fromAddress: settings?.fromAddress ?? null,
       alertCooldownMinutes: settings?.alertCooldownMinutes ?? EMAIL_DEFAULT_ALERT_COOLDOWN_MINUTES,
+      logoUrl: settings?.logoUrl ?? null,
       envOverrides: [],
     };
     const override = <K extends keyof typeof ENV_FIELDS>(field: K, value: EffectiveEmailSettings[K] | undefined) => {
@@ -158,6 +164,7 @@ export class EmailSettingsService {
     override('password', envString(ENV_FIELDS.password));
     override('fromName', envString(ENV_FIELDS.fromName));
     override('fromAddress', envString(ENV_FIELDS.fromAddress));
+    override('logoUrl', envString(ENV_FIELDS.logoUrl));
     return effective;
   }
 }

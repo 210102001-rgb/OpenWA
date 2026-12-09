@@ -2291,7 +2291,10 @@
         "yahoo": "Yahoo Mail: 계정 보안에서 이 앱용 앱 비밀번호를 생성해 여기에 붙여넣으세요. 일반 Yahoo 비밀번호는 작동하지 않습니다."
       },
       "simpleTransportHint": "이 제공업체의 서버, 포트, 암호화는 자동으로 설정됩니다.",
-      "fromNameOptionalHint": "선택 사항입니다. 비워 두면 \"OpenWA\"로 발송됩니다."
+      "fromNameOptionalHint": "선택 사항입니다. 비워 두면 \"OpenWA\"로 발송됩니다.",
+      "logoUrl": "로고 URL (선택)",
+      "logoUrlPlaceholder": "예: https://example.com/goffi-beacon-logo.png",
+      "logoUrlHint": "알림 이메일에 표시되는 로고의 공개 HTTPS 주소입니다. 비워 두면 내장 로고를 사용합니다. 호스팅된 로고는 메일 앱(예: Gmail)이 로고를 첨부 파일로 표시하지 않도록 합니다."
     },
     "test": {
       "title": "테스트 이메일 보내기",
@@ -2312,7 +2315,8 @@
       "passwordBlank": "비밀번호는 공백만으로 이루어질 수 없습니다. 저장된 비밀번호를 유지하려면 비워 두세요.",
       "senderEmailRequired": "발신 이메일 주소를 입력하세요.",
       "senderEmailInvalid": "올바른 발신 이메일 주소를 입력하세요.",
-      "appPasswordRequired": "이 메일함의 앱 비밀번호를 입력하세요."
+      "appPasswordRequired": "이 메일함의 앱 비밀번호를 입력하세요.",
+      "logoUrlInvalid": "유효한 HTTPS 로고 URL을 입력하거나 비워 두세요."
     },
     "toasts": {
       "saved": "이메일 설정이 저장되었습니다",

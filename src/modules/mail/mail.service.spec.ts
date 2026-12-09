@@ -19,6 +19,7 @@ function settings(overrides: Partial<EffectiveEmailSettings> = {}): EffectiveEma
     fromName: 'OpenWA',
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
+    logoUrl: null,
     envOverrides: [],
     ...overrides,
   };

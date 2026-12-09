@@ -98,7 +98,12 @@ export class DisconnectAlertService {
       // server must not retry on every transition for the whole cooldown window.
       this.lastAlertAt.set(sessionId, Date.now());
 
-      const { subject, text, html } = this.composeEmail(session, status, settings.alertCooldownMinutes);
+      const { subject, text, html } = this.composeEmail(
+        session,
+        status,
+        settings.alertCooldownMinutes,
+        settings.logoUrl,
+      );
       let sent = 0;
       let lastFailure: string | undefined;
       for (const recipient of recipients) {
@@ -159,6 +164,7 @@ export class DisconnectAlertService {
     session: Session,
     status: SessionStatus,
     cooldownMinutes: number,
+    logoUrl: string | null,
   ): { subject: string; text: string; html: string } {
     const now = new Date();
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -175,7 +181,7 @@ export class DisconnectAlertService {
       reason: session.lastDisconnectReason,
       cooldownMinutes,
       dashboardUrl: resolveDashboardUrl(),
-      logoSrc: resolveLogoSrc(),
+      logoSrc: resolveLogoSrc({ logoUrl }),
     });
   }
 }
