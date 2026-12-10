@@ -208,6 +208,7 @@ authoritative gate. Current policy:
 | `src/modules/media/`           | 71%      | 87%       | 89%   | 88%        |
 | `src/modules/message/`         | 57%      | 66%       | 81%   | 80%        |
 | `src/modules/metrics/`         | 61%      | 65%       | 68%   | 65%        |
+| `src/modules/onboarding/`      | 80%      | 90%       | 88%   | 88%        |
 | `src/modules/otp/`             | 40%      | 58%       | 56%   | 56%        |
 | `src/modules/plugins/`         | 67%      | 63%       | 74%   | 73%        |
 | `src/modules/queue/`           | 74%      | 88%       | 95%   | 95%        |

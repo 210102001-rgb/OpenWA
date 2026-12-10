@@ -38,6 +38,9 @@ import {
   useUpdatePhonebookGroupMutation,
 } from '../hooks/queries';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { friendlyErrorFrom, type FriendlyErrorInfo } from '../utils/friendlyError';
+import { FriendlyErrorNotice } from '../components/FriendlyErrorNotice';
+import { EmptyState } from '../components/EmptyState';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
@@ -112,12 +115,12 @@ export function Phonebook() {
   const [importGroupId, setImportGroupId] = useState('');
   const [importMode, setImportMode] = useState<ImportMode>('only');
   const [importResult, setImportResult] = useState<PhonebookImportResult | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<FriendlyErrorInfo | null>(null);
   const [exporting, setExporting] = useState(false);
   const [waImportOpen, setWaImportOpen] = useState(false);
   const [waImportSessionId, setWaImportSessionId] = useState('');
   const [waImportResult, setWaImportResult] = useState<PhonebookWhatsAppImportResult | null>(null);
-  const [waImportError, setWaImportError] = useState<string | null>(null);
+  const [waImportError, setWaImportError] = useState<FriendlyErrorInfo | null>(null);
 
   // Group tab state
   const [newGroupName, setNewGroupName] = useState('');
@@ -272,11 +275,18 @@ export function Phonebook() {
   const handleImport = async () => {
     setImportError(null);
     if (!importFile) {
-      setImportError(t('phonebook.contact.importNoFile'));
+      setImportError(
+        friendlyErrorFrom(new Error(t('phonebook.contact.importNoFile')), t('phonebook.contact.importNoFile')),
+      );
       return;
     }
     if (importMode === 'send' && !importGroupId) {
-      setImportError(t('phonebook.contact.importNoGroupForSend'));
+      setImportError(
+        friendlyErrorFrom(
+          new Error(t('phonebook.contact.importNoGroupForSend')),
+          t('phonebook.contact.importNoGroupForSend'),
+        ),
+      );
       return;
     }
     try {
@@ -289,14 +299,16 @@ export function Phonebook() {
       if (importMode === 'send') {
         const existingCount = groups.find(group => group.id === importGroupId)?.contactCount ?? 0;
         if (result.created === 0 && existingCount === 0) {
-          setImportError(t('phonebook.contact.importEmpty'));
+          setImportError(
+            friendlyErrorFrom(new Error(t('phonebook.contact.importEmpty')), t('phonebook.contact.importEmpty')),
+          );
           return;
         }
         setImportOpen(false);
         navigate(`/send?target=group&groupId=${encodeURIComponent(importGroupId)}`);
       }
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : t('common.unknownError'));
+      setImportError(friendlyErrorFrom(err, t('common.unknownError')));
     }
   };
 
@@ -313,7 +325,12 @@ export function Phonebook() {
   const handleWaImport = async () => {
     setWaImportError(null);
     if (!waImportSessionId) {
-      setWaImportError(t('phonebook.contact.waImportNoSession'));
+      setWaImportError(
+        friendlyErrorFrom(
+          new Error(t('phonebook.contact.waImportNoSession')),
+          t('phonebook.contact.waImportNoSession'),
+        ),
+      );
       return;
     }
     try {
@@ -321,7 +338,7 @@ export function Phonebook() {
       setWaImportResult(result);
       toast.success(t('phonebook.toasts.waImported'));
     } catch (err) {
-      setWaImportError(err instanceof Error ? err.message : t('common.unknownError'));
+      setWaImportError(friendlyErrorFrom(err, t('common.unknownError')));
     }
   };
 
@@ -569,7 +586,27 @@ export function Phonebook() {
             ) : contactsQuery.isError ? (
               <QueryErrorNotice onRetry={() => void contactsQuery.refetch()} />
             ) : contacts.length === 0 ? (
-              <p className="pb-hint">{t('phonebook.contact.empty')}</p>
+              totalContacts === 0 && !search ? (
+                <EmptyState
+                  icon={BookUser}
+                  title={t('phonebook.contact.emptyTitle')}
+                  description={t('phonebook.contact.emptyGuided')}
+                  actions={[
+                    {
+                      label: t('phonebook.contact.import'),
+                      onClick: () => {
+                        setImportResult(null);
+                        setImportError(null);
+                        setImportOpen(true);
+                      },
+                      primary: true,
+                    },
+                    { label: t('phonebook.contact.importFromWhatsApp'), onClick: openWaImport },
+                  ]}
+                />
+              ) : (
+                <p className="pb-hint">{t('phonebook.contact.empty')}</p>
+              )
             ) : (
               <div className="pb-table-wrap">
                 <table className="pb-table">
@@ -682,7 +719,11 @@ export function Phonebook() {
           ) : groupsQuery.isError ? (
             <QueryErrorNotice onRetry={() => void groupsQuery.refetch()} />
           ) : groups.length === 0 ? (
-            <p className="pb-hint">{t('phonebook.group.empty')}</p>
+            <EmptyState
+              icon={Users}
+              title={t('phonebook.group.emptyTitle')}
+              description={t('phonebook.group.emptyGuided')}
+            />
           ) : (
             <div className="pb-table-wrap">
               <table className="pb-table">
@@ -973,11 +1014,7 @@ export function Phonebook() {
               <Download size={16} />
               {t('phonebook.contact.downloadTemplate')}
             </button>
-            {importError && (
-              <p className="pb-error" role="alert">
-                {importError}
-              </p>
-            )}
+            {importError && <FriendlyErrorNotice error={importError} />}
             {importResult && renderImportResult(importResult)}
           </div>
         </Modal>
@@ -1032,11 +1069,7 @@ export function Phonebook() {
                 readySessions.length === 0 && <p className="pb-hint">{t('phonebook.contact.waImportNoSession')}</p>
               )}
             </div>
-            {waImportError && (
-              <p className="pb-error" role="alert">
-                {waImportError}
-              </p>
-            )}
+            {waImportError && <FriendlyErrorNotice error={waImportError} />}
             {waImportResult && (
               <div className="pb-result" aria-live="polite">
                 <p>

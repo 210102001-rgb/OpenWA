@@ -46,7 +46,8 @@
     "realtimeDisconnected": "Realtime connection lost. Live updates are paused — reconnect to resume.",
     "reconnect": "Reconnect",
     "sessionsLoadError": "Could not load sessions.",
-    "dataLoadError": "Could not load this data."
+    "dataLoadError": "Could not load this data.",
+    "technicalDetail": "Technical detail"
   },
   "theme": {
     "light": "Light",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "Email Settings"
+    "emailSettings": "Email Settings",
+    "onboarding": "Setup guide"
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -219,7 +221,11 @@
     },
     "empty": {
       "title": "No sessions found",
-      "description": "Create a new session to get started"
+      "description": "Create a new session to get started",
+      "guidedTitle": "No WhatsApp sessions yet",
+      "guidedDescription": "A session is one connected WhatsApp number. Follow the setup guide to connect your first number in a few minutes, or create a session directly.",
+      "wizardCta": "Open setup guide",
+      "createCta": "Create session"
     },
     "create": {
       "title": "Create New Session",
@@ -246,7 +252,8 @@
     },
     "start": {
       "teardownPendingTitle": "Session Starting",
-      "teardownPending": "A credential teardown for this session is still settling. Wait a moment and try again."
+      "teardownPending": "A credential teardown for this session is still settling. Wait a moment and try again.",
+      "errorTitle": "Could not start session"
     },
     "qr": {
       "title": "Scan QR Code",
@@ -939,7 +946,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "Template downloaded"
+      "templateDownloaded": "Template downloaded",
+      "actionFailedTitle": "Action failed"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -1026,7 +1034,9 @@
       "waImportHint": "Imports the address-book contacts of the chosen connected session only. Contacts already in the phonebook are skipped, never overwritten, and new contacts are marked with their source session.",
       "waImportSubmit": "Import contacts",
       "waImportNoSession": "No connected session available. Connect a session first.",
-      "waImportResult": "Imported from {{session}}: {{created}} created, {{skipped}} skipped of {{total}} contacts."
+      "waImportResult": "Imported from {{session}}: {{created}} created, {{skipped}} skipped of {{total}} contacts.",
+      "emptyTitle": "No contacts yet",
+      "emptyGuided": "Import contacts from a spreadsheet (download the template inside the import dialog) or pull them straight from a connected WhatsApp session."
     },
     "group": {
       "addTitle": "Add Group",
@@ -1040,7 +1050,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "No groups yet",
+      "emptyGuided": "Groups bundle contacts for bulk sends. Create your first group with the form above, then add contacts to it."
     },
     "waGroup": {
       "session": "Session",
@@ -2237,7 +2249,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "No knowledge yet"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2286,7 +2299,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "Action failed"
     }
   },
   "emailSettings": {
@@ -2378,7 +2392,85 @@
     },
     "toasts": {
       "saved": "Email settings saved",
-      "actionFailed": "Action failed: {{message}}"
+      "actionFailed": "Action failed: {{message}}",
+      "actionFailedTitle": "Action failed"
+    }
+  },
+  "onboarding": {
+    "title": "Setup guide",
+    "subtitle": "Four short steps to a working WhatsApp gateway",
+    "dismiss": "Close guide",
+    "reopen": "Reopen the guide",
+    "dismissedNote": "The guide is closed; your progress is saved.",
+    "progressLabel": "Setup progress: {{percent}}%",
+    "stepsSettled": "{{settled}} of {{total}} steps settled",
+    "skipStep": "Skip this step",
+    "reset": "Restart the guide",
+    "status": {
+      "done": "Done",
+      "skipped": "Skipped",
+      "pending": "To do"
+    },
+    "card": {
+      "title": "Finish setting up OpenWA",
+      "description": "Connect WhatsApp, turn on email alerts, and send a test message — most people finish in a few minutes.",
+      "cta": "Continue setup"
+    },
+    "completed": {
+      "title": "All set!",
+      "description": "Your WhatsApp gateway is ready. Send your first real message, or explore the dashboard.",
+      "sendCta": "Send a message",
+      "dashboardCta": "Go to dashboard"
+    },
+    "toasts": {
+      "updateFailed": "Could not save setup progress",
+      "reset": "Setup guide restarted"
+    },
+    "steps": {
+      "session": {
+        "title": "Connect a WhatsApp session",
+        "description": "Create a session and scan the QR code with WhatsApp on your phone (Settings → Linked devices → Link a device). The step completes automatically once the session is Ready.",
+        "doneNote": "A WhatsApp session is connected and Ready.",
+        "nameLabel": "Session name",
+        "namePlaceholder": "e.g. Main number",
+        "createCta": "Create & show QR",
+        "qrAlt": "WhatsApp pairing QR code",
+        "scanHint": "Scan this QR with WhatsApp on your phone. It refreshes automatically while pairing is pending.",
+        "connected": "WhatsApp session connected",
+        "manageCta": "Manage sessions"
+      },
+      "email": {
+        "title": "Set up email alerts",
+        "description": "Email alerts warn you when a session disconnects, so a dropped number never goes unnoticed. Configure SMTP once and every alert is covered.",
+        "doneNote": "Email alerts are enabled and configured.",
+        "adminNote": "Email settings are managed by an admin. Ask your admin to configure SMTP, or skip this step for now.",
+        "configureCta": "Open email settings",
+        "recheckCta": "Check again"
+      },
+      "knowledge": {
+        "title": "Teach the AI (optional)",
+        "description": "Add facts the AI may answer from — prices, opening hours, procedures. You can skip this and add knowledge later from the AI page.",
+        "doneNote": "{{count}} knowledge entries are ready for the AI.",
+        "titleLabel": "Knowledge title",
+        "titlePlaceholder": "e.g. Opening hours",
+        "contentLabel": "Knowledge content",
+        "contentPlaceholder": "e.g. We are open Monday–Saturday, 08:00–17:00 WIB.",
+        "addCta": "Add knowledge",
+        "added": "Knowledge added",
+        "manageCta": "Open AI page"
+      },
+      "test-message": {
+        "title": "Send a test message",
+        "description": "Prove the whole pipeline works: send a short test message to your own number from a Ready session.",
+        "noSessionNote": "No Ready session yet — finish step 1 first, or mark this step done manually if you already tested sending another way.",
+        "sessionLabel": "Send from session",
+        "phoneLabel": "Your WhatsApp number",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "Send test message",
+        "markDoneCta": "Mark done manually",
+        "sentNote": "Test message sent. Check your phone!",
+        "messageText": "Hello! This is a test message from your OpenWA setup. Everything works."
+      }
     }
   }
 }

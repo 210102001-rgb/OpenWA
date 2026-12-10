@@ -5,6 +5,8 @@ import type { EmailTestResult } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useEmailSettingsQuery, useTestEmailMutation, useUpdateEmailSettingsMutation } from '../hooks/queries';
 import { useToast } from '../hooks/useToast';
+import { friendlyErrorFrom, showFriendlyError, type FriendlyErrorInfo } from '../utils/friendlyError';
+import { FriendlyErrorNotice } from '../components/FriendlyErrorNotice';
 import { PageHeader } from '../components/PageHeader';
 import {
   EMAIL_PROVIDER_PRESETS,
@@ -38,6 +40,7 @@ export function EmailSettings() {
   const [testTo, setTestTo] = useState('');
   const [testError, setTestError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<EmailTestResult | null>(null);
+  const [testFailure, setTestFailure] = useState<FriendlyErrorInfo | null>(null);
 
   // Unsaved edits must survive a background refetch (window-focus refetch is global): hydrate
   // only while the form is pristine. A successful save clears the flag, so the cache-seeded
@@ -110,11 +113,7 @@ export function EmailSettings() {
       dirtyRef.current = false;
       toast.success(t('emailSettings.toasts.saved'));
     } catch (err) {
-      toast.error(
-        t('emailSettings.toasts.actionFailed', {
-          message: err instanceof Error ? err.message : t('common.unknownError'),
-        }),
-      );
+      showFriendlyError(toast, t('emailSettings.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -129,10 +128,18 @@ export function EmailSettings() {
     }
     setTestError(null);
     setTestResult(null);
+    setTestFailure(null);
     try {
-      setTestResult(await testMutation.mutateAsync(built.to));
+      const result = await testMutation.mutateAsync(built.to);
+      if (result.ok) {
+        setTestResult(result);
+      } else {
+        // Defensive: the API reports SMTP failures as HTTP errors (handled below), but an
+        // ok:false body must still surface as a failure, never as silence.
+        setTestFailure(friendlyErrorFrom(new Error(result.message), t('common.unknownError')));
+      }
     } catch (err) {
-      setTestResult({ ok: false, message: err instanceof Error ? err.message : t('common.unknownError') });
+      setTestFailure(friendlyErrorFrom(err, t('common.unknownError')));
     }
   };
 
@@ -551,13 +558,19 @@ export function EmailSettings() {
           </button>
         </form>
 
-        {testResult && (
-          <div className={`es-alert ${testResult.ok ? 'success' : 'error'}`} role="alert">
-            {testResult.ok ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
+        {testResult?.ok && (
+          <div className="es-alert success" role="alert">
+            <CheckCircle2 size={18} />
             <div>
-              <p>{testResult.ok ? t('emailSettings.test.success') : t('emailSettings.test.failed')}</p>
+              <p>{t('emailSettings.test.success')}</p>
               {testResult.message && <p className="es-server-message">{testResult.message}</p>}
             </div>
+          </div>
+        )}
+        {testFailure && (
+          <div>
+            <p className="es-test-failed-label">{t('emailSettings.test.failed')}</p>
+            <FriendlyErrorNotice error={testFailure} />
           </div>
         )}
       </section>

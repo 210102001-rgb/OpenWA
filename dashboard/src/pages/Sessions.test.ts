@@ -270,11 +270,13 @@ function installFetchStub(): void {
 // ── Harness bootstrap ────────────────────────────────────────────────────────
 
 type RTL = typeof import('@testing-library/react');
+type RouterModule = typeof import('react-router-dom');
 type SessionsModule = typeof import('./Sessions.tsx');
 type RoleModule = typeof import('../components/RoleProvider.tsx');
 type ToastModule = typeof import('../components/Toast.tsx');
 
 let rtl: RTL;
+let MemoryRouter: RouterModule['MemoryRouter'];
 let Sessions: SessionsModule['Sessions'];
 let RoleProvider: RoleModule['RoleProvider'];
 let ToastProvider: ToastModule['ToastProvider'];
@@ -293,6 +295,8 @@ before(async () => {
   // http://localhost/events and hit ECONNREFUSED in this environment.
   await import('../i18n/index.ts');
   rtl = await import('@testing-library/react');
+  // Sessions links into the onboarding wizard (guided empty state), so it needs a Router.
+  ({ MemoryRouter } = await import('react-router-dom'));
   ({ RoleProvider } = await import('../components/RoleProvider.tsx'));
   ({ ToastProvider } = await import('../components/Toast.tsx'));
   ({ Sessions } = await import('./Sessions.tsx'));
@@ -318,7 +322,15 @@ function renderSessions(): { container: HTMLElement } {
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(RoleProvider, null, createElement(ToastProvider, null, createElement(Sessions))),
+      createElement(
+        RoleProvider,
+        null,
+        createElement(
+          ToastProvider,
+          null,
+          createElement(MemoryRouter, { initialEntries: ['/sessions'] }, createElement(Sessions)),
+        ),
+      ),
     ),
   );
 }
@@ -665,4 +677,15 @@ test('pressing Enter twice in the create form fires exactly one POST', async () 
 
   releaseCreate?.();
   await waitFor(() => assert.ok(screen.queryByText('enter-bot')));
+});
+
+test('an empty session list shows the guided empty state with setup CTAs', async () => {
+  const { screen } = rtl;
+  resetFetchCalls();
+  sessionRows = [];
+  renderSessions();
+
+  assert.ok(await screen.findByText('No WhatsApp sessions yet'));
+  assert.ok(screen.getByRole('button', { name: 'Open setup guide' }));
+  assert.ok(screen.getByRole('button', { name: 'Create session' }));
 });

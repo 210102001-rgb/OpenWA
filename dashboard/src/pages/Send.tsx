@@ -61,6 +61,8 @@ import {
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
+import { friendlyErrorFrom, showFriendlyError, type FriendlyErrorInfo } from '../utils/friendlyError';
+import { FriendlyErrorNotice } from '../components/FriendlyErrorNotice';
 import { PageHeader } from '../components/PageHeader';
 import { QueryErrorNotice } from '../components/QueryErrorNotice';
 import { Modal } from '../components/Modal';
@@ -203,7 +205,7 @@ export function Send() {
   const [followUpMessage, setFollowUpMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<FriendlyErrorInfo | null>(null);
   const [result, setResult] = useState<UnifiedSendResponse | null>(null);
   const [batchStates, setBatchStates] = useState<Record<string, BatchStatusResponse>>({});
   const [batchPollError, setBatchPollError] = useState<string | null>(null);
@@ -506,9 +508,7 @@ export function Send() {
       downloadBlob(blob, spreadsheetTemplateFilename(format));
       toast.success(t('send.toasts.templateDownloaded'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     } finally {
       setDownloadingTemplate(false);
     }
@@ -521,9 +521,7 @@ export function Send() {
       downloadBlob(blob, `phonebook-import-template.${format}`);
       toast.success(t('send.toasts.templateDownloaded'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     } finally {
       setDownloadingTemplate(false);
     }
@@ -817,7 +815,7 @@ export function Send() {
         void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(sessionId) });
       }
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : t('common.unknownError'));
+      setSendError(friendlyErrorFrom(err, t('common.unknownError')));
     } finally {
       setSending(false);
     }
@@ -889,9 +887,7 @@ export function Send() {
       setEditingBatchKey(null);
       toast.success(t('send.toasts.rescheduled'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -902,9 +898,7 @@ export function Send() {
       setCancelTarget(null);
       toast.success(t('send.toasts.cancelled'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -913,9 +907,7 @@ export function Send() {
       await updateRecurringMutation.mutateAsync({ id: schedule.id, data: { enabled } });
       toast.success(t('send.toasts.recurringUpdated'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -927,9 +919,7 @@ export function Send() {
         void queryClient.invalidateQueries({ queryKey: queryKeys.scheduledBatches(session.id) });
       }
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -940,9 +930,7 @@ export function Send() {
       setDeleteRecurringTarget(null);
       toast.success(t('send.toasts.recurringDeleted'));
     } catch (err) {
-      toast.error(
-        t('send.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-      );
+      showFriendlyError(toast, t('send.toasts.actionFailedTitle'), err, t('common.unknownError'));
     }
   };
 
@@ -2029,12 +2017,7 @@ export function Send() {
             <span>{validationError}</span>
           </div>
         )}
-        {sendError && (
-          <div className="send-alert error" role="alert">
-            <AlertTriangle size={18} />
-            <span>{sendError}</span>
-          </div>
-        )}
+        {sendError && <FriendlyErrorNotice error={sendError} />}
 
         <div className="send-actions">
           <button type="button" className="btn-secondary" onClick={resetForm} disabled={sending}>

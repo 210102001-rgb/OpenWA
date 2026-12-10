@@ -150,6 +150,13 @@ const ALLOWLIST = new Map<string, string>([
   ['ai.controller.ts :: updateKnowledge', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['ai.controller.ts :: removeKnowledge', 'owner-scoped lookup ⇒ 404 outside the owner'],
   ['ai.controller.ts :: listLogs', 'owner-scoped rows only; no session resource touched'],
+  // Onboarding progress is an owner-scoped self-service resource: reads/writes resolve the row by
+  // the calling key's ownerId only, the cross-owner read is ADMIN-gated and service-fenced
+  // (non-admin ⇒ 403), and the live session signal is counted through the caller's
+  // allowedSessions scope — a restricted key can neither see nor mark another owner's progress.
+  ['onboarding.controller.ts :: getProgress', 'reads the calling key owner row only; session signal scope-filtered'],
+  ['onboarding.controller.ts :: updateProgress', 'writes the calling key owner row only'],
+  ['onboarding.controller.ts :: getProgressForOwner', 'ADMIN-gated; service rejects non-admin cross-owner reads'],
 ]);
 
 /**

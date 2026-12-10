@@ -447,6 +447,10 @@
 }
 
 /* Empty State */
+.sessions-page .guided-empty-state {
+  grid-column: 1 / -1;
+}
+
 .sessions-page .empty-state {
   grid-column: 1 / -1;
   display: flex;

@@ -22,6 +22,8 @@ import {
   deviceSettingsApi,
   flowApi,
   aiApi,
+  onboardingApi,
+  type OnboardingUpdate,
   type Webhook,
   type WebhookFilters,
   type TemplatePayload,
@@ -99,6 +101,7 @@ export const queryKeys = {
   aiPresets: ['ai', 'presets'] as const,
   aiKnowledge: ['ai', 'knowledge'] as const,
   aiLogs: (page: number, limit: number) => ['ai', 'logs', { page, limit }] as const,
+  onboarding: ['onboarding', 'progress'] as const,
 };
 
 // ── Session Queries ───────────────────────────────────────────────────
@@ -1197,5 +1200,27 @@ export function useAiLogsQuery(page: number, limit: number) {
     queryKey: queryKeys.aiLogs(page, limit),
     queryFn: () => aiApi.listLogs({ limit, offset: page * limit }),
     staleTime: 15_000,
+  });
+}
+
+// ── Onboarding Queries ────────────────────────────────────────────────
+
+export function useOnboardingQuery() {
+  return useQuery({
+    queryKey: queryKeys.onboarding,
+    queryFn: onboardingApi.getProgress,
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
+export function useUpdateOnboardingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: OnboardingUpdate) => onboardingApi.updateProgress(data),
+    onSuccess: progress => {
+      // Seed the cache with the server's effective view (live-derived states included).
+      queryClient.setQueryData(queryKeys.onboarding, progress);
+    },
   });
 }

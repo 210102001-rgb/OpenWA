@@ -46,7 +46,8 @@
     "realtimeDisconnected": "Echtzeitverbindung verloren. Live-Updates sind pausiert — erneut verbinden, um fortzufahren.",
     "reconnect": "Erneut verbinden",
     "sessionsLoadError": "Sitzungen konnten nicht geladen werden.",
-    "dataLoadError": "Diese Daten konnten nicht geladen werden."
+    "dataLoadError": "Diese Daten konnten nicht geladen werden.",
+    "technicalDetail": "Technische Details"
   },
   "theme": {
     "light": "Hell",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "E-Mail-Einstellungen"
+    "emailSettings": "E-Mail-Einstellungen",
+    "onboarding": "Einrichtungsassistent"
   },
   "errorBoundary": {
     "title": "Etwas ist schiefgelaufen",
@@ -219,7 +221,11 @@
     },
     "empty": {
       "title": "Keine Sitzungen gefunden",
-      "description": "Erstelle eine neue Sitzung, um zu beginnen"
+      "description": "Erstelle eine neue Sitzung, um zu beginnen",
+      "guidedTitle": "Noch keine WhatsApp-Sitzungen",
+      "guidedDescription": "Eine Sitzung ist eine verbundene WhatsApp-Nummer. Folgen Sie dem Einrichtungsassistenten oder erstellen Sie direkt eine Sitzung.",
+      "wizardCta": "Einrichtungsassistent öffnen",
+      "createCta": "Sitzung erstellen"
     },
     "create": {
       "title": "Neue Sitzung erstellen",
@@ -340,7 +346,8 @@
     },
     "start": {
       "teardownPendingTitle": "Sitzung wird gestartet",
-      "teardownPending": "Ein Anmeldedatenabbau für diese Sitzung läuft noch. Warten Sie einen Moment und versuchen Sie es erneut."
+      "teardownPending": "Ein Anmeldedatenabbau für diese Sitzung läuft noch. Warten Sie einen Moment und versuchen Sie es erneut.",
+      "errorTitle": "Sitzung konnte nicht gestartet werden"
     },
     "restriction": {
       "reachout_timelock": "Neue Chats blockiert",
@@ -832,7 +839,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "Vorlage heruntergeladen"
+      "templateDownloaded": "Vorlage heruntergeladen",
+      "actionFailedTitle": "Aktion fehlgeschlagen"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -919,7 +927,9 @@
       "waImportHint": "Importiert nur die Adressbuchkontakte der gewählten verbundenen Sitzung. Kontakte, die bereits im Telefonbuch stehen, werden übersprungen und nie überschrieben; neue Kontakte werden mit ihrer Quellsitzung markiert.",
       "waImportSubmit": "Kontakte importieren",
       "waImportNoSession": "Keine verbundene Sitzung verfügbar. Verbinden Sie zuerst eine Sitzung.",
-      "waImportResult": "Importiert von {{session}}: {{created}} erstellt, {{skipped}} übersprungen von {{total}} Kontakten."
+      "waImportResult": "Importiert von {{session}}: {{created}} erstellt, {{skipped}} übersprungen von {{total}} Kontakten.",
+      "emptyTitle": "Noch keine Kontakte",
+      "emptyGuided": "Importieren Sie Kontakte aus einer Tabelle (Vorlage im Importdialog) oder direkt aus einer verbundenen WhatsApp-Sitzung."
     },
     "group": {
       "addTitle": "Add Group",
@@ -933,7 +943,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "Noch keine Gruppen",
+      "emptyGuided": "Gruppen bündeln Kontakte für Massenversand. Erstellen Sie Ihre erste Gruppe mit dem Formular oben."
     },
     "waGroup": {
       "session": "Session",
@@ -2237,7 +2249,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "Noch kein Wissen"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2286,7 +2299,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "Aktion fehlgeschlagen"
     }
   },
   "emailSettings": {
@@ -2378,7 +2392,85 @@
     },
     "toasts": {
       "saved": "E-Mail-Einstellungen gespeichert",
-      "actionFailed": "Aktion fehlgeschlagen: {{message}}"
+      "actionFailed": "Aktion fehlgeschlagen: {{message}}",
+      "actionFailedTitle": "Aktion fehlgeschlagen"
+    }
+  },
+  "onboarding": {
+    "title": "Einrichtungsassistent",
+    "subtitle": "Vier kurze Schritte zu einem funktionierenden WhatsApp-Gateway",
+    "dismiss": "Assistent schließen",
+    "reopen": "Assistent erneut öffnen",
+    "dismissedNote": "Der Assistent ist geschlossen; Ihr Fortschritt ist gespeichert.",
+    "progressLabel": "Einrichtungsfortschritt: {{percent}}%",
+    "stepsSettled": "{{settled}} von {{total}} Schritten erledigt",
+    "skipStep": "Schritt überspringen",
+    "reset": "Assistent neu starten",
+    "status": {
+      "done": "Fertig",
+      "skipped": "Übersprungen",
+      "pending": "Offen"
+    },
+    "card": {
+      "title": "OpenWA fertig einrichten",
+      "description": "WhatsApp verbinden, E-Mail-Alarme aktivieren und eine Testnachricht senden — meist in wenigen Minuten erledigt.",
+      "cta": "Einrichtung fortsetzen"
+    },
+    "completed": {
+      "title": "Alles bereit!",
+      "description": "Ihr WhatsApp-Gateway ist bereit. Senden Sie Ihre erste echte Nachricht oder erkunden Sie das Dashboard.",
+      "sendCta": "Nachricht senden",
+      "dashboardCta": "Zum Dashboard"
+    },
+    "toasts": {
+      "updateFailed": "Fortschritt konnte nicht gespeichert werden",
+      "reset": "Einrichtungsassistent neu gestartet"
+    },
+    "steps": {
+      "session": {
+        "title": "WhatsApp-Sitzung verbinden",
+        "description": "Erstellen Sie eine Sitzung und scannen Sie den QR-Code mit WhatsApp auf Ihrem Handy (Einstellungen → Verknüpfte Geräte → Gerät verknüpfen). Der Schritt ist automatisch erledigt, sobald die Sitzung Bereit ist.",
+        "doneNote": "Eine WhatsApp-Sitzung ist verbunden und bereit.",
+        "nameLabel": "Sitzungsname",
+        "namePlaceholder": "z. B. Hauptnummer",
+        "createCta": "Erstellen & QR anzeigen",
+        "qrAlt": "QR-Code zur WhatsApp-Kopplung",
+        "scanHint": "Scannen Sie diesen QR-Code mit WhatsApp auf Ihrem Handy. Er aktualisiert sich automatisch, solange die Kopplung läuft.",
+        "connected": "WhatsApp-Sitzung verbunden",
+        "manageCta": "Sitzungen verwalten"
+      },
+      "email": {
+        "title": "E-Mail-Alarme einrichten",
+        "description": "E-Mail-Alarme warnen Sie, wenn eine Sitzung die Verbindung verliert. SMTP einmal einrichten — alle Alarme sind abgedeckt.",
+        "doneNote": "E-Mail-Alarme sind aktiviert und konfiguriert.",
+        "adminNote": "Die E-Mail-Einstellungen verwaltet ein Admin. Bitten Sie Ihren Admin um die SMTP-Konfiguration oder überspringen Sie den Schritt.",
+        "configureCta": "E-Mail-Einstellungen öffnen",
+        "recheckCta": "Erneut prüfen"
+      },
+      "knowledge": {
+        "title": "KI Wissen geben (optional)",
+        "description": "Fügen Sie Fakten hinzu, aus denen die KI antworten darf — Preise, Öffnungszeiten, Abläufe. Überspringen und später auf der KI-Seite ergänzen ist möglich.",
+        "doneNote": "{{count}} Wissenseinträge stehen der KI bereit.",
+        "titleLabel": "Titel des Eintrags",
+        "titlePlaceholder": "z. B. Öffnungszeiten",
+        "contentLabel": "Inhalt",
+        "contentPlaceholder": "z. B. Geöffnet Montag–Samstag, 08:00–17:00 Uhr.",
+        "addCta": "Wissen hinzufügen",
+        "added": "Wissen hinzugefügt",
+        "manageCta": "KI-Seite öffnen"
+      },
+      "test-message": {
+        "title": "Testnachricht senden",
+        "description": "Beweisen Sie, dass alles funktioniert: Senden Sie eine kurze Testnachricht an Ihre eigene Nummer.",
+        "noSessionNote": "Noch keine bereite Sitzung — schließen Sie zuerst Schritt 1 ab oder markieren Sie den Schritt manuell als erledigt.",
+        "sessionLabel": "Senden von Sitzung",
+        "phoneLabel": "Ihre WhatsApp-Nummer",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "Testnachricht senden",
+        "markDoneCta": "Manuell als erledigt markieren",
+        "sentNote": "Testnachricht gesendet. Prüfen Sie Ihr Handy!",
+        "messageText": "Hallo! Dies ist eine Testnachricht Ihrer OpenWA-Einrichtung. Alles funktioniert."
+      }
     }
   }
 }

@@ -36,6 +36,9 @@ import {
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
+import { friendlyErrorFrom, showFriendlyError, type FriendlyErrorInfo } from '../utils/friendlyError';
+import { FriendlyErrorNotice } from '../components/FriendlyErrorNotice';
+import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { Modal } from '../components/Modal';
 import {
@@ -70,9 +73,7 @@ export function AiPage() {
   const [tab, setTab] = useState<AiTab>('config');
 
   const actionFailed = (err: unknown) => {
-    toast.error(
-      t('ai.toasts.actionFailed', { message: err instanceof Error ? err.message : t('common.unknownError') }),
-    );
+    showFriendlyError(toast, t('ai.toasts.actionFailedTitle'), err, t('common.unknownError'));
   };
 
   const tabs: { id: AiTab; icon: typeof Settings2; label: string }[] = [
@@ -496,12 +497,12 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<KnowledgeEntry | null>(null);
   const [form, setForm] = useState<KnowledgeFormState>(() => emptyKnowledgeForm());
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<FriendlyErrorInfo | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KnowledgeEntry | null>(null);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importForm, setImportForm] = useState<KnowledgeFormState>(() => emptyKnowledgeForm());
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<FriendlyErrorInfo | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -529,7 +530,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
     if (!canWrite || isSaving) return;
     const validationError = validateKnowledgeForm(form);
     if (validationError) {
-      setFormError(t(`ai.errors.${validationError.key}`));
+      setFormError(friendlyErrorFrom(new Error(t(`ai.errors.${validationError.key}`)), t('common.unknownError')));
       return;
     }
     setFormError(null);
@@ -544,7 +545,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
       setEditorOpen(false);
       setEditingEntry(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t('common.unknownError'));
+      setFormError(friendlyErrorFrom(err, t('common.unknownError')));
     }
   };
 
@@ -572,7 +573,8 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
         title: current.title.trim() === '' ? titleFromFileName(file.name) : current.title,
       }));
     };
-    reader.onerror = () => setImportError(t('ai.knowledge.fileReadFailed'));
+    reader.onerror = () =>
+      setImportError(friendlyErrorFrom(new Error(t('ai.knowledge.fileReadFailed')), t('ai.knowledge.fileReadFailed')));
     reader.readAsText(file);
   };
 
@@ -581,7 +583,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
     if (!canWrite || importMutation.isPending) return;
     const validationError = validateKnowledgeForm(importForm);
     if (validationError) {
-      setImportError(t(`ai.errors.${validationError.key}`));
+      setImportError(friendlyErrorFrom(new Error(t(`ai.errors.${validationError.key}`)), t('common.unknownError')));
       return;
     }
     setImportError(null);
@@ -591,7 +593,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
       setImportOpen(false);
       setImportForm(emptyKnowledgeForm());
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : t('common.unknownError'));
+      setImportError(friendlyErrorFrom(err, t('common.unknownError')));
     }
   };
 
@@ -648,10 +650,21 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
             </span>
           </div>
         ) : entries.length === 0 ? (
-          <>
-            <p className="ai-hint">{t('ai.knowledge.empty')}</p>
-            <p className="ai-hint">{t('ai.knowledge.emptyHint')}</p>
-          </>
+          <EmptyState
+            icon={BookOpen}
+            title={t('ai.knowledge.emptyTitle')}
+            description={t('ai.knowledge.emptyHint')}
+            actions={[
+              { label: t('ai.knowledge.newEntry'), onClick: openCreate, primary: true },
+              {
+                label: t('ai.knowledge.import'),
+                onClick: () => {
+                  setImportError(null);
+                  setImportOpen(true);
+                },
+              },
+            ]}
+          />
         ) : (
           <div className="ai-table-wrap">
             <table className="ai-table">
@@ -766,12 +779,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
           }
         >
           <form id="ai-knowledge-form" className="ai-form" onSubmit={handleSave}>
-            {formError && (
-              <div className="ai-alert error" role="alert">
-                <AlertTriangle size={18} />
-                <span>{formError}</span>
-              </div>
-            )}
+            {formError && <FriendlyErrorNotice error={formError} />}
             <KnowledgeFields form={form} onChange={setForm} canWrite={canWrite} idPrefix="ai-knowledge" />
           </form>
         </Modal>
@@ -802,12 +810,7 @@ function AiKnowledgeSection({ canWrite, actionFailed }: { canWrite: boolean; act
           }
         >
           <form id="ai-import-form" className="ai-form" onSubmit={handleImport}>
-            {importError && (
-              <div className="ai-alert error" role="alert">
-                <AlertTriangle size={18} />
-                <span>{importError}</span>
-              </div>
-            )}
+            {importError && <FriendlyErrorNotice error={importError} />}
             <p className="ai-hint">{t('ai.knowledge.importHint')}</p>
             <div className="ai-field">
               <span className="ai-field-label">{t('ai.knowledge.importFile')}</span>

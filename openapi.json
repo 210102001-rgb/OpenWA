@@ -23571,6 +23571,186 @@
           "flows"
         ]
       }
+    },
+    "/api/onboarding/progress": {
+      "get": {
+        "description": "Returns the onboarding checklist (connect session → email alerts → AI knowledge → test message) with effective step states: live system state (a ready session, configured email, knowledge entries) counts as done even when never marked in the wizard, so users who finished setup before the wizard existed read as completed. The row is created on first read. Any authenticated role may read its own progress.",
+        "operationId": "OnboardingController_getProgress",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The caller's onboarding progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProgressResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API key missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key role below VIEWER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get the caller's guided-setup progress",
+        "tags": [
+          "onboarding"
+        ]
+      },
+      "put": {
+        "description": "Marks a step done/skipped/pending (including the manual \"mark done\" for the test-message step when no ready session is available), dismisses or reopens the wizard, or resets onboarding entirely. Only the caller's own progress can be written — there is no cross-owner write, even for admins. Steps whose live condition already holds stay done regardless of the stored mark.",
+        "operationId": "OnboardingController_updateProgress",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOnboardingProgressDto"
+              },
+              "examples": {
+                "skipKnowledge": {
+                  "summary": "Skip the optional knowledge step",
+                  "value": {
+                    "step": "knowledge",
+                    "stepStatus": "skipped"
+                  }
+                },
+                "markTestDone": {
+                  "summary": "Mark the test message done manually",
+                  "value": {
+                    "step": "test-message",
+                    "stepStatus": "done"
+                  }
+                },
+                "dismiss": {
+                  "summary": "Close the wizard for now",
+                  "value": {
+                    "dismissed": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated onboarding progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProgressResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (step without stepStatus, unknown step/state)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API key missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key role below VIEWER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Update the caller's guided-setup progress",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/api/onboarding/progress/{ownerId}": {
+      "get": {
+        "description": "Support visibility for admins: read any owner's onboarding progress (e.g. to see where a new user is stuck). Read-only — admins cannot write another owner's progress.",
+        "operationId": "OnboardingController_getProgressForOwner",
+        "parameters": [
+          {
+            "name": "ownerId",
+            "required": true,
+            "in": "path",
+            "description": "Owner (user) ID",
+            "schema": {
+              "example": "b1c2d3e4-f5a6-7890-bcde-f01234567890",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's onboarding progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProgressResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API key missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key role below ADMIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get another owner's guided-setup progress (admin)",
+        "tags": [
+          "onboarding"
+        ]
+      }
     }
   },
   "info": {
@@ -23795,6 +23975,21 @@
             "type": "string",
             "description": "Machine-readable error code, present on specific conflicts/failures (e.g. SESSION_NAME_TEARDOWN_PENDING, SESSION_LOGOUT_INCOMPLETE). Absent on generic errors.",
             "example": "SESSION_NAME_TEARDOWN_PENDING"
+          },
+          "friendlyMessage": {
+            "type": "string",
+            "description": "Plain-language (Indonesian) summary of a known failure, added by the friendly-error catalog. Absent when the error is not a known case; `message` always carries the original technical text.",
+            "example": "Sesi WhatsApp belum terhubung (belum ready)."
+          },
+          "hint": {
+            "type": "string",
+            "description": "Concrete next step that fixes the failure, paired with `friendlyMessage`.",
+            "example": "Buka halaman Sessions, klik Start pada sesi, lalu pindai QR sampai statusnya Ready."
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Stable friendly-error code (e.g. SESSION_NOT_READY, QR_EXPIRED, RATE_LIMITED, MEDIA_TOO_LARGE) clients may switch on. Distinct from `code`, which is exception-specific.",
+            "example": "SESSION_NOT_READY"
           }
         },
         "required": [
@@ -32551,6 +32746,158 @@
           "steps",
           "variables"
         ]
+      },
+      "OnboardingStepResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Step key",
+            "enum": [
+              "session",
+              "email",
+              "knowledge",
+              "test-message"
+            ],
+            "example": "session"
+          },
+          "status": {
+            "type": "string",
+            "description": "Effective state: live system state (ready session, configured email, knowledge entries) overrides the stored mark upward to done.",
+            "enum": [
+              "pending",
+              "done",
+              "skipped"
+            ],
+            "example": "done"
+          }
+        },
+        "required": [
+          "key",
+          "status"
+        ]
+      },
+      "OnboardingLiveStateResponseDto": {
+        "type": "object",
+        "properties": {
+          "hasReadySession": {
+            "type": "boolean",
+            "description": "A session visible to the caller is ready",
+            "example": true
+          },
+          "emailConfigured": {
+            "type": "boolean",
+            "description": "Email alerts are enabled with an SMTP host configured",
+            "example": false
+          },
+          "knowledgeCount": {
+            "type": "number",
+            "description": "Knowledge entries owned by the progress owner",
+            "example": 3
+          }
+        },
+        "required": [
+          "hasReadySession",
+          "emailConfigured",
+          "knowledgeCount"
+        ]
+      },
+      "OnboardingProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "type": "string",
+            "description": "Owner (dashboard user id, or standalone API-key id)",
+            "example": "b1c2d3e4-f5a6-7890-bcde-f01234567890"
+          },
+          "steps": {
+            "description": "Checklist steps in wizard order",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStepResponseDto"
+            }
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "True when every step is done or skipped",
+            "example": false
+          },
+          "dismissed": {
+            "type": "boolean",
+            "description": "True when the user closed the wizard",
+            "example": false
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When onboarding first completed (ISO 8601); null while incomplete",
+            "example": "2026-12-10T03:00:00.000Z"
+          },
+          "percent": {
+            "type": "number",
+            "description": "Share of settled steps, 0–100",
+            "example": 50
+          },
+          "live": {
+            "description": "Live signals the effective step states were derived from",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardingLiveStateResponseDto"
+              }
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Last update time (ISO 8601)",
+            "example": "2026-12-10T03:00:00.000Z"
+          }
+        },
+        "required": [
+          "ownerId",
+          "steps",
+          "completed",
+          "dismissed",
+          "percent",
+          "live",
+          "updatedAt"
+        ]
+      },
+      "UpdateOnboardingProgressDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "Checklist step to update. Requires `stepStatus`.",
+            "enum": [
+              "session",
+              "email",
+              "knowledge",
+              "test-message"
+            ],
+            "example": "knowledge"
+          },
+          "stepStatus": {
+            "type": "string",
+            "description": "New state for `step`: done (completed, incl. the manual \"mark done\" for the test message), skipped (settled without doing it), or pending (reopen the step).",
+            "enum": [
+              "pending",
+              "done",
+              "skipped"
+            ],
+            "example": "skipped"
+          },
+          "dismissed": {
+            "type": "boolean",
+            "description": "Close (true) or reopen (false) the wizard. Dismissing hides dashboard prompts; progress is kept.",
+            "example": true
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "Restart onboarding from scratch: clears stored step states, dismissal, and completion time.",
+            "example": false
+          }
+        }
       }
     }
   },

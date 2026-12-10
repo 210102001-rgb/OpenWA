@@ -1,0 +1,264 @@
+.ob-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 0 2rem;
+}
+
+.ob-page.ob-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+
+.ob-page .ob-progress-card {
+  background: var(--bg-card);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.ob-page .ob-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ob-page .ob-progress-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ob-page .ob-progress-count {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.ob-page .ob-progress-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-light);
+  margin-top: 0.75rem;
+  overflow: hidden;
+}
+
+.ob-page .ob-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #22c55e);
+  transition: width 0.4s ease;
+}
+
+.ob-page .ob-dismissed-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.ob-page .ob-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent, #2563eb);
+  cursor: pointer;
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+.ob-page .ob-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ob-page .ob-step {
+  background: var(--bg-card);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.ob-page .ob-step.active {
+  outline: 2px solid var(--accent, #22c55e);
+  outline-offset: -2px;
+}
+
+.ob-page .ob-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.ob-page .ob-step-icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.ob-page .ob-step-title {
+  flex: 1;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.ob-page .ob-step-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--bg-light);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ob-page .ob-step-badge.done {
+  color: #16a34a;
+}
+
+.ob-page .ob-status-done {
+  color: #22c55e;
+  flex-shrink: 0;
+}
+
+.ob-page .ob-status-skipped {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ob-page .ob-status-pending {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ob-page .ob-step-body {
+  padding: 0 1.25rem 1.25rem 3.5rem;
+}
+
+.ob-page .ob-step-desc {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.ob-page .ob-step-done-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ob-page .ob-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.ob-page .ob-inline-form {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ob-page .ob-inline-form input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.ob-page .ob-stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 520px;
+}
+
+.ob-page .ob-inline-form input,
+.ob-page .ob-stack-form input,
+.ob-page .ob-stack-form textarea {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.35));
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-family: inherit;
+}
+
+.ob-page .ob-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.ob-page .ob-qr-img {
+  width: 220px;
+  height: 220px;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px;
+}
+
+.ob-page .ob-completed-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  background: var(--bg-card);
+  border-radius: 12px;
+  padding: 2rem 1.5rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.ob-page .ob-completed-card h2 {
+  margin: 0.25rem 0 0;
+  color: var(--text-primary);
+}
+
+.ob-page .ob-completed-card p {
+  margin: 0;
+  max-width: 480px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.ob-page .ob-completed-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+.ob-page .ob-footer {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 640px) {
+  .ob-page .ob-step-body {
+    padding-left: 1.25rem;
+  }
+
+  .ob-page .ob-qr-img {
+    width: 180px;
+    height: 180px;
+  }
+}

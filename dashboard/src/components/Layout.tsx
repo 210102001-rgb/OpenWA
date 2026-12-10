@@ -32,6 +32,7 @@ import {
   Workflow,
   Bot,
   Mail,
+  Rocket,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -48,6 +49,8 @@ interface LayoutProps {
 
 const allNavItems = [
   { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, adminOnly: false, scopedHidden: false },
+  // Guided first-setup wizard; always reachable so a dismissed/completed wizard can be reopened.
+  { to: '/onboarding', icon: Rocket, key: 'onboarding' as const, adminOnly: false, scopedHidden: false },
   { to: '/sessions', icon: Smartphone, key: 'sessions' as const, adminOnly: false, scopedHidden: false },
   { to: '/webhooks', icon: Webhook, key: 'webhooks' as const, adminOnly: true, scopedHidden: false },
   { to: '/templates', icon: ClipboardList, key: 'templates' as const, adminOnly: false, scopedHidden: false },

@@ -46,7 +46,8 @@
     "realtimeDisconnected": "החיבור בזמן אמת נותק. העדכונים החיים מושהים — התחבר מחדש כדי להמשיך.",
     "reconnect": "התחבר מחדש",
     "sessionsLoadError": "לא ניתן לטעון את ההפעלות.",
-    "dataLoadError": "לא ניתן לטעון נתונים אלה."
+    "dataLoadError": "לא ניתן לטעון נתונים אלה.",
+    "technicalDetail": "פרטים טכניים"
   },
   "theme": {
     "light": "בהיר",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "הגדרות דוא״ל"
+    "emailSettings": "הגדרות דוא״ל",
+    "onboarding": "מדריך הגדרה"
   },
   "errorBoundary": {
     "title": "משהו השתבש",
@@ -219,7 +221,11 @@
     },
     "empty": {
       "title": "לא נמצאו Sessions",
-      "description": "יש ליצור Session חדש כדי להתחיל"
+      "description": "יש ליצור Session חדש כדי להתחיל",
+      "guidedTitle": "אין עדיין הפעלות WhatsApp",
+      "guidedDescription": "הפעלה היא מספר WhatsApp מחובר אחד. עקבו אחר מדריך ההגדרה או צרו הפעלה ישירות.",
+      "wizardCta": "פתיחת מדריך ההגדרה",
+      "createCta": "יצירת הפעלה"
     },
     "create": {
       "title": "יצירת Session חדש",
@@ -340,7 +346,8 @@
     },
     "start": {
       "teardownPendingTitle": "הפעלת סשן",
-      "teardownPending": "פירוק אישורים לסשן זה עדיין מתבצע. המתן רגע ונסה שוב."
+      "teardownPending": "פירוק אישורים לסשן זה עדיין מתבצע. המתן רגע ונסה שוב.",
+      "errorTitle": "לא ניתן להפעיל את ההפעלה"
     },
     "restriction": {
       "reachout_timelock": "צ׳אטים חדשים חסומים",
@@ -834,7 +841,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "התבנית הורדה"
+      "templateDownloaded": "התבנית הורדה",
+      "actionFailedTitle": "הפעולה נכשלה"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -921,7 +929,9 @@
       "waImportHint": "מייבא רק את אנשי הקשר מספר הכתובות של ההפעלה המחוברת שנבחרה. אנשי קשר שכבר נמצאים בספר הטלפונים מדולגים ולעולם אינם נדרסים; אנשי קשר חדשים מסומנים בהפעלת המקור שלהם.",
       "waImportSubmit": "ייבוא אנשי קשר",
       "waImportNoSession": "אין הפעלה מחוברת זמינה. חברו תחילה הפעלה.",
-      "waImportResult": "יובא מ{{session}}: נוצרו {{created}}, דולגו {{skipped}} מתוך {{total}} אנשי קשר."
+      "waImportResult": "יובא מ{{session}}: נוצרו {{created}}, דולגו {{skipped}} מתוך {{total}} אנשי קשר.",
+      "emptyTitle": "אין עדיין אנשי קשר",
+      "emptyGuided": "ייבאו אנשי קשר מגיליון אלקטרוני (התבנית בחלון הייבוא) או ישירות מהפעלת WhatsApp מחוברת."
     },
     "group": {
       "addTitle": "Add Group",
@@ -935,7 +945,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "אין עדיין קבוצות",
+      "emptyGuided": "קבוצות מאגדות אנשי קשר לשליחה המונית. צרו את הקבוצה הראשונה בטופס למעלה."
     },
     "waGroup": {
       "session": "Session",
@@ -2239,7 +2251,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "אין עדיין ידע"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2288,7 +2301,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "הפעולה נכשלה"
     }
   },
   "emailSettings": {
@@ -2380,7 +2394,85 @@
     },
     "toasts": {
       "saved": "הגדרות הדוא״ל נשמרו",
-      "actionFailed": "הפעולה נכשלה: {{message}}"
+      "actionFailed": "הפעולה נכשלה: {{message}}",
+      "actionFailedTitle": "הפעולה נכשלה"
+    }
+  },
+  "onboarding": {
+    "title": "מדריך הגדרה",
+    "subtitle": "ארבעה צעדים קצרים לשער WhatsApp עובד",
+    "dismiss": "סגירת המדריך",
+    "reopen": "פתיחת המדריך מחדש",
+    "dismissedNote": "המדריך סגור; ההתקדמות נשמרה.",
+    "progressLabel": "התקדמות ההגדרה: {{percent}}%",
+    "stepsSettled": "{{settled}} מתוך {{total}} צעדים הושלמו",
+    "skipStep": "דלג על צעד זה",
+    "reset": "התחלת המדריך מחדש",
+    "status": {
+      "done": "בוצע",
+      "skipped": "דולג",
+      "pending": "לביצוע"
+    },
+    "card": {
+      "title": "סיום הגדרת OpenWA",
+      "description": "חברו את WhatsApp, הפעילו התראות דוא\"ל ושלחו הודעת בדיקה — כמה דקות מספיקות.",
+      "cta": "המשך הגדרה"
+    },
+    "completed": {
+      "title": "הכול מוכן!",
+      "description": "שער ה-WhatsApp מוכן. שלחו את ההודעה האמיתית הראשונה או סיירו בלוח הבקרה.",
+      "sendCta": "שליחת הודעה",
+      "dashboardCta": "מעבר ללוח הבקרה"
+    },
+    "toasts": {
+      "updateFailed": "לא ניתן לשמור את ההתקדמות",
+      "reset": "המדריך הופעל מחדש"
+    },
+    "steps": {
+      "session": {
+        "title": "חיבור הפעלת WhatsApp",
+        "description": "צרו הפעלה וסרקו את קוד ה-QR עם WhatsApp בטלפון (הגדרות ← מכשירים מקושרים ← קישור מכשיר). הצעד מסתיים כשההפעלה מוכנה.",
+        "doneNote": "הפעלת WhatsApp מחוברת ומוכנה.",
+        "nameLabel": "שם ההפעלה",
+        "namePlaceholder": "למשל: המספר הראשי",
+        "createCta": "יצירה והצגת QR",
+        "qrAlt": "קוד QR לצימוד WhatsApp",
+        "scanHint": "סרקו את הקוד עם WhatsApp בטלפון. הוא מתרענן אוטומטית במהלך הצימוד.",
+        "connected": "הפעלת WhatsApp חוברה",
+        "manageCta": "ניהול הפעלות"
+      },
+      "email": {
+        "title": "הגדרת התראות דוא\"ל",
+        "description": "התראות דוא\"ל מזהירות כשמפעלה מתנתקת. הגדירו SMTP פעם אחת וכל ההתראות מכוסות.",
+        "doneNote": "התראות הדוא\"ל פעילות ומוגדרות.",
+        "adminNote": "מנהל מטפל בהגדרות הדוא\"ל. בקשו ממנו להגדיר SMTP או דלגו על צעד זה.",
+        "configureCta": "פתיחת הגדרות דוא\"ל",
+        "recheckCta": "בדיקה מחדש"
+      },
+      "knowledge": {
+        "title": "לימוד ה-AI (אופציונלי)",
+        "description": "הוסיפו עובדות שה-AI יכול לענות מהן: מחירים, שעות פתיחה, נהלים. אפשר לדלג ולהוסיף מאוחר יותר מדף ה-AI.",
+        "doneNote": "{{count}} פריטי ידע מוכנים ל-AI.",
+        "titleLabel": "כותרת",
+        "titlePlaceholder": "למשל: שעות פתיחה",
+        "contentLabel": "תוכן",
+        "contentPlaceholder": "למשל: פתוח שני–שבת 08:00–17:00.",
+        "addCta": "הוספת ידע",
+        "added": "הידע נוסף",
+        "manageCta": "פתיחת דף AI"
+      },
+      "test-message": {
+        "title": "שליחת הודעת בדיקה",
+        "description": "הוכיחו שהכול עובד: שלחו הודעת בדיקה קצרה למספר שלכם.",
+        "noSessionNote": "אין עדיין הפעלה מוכנה — השלימו את צעד 1 או סמנו צעד זה כבוצע ידנית.",
+        "sessionLabel": "שליחה מהפעלה",
+        "phoneLabel": "מספר ה-WhatsApp שלכם",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "שליחת הודעת בדיקה",
+        "markDoneCta": "סימון כבוצע ידנית",
+        "sentNote": "הודעת הבדיקה נשלחה. בדקו את הטלפון!",
+        "messageText": "שלום! זוהי הודעת בדיקה מהגדרת OpenWA. הכול עובד."
+      }
     }
   }
 }

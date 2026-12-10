@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';
 import { formatPhoneForDisplay } from '../utils/formatPhone';
 import { useNavigate } from 'react-router-dom';
@@ -11,8 +11,11 @@ import {
   useWebhooksQuery,
   useStopSessionMutation,
   useStatsOverviewQuery,
+  useOnboardingQuery,
 } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
+import { OnboardingChecklistCard } from '../components/OnboardingChecklistCard';
+import { ONBOARDING_REDIRECT_FLAG, shouldRedirectToOnboarding } from '../utils/onboarding';
 import { useToast } from '../hooks/useToast';
 import './Dashboard.css';
 
@@ -35,6 +38,16 @@ export function Dashboard() {
   // message cards fall back to '—' without breaking the (un-gated) session cards.
   const { data: overview } = useStatsOverviewQuery();
   const stopMutation = useStopSessionMutation();
+  const { data: onboardingProgress } = useOnboardingQuery();
+
+  // Gentle first-login redirect: a brand-new account (nothing settled yet) lands in the
+  // setup wizard once per browser session; the checklist card below stays as the way back.
+  useEffect(() => {
+    if (!shouldRedirectToOnboarding(onboardingProgress)) return;
+    if (sessionStorage.getItem(ONBOARDING_REDIRECT_FLAG)) return;
+    sessionStorage.setItem(ONBOARDING_REDIRECT_FLAG, '1');
+    navigate('/onboarding');
+  }, [onboardingProgress, navigate]);
   const messagesToday = overview ? overview.messages.today.sent + overview.messages.today.received : '—';
   const totalMessages = overview ? overview.messages.sent + overview.messages.received : '—';
   const loading = loadingSessions;
@@ -110,6 +123,8 @@ export function Dashboard() {
           </span>
         }
       />
+
+      <OnboardingChecklistCard />
 
       <div className="stats-grid">
         {statsCards.map(({ label, value, icon: Icon, detail }) => (

@@ -46,7 +46,8 @@
     "realtimeDisconnected": "实时连接已断开。实时更新已暂停 — 请重新连接以继续。",
     "reconnect": "重新连接",
     "sessionsLoadError": "无法加载会话。",
-    "dataLoadError": "无法加载此数据。"
+    "dataLoadError": "无法加载此数据。",
+    "technicalDetail": "技术细节"
   },
   "theme": {
     "light": "浅色",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "邮件设置"
+    "emailSettings": "邮件设置",
+    "onboarding": "设置向导"
   },
   "errorBoundary": {
     "title": "出了点问题",
@@ -219,7 +221,11 @@
     },
     "empty": {
       "title": "未找到会话",
-      "description": "创建新会话即可开始"
+      "description": "创建新会话即可开始",
+      "guidedTitle": "暂无 WhatsApp 会话",
+      "guidedDescription": "会话即一个已连接的 WhatsApp 号码。跟随设置向导，或直接创建会话。",
+      "wizardCta": "打开设置向导",
+      "createCta": "创建会话"
     },
     "create": {
       "title": "创建新会话",
@@ -340,7 +346,8 @@
     },
     "start": {
       "teardownPendingTitle": "会话启动中",
-      "teardownPending": "此会话的凭据拆除仍在处理中。请稍候再试。"
+      "teardownPending": "此会话的凭据拆除仍在处理中。请稍候再试。",
+      "errorTitle": "无法启动会话"
     },
     "restriction": {
       "reachout_timelock": "新会话被阻止",
@@ -832,7 +839,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "模板已下载"
+      "templateDownloaded": "模板已下载",
+      "actionFailedTitle": "操作失败"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -919,7 +927,9 @@
       "waImportHint": "仅导入所选已连接会话的通讯录联系人。已在电话簿中的联系人将被跳过且永不覆盖；新联系人会标记其源会话。",
       "waImportSubmit": "导入联系人",
       "waImportNoSession": "没有可用的已连接会话。请先连接一个会话。",
-      "waImportResult": "已从 {{session}} 导入：共 {{total}} 个联系人，创建 {{created}} 个，跳过 {{skipped}} 个。"
+      "waImportResult": "已从 {{session}} 导入：共 {{total}} 个联系人，创建 {{created}} 个，跳过 {{skipped}} 个。",
+      "emptyTitle": "暂无联系人",
+      "emptyGuided": "从电子表格导入联系人（导入对话框中有模板），或直接从已连接的 WhatsApp 会话导入。"
     },
     "group": {
       "addTitle": "Add Group",
@@ -933,7 +943,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "暂无分组",
+      "emptyGuided": "分组用于批量发送。用上方表单创建第一个分组。"
     },
     "waGroup": {
       "session": "Session",
@@ -2237,7 +2249,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "暂无知识"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2286,7 +2299,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "操作失败"
     }
   },
   "emailSettings": {
@@ -2378,7 +2392,85 @@
     },
     "toasts": {
       "saved": "邮件设置已保存",
-      "actionFailed": "操作失败：{{message}}"
+      "actionFailed": "操作失败：{{message}}",
+      "actionFailedTitle": "操作失败"
+    }
+  },
+  "onboarding": {
+    "title": "设置向导",
+    "subtitle": "四个简短步骤，打造可用的 WhatsApp 网关",
+    "dismiss": "关闭向导",
+    "reopen": "重新打开向导",
+    "dismissedNote": "向导已关闭；进度已保存。",
+    "progressLabel": "设置进度：{{percent}}%",
+    "stepsSettled": "已完成 {{settled}} / {{total}} 步",
+    "skipStep": "跳过此步",
+    "reset": "重新开始向导",
+    "status": {
+      "done": "已完成",
+      "skipped": "已跳过",
+      "pending": "待办"
+    },
+    "card": {
+      "title": "完成 OpenWA 设置",
+      "description": "连接 WhatsApp、开启邮件提醒、发送测试消息——几分钟即可完成。",
+      "cta": "继续设置"
+    },
+    "completed": {
+      "title": "全部就绪！",
+      "description": "您的 WhatsApp 网关已就绪。发送第一条真实消息，或浏览仪表盘。",
+      "sendCta": "发送消息",
+      "dashboardCta": "前往仪表盘"
+    },
+    "toasts": {
+      "updateFailed": "无法保存设置进度",
+      "reset": "向导已重新开始"
+    },
+    "steps": {
+      "session": {
+        "title": "连接 WhatsApp 会话",
+        "description": "创建会话并用手机 WhatsApp 扫描二维码（设置 → 已关联设备 → 关联设备）。会话就绪后此步自动完成。",
+        "doneNote": "已有 WhatsApp 会话连接并就绪。",
+        "nameLabel": "会话名称",
+        "namePlaceholder": "例如：主号码",
+        "createCta": "创建并显示二维码",
+        "qrAlt": "WhatsApp 配对二维码",
+        "scanHint": "用手机 WhatsApp 扫描此二维码。配对期间它会自动刷新。",
+        "connected": "WhatsApp 会话已连接",
+        "manageCta": "管理会话"
+      },
+      "email": {
+        "title": "设置邮件提醒",
+        "description": "邮件提醒会在会话断开时通知您。配置一次 SMTP，所有提醒都覆盖。",
+        "doneNote": "邮件提醒已启用并配置。",
+        "adminNote": "邮件设置由管理员管理。请让管理员配置 SMTP，或先跳过此步。",
+        "configureCta": "打开邮件设置",
+        "recheckCta": "重新检查"
+      },
+      "knowledge": {
+        "title": "教 AI 知识（可选）",
+        "description": "添加 AI 可用来回答的事实：价格、营业时间、流程。可以跳过，之后在 AI 页面添加。",
+        "doneNote": "已有 {{count}} 条知识供 AI 使用。",
+        "titleLabel": "标题",
+        "titlePlaceholder": "例如：营业时间",
+        "contentLabel": "内容",
+        "contentPlaceholder": "例如：周一至周六 08:00–17:00 营业。",
+        "addCta": "添加知识",
+        "added": "知识已添加",
+        "manageCta": "打开 AI 页面"
+      },
+      "test-message": {
+        "title": "发送测试消息",
+        "description": "验证全流程可用：向您自己的号码发送一条简短的测试消息。",
+        "noSessionNote": "暂无就绪会话——先完成第 1 步，或手动标记此步完成。",
+        "sessionLabel": "发送会话",
+        "phoneLabel": "您的 WhatsApp 号码",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "发送测试消息",
+        "markDoneCta": "手动标记完成",
+        "sentNote": "测试消息已发送。查看您的手机！",
+        "messageText": "您好！这是来自 OpenWA 设置的测试消息。一切正常。"
+      }
     }
   }
 }
