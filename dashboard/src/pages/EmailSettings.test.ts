@@ -90,7 +90,18 @@ function installFetchStub(): void {
     if (method === 'POST' && pathname === '/api/settings/email/test') {
       return Promise.resolve(
         testShouldFail
-          ? jsonResponse({ ok: false, message: 'SMTP connection refused' })
+          ? // The real API answers SMTP failures as 502 {ok:false,message} decorated by the
+            // friendly-error catalog (friendlyMessage/hint/errorCode alongside the raw text).
+            jsonResponse(
+              {
+                ok: false,
+                message: 'SMTP connection refused',
+                friendlyMessage: 'Server email (SMTP) tidak merespons.',
+                hint: 'Periksa host dan port SMTP, lalu kirim email tes lagi.',
+                errorCode: 'SMTP_UNREACHABLE',
+              },
+              502,
+            )
           : jsonResponse({ ok: true, message: 'Test email accepted by smtp.example.com' }),
       );
     }
@@ -309,7 +320,12 @@ test('test panel validates the recipient, then reports the API outcome', async (
   testShouldFail = true;
   fireEvent.click(screen.getByRole('button', { name: /Send test/ }));
   assert.ok(await screen.findByText('Test email failed'));
+  // Friendly rendering: plain-language summary + fix step lead, raw SMTP text stays available
+  // under the expandable technical detail.
+  assert.ok(screen.getByText('Server email (SMTP) tidak merespons.'));
+  assert.ok(screen.getByText('Periksa host dan port SMTP, lalu kirim email tes lagi.'));
   assert.ok(screen.getByText('SMTP connection refused'));
+  assert.ok(screen.getByText('Technical detail'));
 });
 
 test('a failed settings load shows the error with Retry instead of spinning forever', async () => {

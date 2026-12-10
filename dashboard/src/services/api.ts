@@ -2,6 +2,9 @@
 // Centralized API client with TypeScript types
 
 import { warnIfInsecureHttpUrl } from '../utils/urlSecurity';
+import type { OnboardingProgress, OnboardingUpdate } from '../utils/onboarding';
+
+export type { OnboardingProgress, OnboardingUpdate };
 
 // Resolve the API base URL. By default this is the same-origin relative path '/api',
 // correct when the dashboard and API are served from the same origin (the default
@@ -626,9 +629,17 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
         status?: number;
         code?: string;
+        friendlyMessage?: string;
+        hint?: string;
+        errorCode?: string;
       };
       err.status = response.status;
       if (typeof error.code === 'string') err.code = error.code;
+      // Friendly-error catalog fields (backend adds them for known failures); the UI renders
+      // friendlyMessage + hint first and keeps err.message as the technical detail.
+      if (typeof error.friendlyMessage === 'string') err.friendlyMessage = error.friendlyMessage;
+      if (typeof error.hint === 'string') err.hint = error.hint;
+      if (typeof error.errorCode === 'string') err.errorCode = error.errorCode;
       throw err;
     }
 
@@ -654,7 +665,15 @@ async function requestText(endpoint: string): Promise<string> {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || `HTTP ${response.status}`);
+      const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
+        friendlyMessage?: string;
+        hint?: string;
+        errorCode?: string;
+      };
+      if (typeof error.friendlyMessage === 'string') err.friendlyMessage = error.friendlyMessage;
+      if (typeof error.hint === 'string') err.hint = error.hint;
+      if (typeof error.errorCode === 'string') err.errorCode = error.errorCode;
+      throw err;
     }
 
     return response.text();
@@ -676,8 +695,16 @@ async function requestBlob(endpoint: string, init: RequestInit = {}): Promise<Bl
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      const err = new Error(error.message || `HTTP ${response.status}`) as Error & { status?: number };
+      const err = new Error(error.message || `HTTP ${response.status}`) as Error & {
+        status?: number;
+        friendlyMessage?: string;
+        hint?: string;
+        errorCode?: string;
+      };
       err.status = response.status;
+      if (typeof error.friendlyMessage === 'string') err.friendlyMessage = error.friendlyMessage;
+      if (typeof error.hint === 'string') err.hint = error.hint;
+      if (typeof error.errorCode === 'string') err.errorCode = error.errorCode;
       throw err;
     }
 
@@ -2501,4 +2528,17 @@ export const aiApi = {
     const queryStr = query.toString();
     return request<{ data: AiUsageLog[]; total: number }>(`/ai/logs${queryStr ? `?${queryStr}` : ''}`);
   },
+};
+
+// =============================================================================
+// Onboarding API (guided first-setup checklist)
+// =============================================================================
+
+export const onboardingApi = {
+  getProgress: () => request<OnboardingProgress>('/onboarding/progress'),
+  updateProgress: (data: OnboardingUpdate) =>
+    request<OnboardingProgress>('/onboarding/progress', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
 };

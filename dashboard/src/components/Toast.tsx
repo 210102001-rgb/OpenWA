@@ -46,7 +46,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
   );
 
   const error = useCallback(
-    (title: string, message?: string) => {
+    (title: string, message?: string, detail?: { hint?: string; technical?: string }) => {
       const isConnectionError =
         message?.toLowerCase().includes('failed to fetch') ||
         message?.toLowerCase().includes('networkerror') ||
@@ -79,14 +79,22 @@ export function ToastProvider({ children }: ToastProviderProps) {
         setTimeout(() => removeToast(id), 6000);
         return;
       }
-      addToast({ type: 'error', title, message, duration: 6000 });
+      // Friendly errors carry a fix step + technical detail; give them longer to read/expand.
+      addToast({
+        type: 'error',
+        title,
+        message,
+        hint: detail?.hint,
+        technical: detail?.technical,
+        duration: detail?.hint || detail?.technical ? 10000 : 6000,
+      });
     },
     [addToast, removeToast, t],
   );
 
   const warning = useCallback(
-    (title: string, message?: string) => {
-      addToast({ type: 'warning', title, message });
+    (title: string, message?: string, detail?: { hint?: string; technical?: string }) => {
+      addToast({ type: 'warning', title, message, hint: detail?.hint, technical: detail?.technical });
     },
     [addToast],
   );
@@ -135,6 +143,13 @@ function ToastContainer({ toasts, removeToast }: ToastContainerProps) {
             <div className="toast-content">
               <div className="toast-title">{toast.title}</div>
               {toast.message && <div className="toast-message">{toast.message}</div>}
+              {toast.hint && <div className="toast-hint">{toast.hint}</div>}
+              {toast.technical && (
+                <details className="toast-technical">
+                  <summary>{t('common.technicalDetail')}</summary>
+                  <div className="toast-technical-body">{toast.technical}</div>
+                </details>
+              )}
             </div>
             <button className="toast-close" onClick={() => removeToast(toast.id)} aria-label={t('common.close')}>
               <X size={16} />

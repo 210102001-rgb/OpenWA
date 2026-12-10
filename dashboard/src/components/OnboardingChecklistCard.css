@@ -1,0 +1,103 @@
+.obc-card {
+  background: var(--bg-card);
+  border: 2px solid var(--accent, #22c55e);
+  border-radius: 12px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.obc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.obc-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.obc-dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.obc-dismiss:hover {
+  background: var(--bg-light);
+  color: var(--text-secondary);
+}
+
+.obc-desc {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.obc-progress-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-light);
+  margin-top: 0.875rem;
+  overflow: hidden;
+}
+
+.obc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #22c55e);
+  transition: width 0.4s ease;
+}
+
+.obc-steps {
+  list-style: none;
+  margin: 0.875rem 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+
+.obc-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.obc-step-settled {
+  color: var(--text-secondary);
+}
+
+.obc-step-status {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.obc-status-done {
+  color: #22c55e;
+  flex-shrink: 0;
+}
+
+.obc-status-skipped,
+.obc-status-pending {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}

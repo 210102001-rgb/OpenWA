@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import {
@@ -47,6 +48,9 @@ import { CustomSelect } from '../components/CustomSelect';
 import { Modal } from '../components/Modal';
 import { DeviceSettingsModal } from '../components/DeviceSettingsModal';
 import { ConnectionBanner } from '../components/ConnectionBanner';
+import { EmptyState } from '../components/EmptyState';
+import { FriendlyErrorNotice } from '../components/FriendlyErrorNotice';
+import { friendlyErrorFrom, showFriendlyError } from '../utils/friendlyError';
 import './Sessions.css';
 
 /**
@@ -64,6 +68,7 @@ function restrictionTitle(restriction: AccountRestriction, t: TFunction): string
 
 export function Sessions() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   useDocumentTitle(t('sessions.title'));
   const toast = useToast();
   const { canWrite } = useRole();
@@ -267,9 +272,8 @@ export function Sessions() {
           : t('sessions.delete.successDescGeneric'),
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('sessions.delete.errorDefault');
       console.error('Failed to delete:', err);
-      toast.error(t('sessions.delete.errorTitle'), msg);
+      showFriendlyError(toast, t('sessions.delete.errorTitle'), err, t('sessions.delete.errorDefault'));
     } finally {
       setDeleteConfirmId(null);
       setDeletingId(null);
@@ -304,10 +308,19 @@ export function Sessions() {
       // authoritative reload + QR fallback behavior.
       const code = (err as { code?: string } | null | undefined)?.code;
       if (code === 'SESSION_NAME_TEARDOWN_PENDING') {
-        const msg = err instanceof Error && err.message ? err.message : t('sessions.start.teardownPending');
-        toast.warning(t('sessions.start.teardownPendingTitle'), msg);
+        const info = friendlyErrorFrom(err, t('sessions.start.teardownPending'));
+        toast.warning(t('sessions.start.teardownPendingTitle'), info.message, {
+          hint: info.hint,
+          technical: info.isFriendly ? info.technical : undefined,
+        });
         await fetchSessions();
         return;
+      }
+      // Known failures (QR expired, auth timeout, …) get the friendly explanation; unknown
+      // ones keep the quiet reload + QR-modal fallback, which is itself the recovery path.
+      const info = friendlyErrorFrom(err, t('common.unknownError'));
+      if (info.isFriendly) {
+        showFriendlyError(toast, t('sessions.start.errorTitle'), err, t('common.unknownError'));
       }
       const fresh = await fetchSessions();
       const current = fresh.find(s => s.id === id);
@@ -614,7 +627,7 @@ export function Sessions() {
                         : t('sessions.qr.unavailableDesc')}
                 </p>
                 {qrSession?.lastError && <p className="qr-status-detail">{qrSession.lastError}</p>}
-                {qrRetryError && <p className="qr-status-detail error">{qrRetryError}</p>}
+                {qrRetryError && <FriendlyErrorNotice error={qrRetryError} />}
                 <div className="qr-status-actions">
                   {qrModalView !== 'unavailable' && (
                     <button className="btn-primary" onClick={handleRetryQr} disabled={retryingQr}>
@@ -675,7 +688,7 @@ export function Sessions() {
                       <AlertTriangle className="qr-status-icon warning" size={56} />
                       <h3>{t('sessions.qr.timeoutTitle')}</h3>
                       <p>{t('sessions.qr.timeoutDesc')}</p>
-                      {qrRetryError && <p className="qr-status-detail error">{qrRetryError}</p>}
+                      {qrRetryError && <FriendlyErrorNotice error={qrRetryError} />}
                       <div className="qr-status-actions">
                         <button className="btn-primary" onClick={handleRetryQr} disabled={retryingQr}>
                           {retryingQr ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
@@ -699,7 +712,7 @@ export function Sessions() {
                 ) : (
                   // Pairing Code Content
                   <div className="pairing-container" role="tabpanel">
-                    {pairingError && <div className="pairing-error">{pairingError}</div>}
+                    {pairingError && <FriendlyErrorNotice error={pairingError} />}
 
                     {!pairingCode ? (
                       <div className="pairing-form">
@@ -1045,11 +1058,23 @@ export function Sessions() {
 
       <div className="sessions-grid">
         {filteredSessions.length === 0 ? (
-          <div className="empty-state">
-            <QrCode size={48} />
-            <h3>{t('sessions.empty.title')}</h3>
-            <p>{t('sessions.empty.description')}</p>
-          </div>
+          sessions.length === 0 ? (
+            <EmptyState
+              icon={QrCode}
+              title={t('sessions.empty.guidedTitle')}
+              description={t('sessions.empty.guidedDescription')}
+              actions={[
+                { label: t('sessions.empty.wizardCta'), onClick: () => navigate('/onboarding'), primary: true },
+                { label: t('sessions.empty.createCta'), onClick: () => setShowCreateModal(true) },
+              ]}
+            />
+          ) : (
+            <div className="empty-state">
+              <QrCode size={48} />
+              <h3>{t('sessions.empty.title')}</h3>
+              <p>{t('sessions.empty.description')}</p>
+            </div>
+          )
         ) : (
           filteredSessions.map(session => (
             <div key={session.id} className="session-card">

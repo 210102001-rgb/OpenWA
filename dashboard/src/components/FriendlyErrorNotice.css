@@ -1,0 +1,31 @@
+.friendly-error-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.friendly-error-hint {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.friendly-error-technical {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.friendly-error-technical summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.friendly-error-technical-body {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+}

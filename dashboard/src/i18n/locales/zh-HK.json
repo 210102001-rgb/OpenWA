@@ -46,7 +46,8 @@
     "realtimeDisconnected": "即時連接已中斷。即時更新已暫停 — 請重新連接以繼續。",
     "reconnect": "重新連接",
     "sessionsLoadError": "無法載入工作階段。",
-    "dataLoadError": "無法載入此資料。"
+    "dataLoadError": "無法載入此資料。",
+    "technicalDetail": "技術細節"
   },
   "theme": {
     "light": "淺色",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "電郵設定"
+    "emailSettings": "電郵設定",
+    "onboarding": "設定嚮導"
   },
   "errorBoundary": {
     "title": "發生問題",
@@ -175,7 +177,11 @@
     },
     "empty": {
       "title": "找不到工作階段",
-      "description": "建立新工作階段即可開始"
+      "description": "建立新工作階段即可開始",
+      "guidedTitle": "暫無 WhatsApp 工作階段",
+      "guidedDescription": "工作階段即一個已連接的 WhatsApp 號碼。跟隨設定嚮導，或直接建立工作階段。",
+      "wizardCta": "開啟設定嚮導",
+      "createCta": "建立工作階段"
     },
     "create": {
       "title": "建立新工作階段",
@@ -296,7 +302,8 @@
     },
     "start": {
       "teardownPendingTitle": "工作階段啟動中",
-      "teardownPending": "此工作階段的憑證拆除仍在進行中。請稍候再試。"
+      "teardownPending": "此工作階段的憑證拆除仍在進行中。請稍候再試。",
+      "errorTitle": "無法啟動工作階段"
     },
     "restriction": {
       "reachout_timelock": "新對話被封鎖",
@@ -788,7 +795,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "範本已下載"
+      "templateDownloaded": "範本已下載",
+      "actionFailedTitle": "操作失敗"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -872,7 +880,9 @@
       "waImportHint": "僅匯入所選已連接工作階段的通訊錄聯絡人。已在電話簿中的聯絡人會被略過且永不覆寫；新聯絡人會標記其來源工作階段。",
       "waImportSubmit": "匯入聯絡人",
       "waImportNoSession": "沒有可用的已連接工作階段。請先連接一個工作階段。",
-      "waImportResult": "已從 {{session}} 匯入：共 {{total}} 個聯絡人，建立 {{created}} 個，略過 {{skipped}} 個。"
+      "waImportResult": "已從 {{session}} 匯入：共 {{total}} 個聯絡人，建立 {{created}} 個，略過 {{skipped}} 個。",
+      "emptyTitle": "暫無聯絡人",
+      "emptyGuided": "從試算表匯入聯絡人（匯入對話框中有範本），或直接從已連接的 WhatsApp 工作階段匯入。"
     },
     "group": {
       "addTitle": "Add Group",
@@ -886,7 +896,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "暫無分組",
+      "emptyGuided": "分組用於批量發送。用上方表單建立第一個分組。"
     },
     "waGroup": {
       "session": "Session",
@@ -2190,7 +2202,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "暫無知識"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2239,7 +2252,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "操作失敗"
     }
   },
   "emailSettings": {
@@ -2320,7 +2334,85 @@
     },
     "toasts": {
       "saved": "電郵設定已儲存",
-      "actionFailed": "操作失敗：{{message}}"
+      "actionFailed": "操作失敗：{{message}}",
+      "actionFailedTitle": "操作失敗"
+    }
+  },
+  "onboarding": {
+    "title": "設定嚮導",
+    "subtitle": "四個簡短步驟，打造可用的 WhatsApp 閘道",
+    "dismiss": "關閉嚮導",
+    "reopen": "重新開啟嚮導",
+    "dismissedNote": "嚮導已關閉；進度已儲存。",
+    "progressLabel": "設定進度：{{percent}}%",
+    "stepsSettled": "已完成 {{settled}} / {{total}} 步",
+    "skipStep": "跳過此步",
+    "reset": "重新開始嚮導",
+    "status": {
+      "done": "已完成",
+      "skipped": "已跳過",
+      "pending": "待辦"
+    },
+    "card": {
+      "title": "完成 OpenWA 設定",
+      "description": "連接 WhatsApp、開啟電郵提醒、發送測試訊息——幾分鐘即可完成。",
+      "cta": "繼續設定"
+    },
+    "completed": {
+      "title": "全部就緒！",
+      "description": "您的 WhatsApp 閘道已就緒。發送第一條真實訊息，或瀏覽儀表板。",
+      "sendCta": "發送訊息",
+      "dashboardCta": "前往儀表板"
+    },
+    "toasts": {
+      "updateFailed": "無法儲存設定進度",
+      "reset": "嚮導已重新開始"
+    },
+    "steps": {
+      "session": {
+        "title": "連接 WhatsApp 工作階段",
+        "description": "建立工作階段並用手機 WhatsApp 掃描 QR 碼（設定 → 已連結裝置 → 連結裝置）。工作階段就緒後此步自動完成。",
+        "doneNote": "已有 WhatsApp 工作階段連接並就緒。",
+        "nameLabel": "工作階段名稱",
+        "namePlaceholder": "例如：主號碼",
+        "createCta": "建立並顯示 QR 碼",
+        "qrAlt": "WhatsApp 配對 QR 碼",
+        "scanHint": "用手機 WhatsApp 掃描此 QR 碼。配對期間它會自動刷新。",
+        "connected": "WhatsApp 工作階段已連接",
+        "manageCta": "管理工作階段"
+      },
+      "email": {
+        "title": "設定電郵提醒",
+        "description": "電郵提醒會在工作階段斷開時通知您。設定一次 SMTP，所有提醒都覆蓋。",
+        "doneNote": "電郵提醒已啟用並設定。",
+        "adminNote": "電郵設定由管理員管理。請讓管理員設定 SMTP，或先跳過此步。",
+        "configureCta": "開啟電郵設定",
+        "recheckCta": "重新檢查"
+      },
+      "knowledge": {
+        "title": "教 AI 知識（可選）",
+        "description": "新增 AI 可用來回答的事實：價格、營業時間、流程。可以跳過，之後在 AI 頁面新增。",
+        "doneNote": "已有 {{count}} 條知識供 AI 使用。",
+        "titleLabel": "標題",
+        "titlePlaceholder": "例如：營業時間",
+        "contentLabel": "內容",
+        "contentPlaceholder": "例如：週一至週六 08:00–17:00 營業。",
+        "addCta": "新增知識",
+        "added": "知識已新增",
+        "manageCta": "開啟 AI 頁面"
+      },
+      "test-message": {
+        "title": "發送測試訊息",
+        "description": "驗證全流程可用：向您自己的號碼發送一條簡短的測試訊息。",
+        "noSessionNote": "暫無就緒工作階段——先完成第 1 步，或手動標記此步完成。",
+        "sessionLabel": "發送工作階段",
+        "phoneLabel": "您的 WhatsApp 號碼",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "發送測試訊息",
+        "markDoneCta": "手動標記完成",
+        "sentNote": "測試訊息已發送。查看您的手機！",
+        "messageText": "您好！這是來自 OpenWA 設定的測試訊息。一切正常。"
+      }
     }
   }
 }

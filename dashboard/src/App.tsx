@@ -33,6 +33,7 @@ const EmailSettings = lazy(() => import('./pages/EmailSettings').then(m => ({ de
 const Plugins = lazy(() => import('./pages/Plugins'));
 const Invoices = lazy(() => import('./pages/Invoices').then(m => ({ default: m.Invoices })));
 const Packages = lazy(() => import('./pages/Packages').then(m => ({ default: m.Packages })));
+const Onboarding = lazy(() => import('./pages/Onboarding').then(m => ({ default: m.Onboarding })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -162,6 +163,7 @@ function AppContent() {
           <Routes>
             <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} scoped={scoped} />}>
               <Route index element={<Dashboard />} />
+              <Route path="onboarding" element={<Onboarding />} />
               <Route path="sessions" element={<Sessions />} />
               {role === 'admin' && <Route path="webhooks" element={<Webhooks />} />}
               <Route path="templates" element={<Templates />} />

@@ -46,7 +46,8 @@
     "realtimeDisconnected": "Connessione in tempo reale persa. Gli aggiornamenti live sono in pausa — riconnettiti per riprendere.",
     "reconnect": "Riconnetti",
     "sessionsLoadError": "Impossibile caricare le sessioni.",
-    "dataLoadError": "Impossibile caricare questi dati."
+    "dataLoadError": "Impossibile caricare questi dati.",
+    "technicalDetail": "Dettaglio tecnico"
   },
   "theme": {
     "light": "Chiaro",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "Impostazioni email"
+    "emailSettings": "Impostazioni email",
+    "onboarding": "Guida di configurazione"
   },
   "errorBoundary": {
     "title": "Qualcosa è andato storto",
@@ -175,7 +177,11 @@
     },
     "empty": {
       "title": "Nessuna sessione trovata",
-      "description": "Crea una nuova sessione per iniziare"
+      "description": "Crea una nuova sessione per iniziare",
+      "guidedTitle": "Nessuna sessione WhatsApp",
+      "guidedDescription": "Una sessione è un numero WhatsApp collegato. Segui la guida o crea direttamente una sessione.",
+      "wizardCta": "Apri la guida",
+      "createCta": "Crea sessione"
     },
     "create": {
       "title": "Crea Nuova Sessione",
@@ -296,7 +302,8 @@
     },
     "start": {
       "teardownPendingTitle": "Avvio sessione",
-      "teardownPending": "Uno smontaggio delle credenziali per questa sessione è ancora in corso. Attendi un momento e riprova."
+      "teardownPending": "Uno smontaggio delle credenziali per questa sessione è ancora in corso. Attendi un momento e riprova.",
+      "errorTitle": "Impossibile avviare la sessione"
     },
     "restriction": {
       "reachout_timelock": "Nuove chat bloccate",
@@ -788,7 +795,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "Modello scaricato"
+      "templateDownloaded": "Modello scaricato",
+      "actionFailedTitle": "Azione non riuscita"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -872,7 +880,9 @@
       "waImportHint": "Importa solo i contatti della rubrica della sessione connessa scelta. I contatti già presenti in rubrica vengono saltati e mai sovrascritti; i nuovi contatti sono contrassegnati con la loro sessione di origine.",
       "waImportSubmit": "Importa contatti",
       "waImportNoSession": "Nessuna sessione connessa disponibile. Connetti prima una sessione.",
-      "waImportResult": "Importato da {{session}}: {{created}} creati, {{skipped}} saltati su {{total}} contatti."
+      "waImportResult": "Importato da {{session}}: {{created}} creati, {{skipped}} saltati su {{total}} contatti.",
+      "emptyTitle": "Nessun contatto",
+      "emptyGuided": "Importa contatti da un foglio di calcolo (modello nella finestra di importazione) o da una sessione WhatsApp collegata."
     },
     "group": {
       "addTitle": "Add Group",
@@ -886,7 +896,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "Nessun gruppo",
+      "emptyGuided": "I gruppi raccolgono contatti per invii massivi. Crea il primo gruppo con il modulo qui sopra."
     },
     "waGroup": {
       "session": "Session",
@@ -2190,7 +2202,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "Nessuna conoscenza"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2239,7 +2252,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "Azione non riuscita"
     }
   },
   "emailSettings": {
@@ -2320,7 +2334,85 @@
     },
     "toasts": {
       "saved": "Impostazioni email salvate",
-      "actionFailed": "Azione non riuscita: {{message}}"
+      "actionFailed": "Azione non riuscita: {{message}}",
+      "actionFailedTitle": "Azione non riuscita"
+    }
+  },
+  "onboarding": {
+    "title": "Guida di configurazione",
+    "subtitle": "Quattro brevi passaggi per un gateway WhatsApp funzionante",
+    "dismiss": "Chiudi guida",
+    "reopen": "Riapri la guida",
+    "dismissedNote": "La guida è chiusa; i progressi sono salvati.",
+    "progressLabel": "Avanzamento: {{percent}}%",
+    "stepsSettled": "{{settled}} di {{total}} passaggi completati",
+    "skipStep": "Salta questo passaggio",
+    "reset": "Riavvia la guida",
+    "status": {
+      "done": "Fatto",
+      "skipped": "Saltato",
+      "pending": "Da fare"
+    },
+    "card": {
+      "title": "Completa la configurazione di OpenWA",
+      "description": "Collega WhatsApp, attiva gli avvisi e-mail e invia un messaggio di prova: bastano pochi minuti.",
+      "cta": "Continua la configurazione"
+    },
+    "completed": {
+      "title": "Tutto pronto!",
+      "description": "Il tuo gateway WhatsApp è pronto. Invia il primo messaggio vero o esplora la dashboard.",
+      "sendCta": "Invia un messaggio",
+      "dashboardCta": "Vai alla dashboard"
+    },
+    "toasts": {
+      "updateFailed": "Impossibile salvare i progressi",
+      "reset": "Guida riavviata"
+    },
+    "steps": {
+      "session": {
+        "title": "Collega una sessione WhatsApp",
+        "description": "Crea una sessione e scansiona il QR con WhatsApp sul telefono (Impostazioni → Dispositivi collegati → Collega un dispositivo). Il passaggio si completa quando la sessione è Pronta.",
+        "doneNote": "Una sessione WhatsApp è collegata e pronta.",
+        "nameLabel": "Nome sessione",
+        "namePlaceholder": "es. Numero principale",
+        "createCta": "Crea e mostra QR",
+        "qrAlt": "QR di associazione WhatsApp",
+        "scanHint": "Scansiona questo QR con WhatsApp sul telefono. Si aggiorna automaticamente durante l’associazione.",
+        "connected": "Sessione WhatsApp collegata",
+        "manageCta": "Gestisci sessioni"
+      },
+      "email": {
+        "title": "Configura avvisi e-mail",
+        "description": "Gli avvisi e-mail ti avvertono quando una sessione si disconnette. Configura SMTP una volta e tutti gli avvisi sono coperti.",
+        "doneNote": "Gli avvisi e-mail sono attivi e configurati.",
+        "adminNote": "Le impostazioni e-mail sono gestite da un admin. Chiedigli di configurare SMTP o salta questo passaggio.",
+        "configureCta": "Apri impostazioni e-mail",
+        "recheckCta": "Controlla di nuovo"
+      },
+      "knowledge": {
+        "title": "Insegna all’IA (facoltativo)",
+        "description": "Aggiungi i fatti da cui l’IA può rispondere: prezzi, orari, procedure. Puoi saltare e aggiungere in seguito dalla pagina IA.",
+        "doneNote": "{{count}} voci di conoscenza pronte per l’IA.",
+        "titleLabel": "Titolo",
+        "titlePlaceholder": "es. Orari di apertura",
+        "contentLabel": "Contenuto",
+        "contentPlaceholder": "es. Aperti lunedì–sabato, 08:00–17:00.",
+        "addCta": "Aggiungi conoscenza",
+        "added": "Conoscenza aggiunta",
+        "manageCta": "Apri pagina IA"
+      },
+      "test-message": {
+        "title": "Invia un messaggio di prova",
+        "description": "Verifica che tutto funzioni: invia un breve messaggio di prova al tuo numero.",
+        "noSessionNote": "Nessuna sessione pronta: completa il passaggio 1 o segna questo passaggio come fatto manualmente.",
+        "sessionLabel": "Invia dalla sessione",
+        "phoneLabel": "Il tuo numero WhatsApp",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "Invia messaggio di prova",
+        "markDoneCta": "Segna come fatto manualmente",
+        "sentNote": "Messaggio di prova inviato. Controlla il telefono!",
+        "messageText": "Ciao! Questo è un messaggio di prova della tua configurazione OpenWA. Funziona tutto."
+      }
     }
   }
 }
