@@ -58,7 +58,9 @@
                 "email_test_sent",
                 "email_test_failed",
                 "session_disconnect_alert_sent",
-                "session_disconnect_alert_failed"
+                "session_disconnect_alert_failed",
+                "session_failure_rate_alert_sent",
+                "session_failure_rate_alert_failed"
               ],
               "type": "string"
             }
@@ -14246,6 +14248,73 @@
         ]
       }
     },
+    "/api/stats/send-observability": {
+      "get": {
+        "description": "Send-pipeline observability for the last 7 or 30 days: sent/failed per session per day, engine-call latency percentiles (p50/p95 from recorded send durations; sends before duration recording contribute no samples), failed sends by category (stored error codes; legacy rows without one count as unknown), and per-session health (current status, uptime derived from the recorded connection time while ready, last disconnect reason, window failure rate). Results are memoized briefly (30s by default). Requires an unscoped admin key.",
+        "operationId": "StatsController_getSendObservability",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "Aggregation window (default 7d)",
+            "schema": {
+              "enum": [
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Send observability aggregates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendObservabilityDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "period must be one of 7d, 30d",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key role is insufficient, or a session-scoped key is not permitted on this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get send observability (per-session daily sends, latency, failure breakdown, session health)",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
     "/api/stats/sessions/{sessionId}": {
       "get": {
         "description": "Per-session aggregates: message totals (sent, received, today, failed), top chats with last activity, and an hour-of-day activity profile. Session existence is re-checked on every call, so a deleted session 404s instead of serving stale memoized numbers.",
@@ -26189,6 +26258,31 @@
             "description": "Effective hosted-logo HTTPS URL for rendered email (EMAIL_LOGO_URL env wins over the stored value); null means the logo falls back to the public dashboard URL, then to an inline CID image",
             "example": "https://example.com/goffi-beacon-logo.png"
           },
+          "failureAlertEnabled": {
+            "type": "boolean",
+            "description": "Whether the send failure-rate alert email is armed",
+            "example": false
+          },
+          "failureAlertThresholdPercent": {
+            "type": "number",
+            "description": "Failure percentage at or above which a session alerts",
+            "example": 20
+          },
+          "failureAlertWindowMinutes": {
+            "type": "number",
+            "description": "Trailing evaluation window in minutes for the failure rate",
+            "example": 60
+          },
+          "failureAlertMinAttempts": {
+            "type": "number",
+            "description": "Minimum send attempts in the window before a session can alert",
+            "example": 10
+          },
+          "failureAlertCooldownMinutes": {
+            "type": "number",
+            "description": "Minimum minutes between two failure-rate alerts for the same session (0 = no cooldown)",
+            "example": 60
+          },
           "envOverrides": {
             "description": "Field names currently overridden by environment variables (SMTP_* / EMAIL_ENABLED); stored values for these fields are kept but do not take effect until the env var is removed",
             "example": [
@@ -26207,6 +26301,11 @@
           "secure",
           "passwordSet",
           "alertCooldownMinutes",
+          "failureAlertEnabled",
+          "failureAlertThresholdPercent",
+          "failureAlertWindowMinutes",
+          "failureAlertMinAttempts",
+          "failureAlertCooldownMinutes",
           "envOverrides"
         ]
       },
@@ -26283,6 +26382,44 @@
             "example": "https://example.com/goffi-beacon-logo.png",
             "nullable": true,
             "maxLength": 1024
+          },
+          "failureAlertEnabled": {
+            "type": "boolean",
+            "description": "Whether the send failure-rate alert email is armed (evaluated per session)",
+            "default": false,
+            "example": true
+          },
+          "failureAlertThresholdPercent": {
+            "type": "number",
+            "description": "Failure percentage (failed / attempts) at or above which a session alerts",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100,
+            "example": 20
+          },
+          "failureAlertWindowMinutes": {
+            "type": "number",
+            "description": "Trailing evaluation window in minutes for the failure rate",
+            "default": 60,
+            "minimum": 5,
+            "maximum": 1440,
+            "example": 60
+          },
+          "failureAlertMinAttempts": {
+            "type": "number",
+            "description": "Minimum send attempts in the window before a session can alert (a single failure never alerts)",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 10
+          },
+          "failureAlertCooldownMinutes": {
+            "type": "number",
+            "description": "Minimum minutes between two failure-rate alerts for the same session (0 = no cooldown)",
+            "default": 60,
+            "minimum": 0,
+            "maximum": 1440,
+            "example": 60
           }
         }
       },
@@ -28041,6 +28178,218 @@
         },
         "required": [
           "inviteCode"
+        ]
+      },
+      "DailySessionSendDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Calendar day (YYYY-MM-DD, server timezone)",
+            "example": "2026-12-09"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "Session ID",
+            "example": "c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3"
+          },
+          "sessionName": {
+            "type": "string",
+            "description": "Session name at read time",
+            "example": "toko-utama"
+          },
+          "sent": {
+            "type": "number",
+            "description": "Outgoing messages accepted by the engine that day (sent/delivered/read)",
+            "example": 120
+          },
+          "failed": {
+            "type": "number",
+            "description": "Outgoing messages that failed that day",
+            "example": 4
+          }
+        },
+        "required": [
+          "date",
+          "sessionId",
+          "sessionName",
+          "sent",
+          "failed"
+        ]
+      },
+      "SendLatencyDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "object",
+            "description": "Session ID, or null for the all-sessions aggregate",
+            "nullable": true,
+            "example": null
+          },
+          "sessionName": {
+            "type": "string",
+            "description": "Session name (aggregate: \"All sessions\")",
+            "example": "All sessions"
+          },
+          "samples": {
+            "type": "number",
+            "description": "Sends with a recorded engine-call duration in the window",
+            "example": 124
+          },
+          "p50Ms": {
+            "type": "object",
+            "description": "Median engine-call duration (ms); null when there are no samples",
+            "nullable": true,
+            "example": 840
+          },
+          "p95Ms": {
+            "type": "object",
+            "description": "95th-percentile engine-call duration (ms); null when there are no samples",
+            "nullable": true,
+            "example": 3200
+          }
+        },
+        "required": [
+          "sessionId",
+          "sessionName",
+          "samples",
+          "p50Ms",
+          "p95Ms"
+        ]
+      },
+      "FailureBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Failure category: not_registered, invalid_chat, session_forbidden, timeout, connection, engine_5xx, pacing_limited, blocked, send_failed, or unknown (legacy rows without a stored code)",
+            "example": "timeout"
+          },
+          "count": {
+            "type": "number",
+            "description": "Failed sends in this category within the window",
+            "example": 7
+          }
+        },
+        "required": [
+          "category",
+          "count"
+        ]
+      },
+      "SessionHealthDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session ID",
+            "example": "c0a7f2b4-9d3e-4a1b-8c5d-6e7f8091a2b3"
+          },
+          "name": {
+            "type": "string",
+            "description": "Session name",
+            "example": "toko-utama"
+          },
+          "status": {
+            "type": "string",
+            "description": "Current session status",
+            "example": "ready"
+          },
+          "connectedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the current connection was established (sessions.connectedAt); null when not connected",
+            "example": "2026-12-09T02:14:00.000Z"
+          },
+          "uptimeSeconds": {
+            "type": "number",
+            "nullable": true,
+            "description": "Seconds since connectedAt while READY; null otherwise (no recorded ready transition to derive from)",
+            "example": 86400
+          },
+          "lastDisconnectReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Most recent disconnect reason recorded for the session; null when none",
+            "example": "logged out"
+          },
+          "sent": {
+            "type": "number",
+            "description": "Sent in the window",
+            "example": 120
+          },
+          "failed": {
+            "type": "number",
+            "description": "Failed in the window",
+            "example": 4
+          },
+          "failurePercent": {
+            "type": "number",
+            "description": "Failure percentage in the window (0 when no attempts)",
+            "example": 3.2
+          }
+        },
+        "required": [
+          "sessionId",
+          "name",
+          "status",
+          "sent",
+          "failed",
+          "failurePercent"
+        ]
+      },
+      "SendObservabilityDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "description": "Aggregation window echoed back",
+            "enum": [
+              "7d",
+              "30d"
+            ],
+            "example": "7d"
+          },
+          "since": {
+            "type": "string",
+            "description": "Window start (ISO 8601)",
+            "example": "2026-12-03T03:00:00.000Z"
+          },
+          "dailyBySession": {
+            "description": "Sent/failed per session per day (sparse: empty days omitted)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailySessionSendDto"
+            }
+          },
+          "latency": {
+            "description": "Send latency percentiles: aggregate first, then per session",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SendLatencyDto"
+            }
+          },
+          "failureBreakdown": {
+            "description": "Failed sends by category, most frequent first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailureBreakdownDto"
+            }
+          },
+          "sessionHealth": {
+            "description": "Current health of every session with window send totals",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionHealthDto"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "since",
+          "dailyBySession",
+          "latency",
+          "failureBreakdown",
+          "sessionHealth"
         ]
       },
       "SendTextStatusDto": {
