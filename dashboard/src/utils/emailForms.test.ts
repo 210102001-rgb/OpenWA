@@ -272,3 +272,57 @@ test('the test payload trims the recipient and rejects missing or malformed ones
   assert.deepEqual(buildEmailTestPayload('   '), { errorKey: 'testRecipientRequired' });
   assert.deepEqual(buildEmailTestPayload('bukan-email'), { errorKey: 'testRecipientInvalid' });
 });
+
+test('failure-rate alert settings round-trip through the form and payload', () => {
+  const form = emailSettingsFormFromSettings({
+    ...SETTINGS,
+    failureAlertEnabled: true,
+    failureAlertThresholdPercent: 35,
+    failureAlertWindowMinutes: 30,
+    failureAlertMinAttempts: 25,
+    failureAlertCooldownMinutes: 90,
+  });
+  assert.equal(form.failureAlertEnabled, true);
+  assert.equal(form.failureAlertThresholdPercent, '35');
+
+  const payload = buildEmailSettingsPayload(form);
+  assert.equal(payload.failureAlertEnabled, true);
+  assert.equal(payload.failureAlertThresholdPercent, 35);
+  assert.equal(payload.failureAlertWindowMinutes, 30);
+  assert.equal(payload.failureAlertMinAttempts, 25);
+  assert.equal(payload.failureAlertCooldownMinutes, 90);
+
+  // Defaults when the gateway predates the fields.
+  const legacy = emailSettingsFormFromSettings(SETTINGS);
+  assert.equal(legacy.failureAlertEnabled, false);
+  assert.equal(legacy.failureAlertThresholdPercent, '20');
+});
+
+test('failure-rate alert ranges are validated against the backend DTO bounds', () => {
+  const form = emailSettingsFormFromSettings(SETTINGS);
+  assert.deepEqual(validateEmailSettingsForm({ ...form, failureAlertThresholdPercent: '0' }), {
+    key: 'failureAlertRange',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, failureAlertThresholdPercent: '101' }), {
+    key: 'failureAlertRange',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, failureAlertWindowMinutes: '4' }), {
+    key: 'failureAlertRange',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, failureAlertMinAttempts: '0' }), {
+    key: 'failureAlertRange',
+  });
+  assert.deepEqual(validateEmailSettingsForm({ ...form, failureAlertCooldownMinutes: '1441' }), {
+    key: 'failureAlertRange',
+  });
+  assert.equal(
+    validateEmailSettingsForm({
+      ...form,
+      failureAlertThresholdPercent: '100',
+      failureAlertWindowMinutes: '1440',
+      failureAlertMinAttempts: '10000',
+      failureAlertCooldownMinutes: '0',
+    }),
+    null,
+  );
+});

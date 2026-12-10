@@ -148,7 +148,51 @@
       "empty": "이 기간에는 메시지 활동이 없습니다.",
       "error": "메시지 분석을 불러올 수 없습니다. 서버 로그를 확인하세요."
     },
-    "disconnectError": "세션 연결을 끊지 못했습니다"
+    "disconnectError": "세션 연결을 끊지 못했습니다",
+    "observability": {
+      "title": "발송 관찰",
+      "periodLabel": "Observability period",
+      "period7d": "최근 7일",
+      "period30d": "최근 30일",
+      "error": "Couldn't load send observability. Check the server logs.",
+      "empty": "No send activity in this period yet.",
+      "latencyP50": "Send latency p50",
+      "latencyP95": "Send latency p95",
+      "latencySamples": "Samples",
+      "dailyTitle": "Sent / failed per day",
+      "sent": "발송됨",
+      "failed": "실패",
+      "latencyTitle": "Send latency by session",
+      "failuresTitle": "Failures by category",
+      "noFailures": "No failed sends in this period.",
+      "healthTitle": "Session health",
+      "allSessions": "모든 세션",
+      "uptimeMinutes": "{{count}} min",
+      "uptimeHours": "{{count}} h",
+      "uptimeDays": "{{count}} d",
+      "columns": {
+        "date": "Date",
+        "session": "Session",
+        "status": "Status",
+        "uptime": "Uptime",
+        "failureRate": "Failure rate",
+        "lastDisconnect": "Last disconnect",
+        "category": "Category",
+        "count": "Count"
+      },
+      "category": {
+        "not_registered": "Number not on WhatsApp",
+        "invalid_chat": "Invalid chat ID",
+        "session_forbidden": "Session forbidden/restricted",
+        "timeout": "Engine timeout",
+        "connection": "Connection lost",
+        "engine_5xx": "Engine 5xx",
+        "pacing_limited": "Pacing limit",
+        "blocked": "Blocked (policy)",
+        "send_failed": "Send failed",
+        "unknown": "Unknown (legacy)"
+      }
+    }
   },
   "sessionStatus": {
     "created": "신규",
@@ -809,7 +853,10 @@
     "downloadTemplateCsv": "예시 다운로드 (CSV)",
     "spreadsheetHelp": "열: name, phone, var1, var2 — 전화번호는 국제 숫자 형식(예: 6281234567890). 예시를 채워 Google Sheets에 업로드하고 «링크가 있는 모든 사용자»로 공유한 뒤 아래에 링크를 붙여넣으세요. 메시지의 name, var1, var2 자리표시자는 수신자별로 대체됩니다.",
     "batchStatusStopped": "배치 상태 확인이 중지되었습니다: {{message}}",
-    "batchStatusTimeout": "배치 상태 확인 시간이 초과되었습니다. 최신 상태를 보려면 페이지를 새로고침하세요."
+    "batchStatusTimeout": "배치 상태 확인 시간이 초과되었습니다. 최신 상태를 보려면 페이지를 새로고침하세요.",
+    "activeBatchesTitle": "활성 배치",
+    "activeBatchesEmpty": "No batches are sending right now. Batches interrupted by a restart resume automatically and appear here.",
+    "attempts": "시도"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -2294,7 +2341,17 @@
       "fromNameOptionalHint": "선택 사항입니다. 비워 두면 \"OpenWA\"로 발송됩니다.",
       "logoUrl": "로고 URL (선택)",
       "logoUrlPlaceholder": "예: https://example.com/goffi-beacon-logo.png",
-      "logoUrlHint": "알림 이메일에 표시되는 로고의 공개 HTTPS 주소입니다. 비워 두면 내장 로고를 사용합니다. 호스팅된 로고는 메일 앱(예: Gmail)이 로고를 첨부 파일로 표시하지 않도록 합니다."
+      "logoUrlHint": "알림 이메일에 표시되는 로고의 공개 HTTPS 주소입니다. 비워 두면 내장 로고를 사용합니다. 호스팅된 로고는 메일 앱(예: Gmail)이 로고를 첨부 파일로 표시하지 않도록 합니다.",
+      "failureAlert": "실패율 알림",
+      "failureAlertHint": "Email when a session's send failure rate reaches the threshold.",
+      "failureThreshold": "Failure threshold (%)",
+      "failureThresholdHint": "Alert when failed sends reach this percentage of attempts.",
+      "failureWindow": "Evaluation window (minutes)",
+      "failureWindowHint": "Trailing window the failure rate is measured over.",
+      "failureMinAttempts": "Minimum attempts",
+      "failureMinAttemptsHint": "A session needs at least this many attempts in the window before it can alert.",
+      "failureCooldown": "Failure-alert cooldown (minutes)",
+      "failureCooldownHint": "Minimum minutes between two failure-rate alerts for the same session."
     },
     "test": {
       "title": "테스트 이메일 보내기",
@@ -2316,7 +2373,8 @@
       "senderEmailRequired": "발신 이메일 주소를 입력하세요.",
       "senderEmailInvalid": "올바른 발신 이메일 주소를 입력하세요.",
       "appPasswordRequired": "이 메일함의 앱 비밀번호를 입력하세요.",
-      "logoUrlInvalid": "유효한 HTTPS 로고 URL을 입력하거나 비워 두세요."
+      "logoUrlInvalid": "유효한 HTTPS 로고 URL을 입력하거나 비워 두세요.",
+      "failureAlertRange": "Failure-alert values are out of range (threshold 1–100, window 5–1440, attempts 1–10000, cooldown 0–1440)."
     },
     "toasts": {
       "saved": "이메일 설정이 저장되었습니다",

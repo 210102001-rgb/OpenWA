@@ -19,6 +19,9 @@ import './Dashboard.css';
 // recharts is heavy (~150kB gzip); load the analytics section on demand so it never bloats the
 // main/login bundle and only ships when the dashboard actually renders.
 const DashboardCharts = lazy(() => import('../components/DashboardCharts').then(m => ({ default: m.DashboardCharts })));
+const SendObservability = lazy(() =>
+  import('../components/SendObservability').then(m => ({ default: m.SendObservability })),
+);
 
 export function Dashboard() {
   const { t } = useTranslation();
@@ -124,6 +127,10 @@ export function Dashboard() {
 
       <Suspense fallback={null}>
         <DashboardCharts />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <SendObservability />
       </Suspense>
 
       <section className="sessions-section">

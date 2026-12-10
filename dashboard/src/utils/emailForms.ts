@@ -120,6 +120,12 @@ export interface EmailSettingsFormState {
   alertCooldownMinutes: string;
   /** Optional public HTTPS logo URL for rendered email (both modes). */
   logoUrl: string;
+  /** Send failure-rate alert settings. */
+  failureAlertEnabled: boolean;
+  failureAlertThresholdPercent: string;
+  failureAlertWindowMinutes: string;
+  failureAlertMinAttempts: string;
+  failureAlertCooldownMinutes: string;
 }
 
 export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSettingsFormState {
@@ -137,6 +143,11 @@ export function emailSettingsFormFromSettings(settings: EmailSettings): EmailSet
     fromAddress: settings.fromAddress ?? '',
     alertCooldownMinutes: String(settings.alertCooldownMinutes ?? 0),
     logoUrl: settings.logoUrl ?? '',
+    failureAlertEnabled: settings.failureAlertEnabled ?? false,
+    failureAlertThresholdPercent: String(settings.failureAlertThresholdPercent ?? 20),
+    failureAlertWindowMinutes: String(settings.failureAlertWindowMinutes ?? 60),
+    failureAlertMinAttempts: String(settings.failureAlertMinAttempts ?? 10),
+    failureAlertCooldownMinutes: String(settings.failureAlertCooldownMinutes ?? 60),
   };
 }
 
@@ -227,6 +238,18 @@ export function validateEmailSettingsForm(
   const cooldown = parseWholeNumber(form.alertCooldownMinutes);
   if (cooldown === null || cooldown < 0 || cooldown > 1440) return { key: 'cooldownRange' };
 
+  // Failure-rate alert ranges mirror the backend DTO (threshold 1–100, window
+  // 5–1440, min attempts 1–10000, cooldown 0–1440); validated even while the
+  // alert is off so a stored value can never be out of range when armed.
+  const threshold = parseWholeNumber(form.failureAlertThresholdPercent);
+  if (threshold === null || threshold < 1 || threshold > 100) return { key: 'failureAlertRange' };
+  const windowMinutes = parseWholeNumber(form.failureAlertWindowMinutes);
+  if (windowMinutes === null || windowMinutes < 5 || windowMinutes > 1440) return { key: 'failureAlertRange' };
+  const minAttempts = parseWholeNumber(form.failureAlertMinAttempts);
+  if (minAttempts === null || minAttempts < 1 || minAttempts > 10_000) return { key: 'failureAlertRange' };
+  const failureCooldown = parseWholeNumber(form.failureAlertCooldownMinutes);
+  if (failureCooldown === null || failureCooldown < 0 || failureCooldown > 1440) return { key: 'failureAlertRange' };
+
   return null;
 }
 
@@ -260,6 +283,11 @@ export function buildEmailSettingsPayload(form: EmailSettingsFormState): EmailSe
         fromAddress: nullableText(form.senderEmail),
         alertCooldownMinutes: Number(form.alertCooldownMinutes),
         logoUrl: nullableText(form.logoUrl),
+        failureAlertEnabled: form.failureAlertEnabled,
+        failureAlertThresholdPercent: Number(form.failureAlertThresholdPercent),
+        failureAlertWindowMinutes: Number(form.failureAlertWindowMinutes),
+        failureAlertMinAttempts: Number(form.failureAlertMinAttempts),
+        failureAlertCooldownMinutes: Number(form.failureAlertCooldownMinutes),
       }
     : {
         enabled: form.enabled,
@@ -271,6 +299,11 @@ export function buildEmailSettingsPayload(form: EmailSettingsFormState): EmailSe
         fromAddress: nullableText(form.fromAddress),
         alertCooldownMinutes: Number(form.alertCooldownMinutes),
         logoUrl: nullableText(form.logoUrl),
+        failureAlertEnabled: form.failureAlertEnabled,
+        failureAlertThresholdPercent: Number(form.failureAlertThresholdPercent),
+        failureAlertWindowMinutes: Number(form.failureAlertWindowMinutes),
+        failureAlertMinAttempts: Number(form.failureAlertMinAttempts),
+        failureAlertCooldownMinutes: Number(form.failureAlertCooldownMinutes),
       };
   if (form.clearPassword) payload.password = null;
   else if (form.password !== '') payload.password = form.password;

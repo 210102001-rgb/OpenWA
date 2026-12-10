@@ -148,7 +148,51 @@
       "empty": "No message activity in this period.",
       "error": "Couldn't load message analytics. Check the server logs."
     },
-    "disconnectError": "Failed to disconnect the session"
+    "disconnectError": "Failed to disconnect the session",
+    "observability": {
+      "title": "Send Observability",
+      "periodLabel": "Observability period",
+      "period7d": "Last 7 days",
+      "period30d": "Last 30 days",
+      "error": "Couldn't load send observability. Check the server logs.",
+      "empty": "No send activity in this period yet.",
+      "latencyP50": "Send latency p50",
+      "latencyP95": "Send latency p95",
+      "latencySamples": "Samples",
+      "dailyTitle": "Sent / failed per day",
+      "sent": "Sent",
+      "failed": "Failed",
+      "latencyTitle": "Send latency by session",
+      "failuresTitle": "Failures by category",
+      "noFailures": "No failed sends in this period.",
+      "healthTitle": "Session health",
+      "allSessions": "All sessions",
+      "uptimeMinutes": "{{count}} min",
+      "uptimeHours": "{{count}} h",
+      "uptimeDays": "{{count}} d",
+      "columns": {
+        "date": "Date",
+        "session": "Session",
+        "status": "Status",
+        "uptime": "Uptime",
+        "failureRate": "Failure rate",
+        "lastDisconnect": "Last disconnect",
+        "category": "Category",
+        "count": "Count"
+      },
+      "category": {
+        "not_registered": "Number not on WhatsApp",
+        "invalid_chat": "Invalid chat ID",
+        "session_forbidden": "Session forbidden/restricted",
+        "timeout": "Engine timeout",
+        "connection": "Connection lost",
+        "engine_5xx": "Engine 5xx",
+        "pacing_limited": "Pacing limit",
+        "blocked": "Blocked (policy)",
+        "send_failed": "Send failed",
+        "unknown": "Unknown (legacy)"
+      }
+    }
   },
   "sessionStatus": {
     "created": "New",
@@ -916,7 +960,10 @@
     "downloadTemplateCsv": "Download example (CSV)",
     "spreadsheetHelp": "Columns: name, phone, var1, var2 — phone in international digits (e.g. 6281234567890). Fill in the example, upload it to Google Sheets, share it as \"Anyone with the link\", then paste the link below. The name, var1 and var2 placeholders in your message are replaced per recipient.",
     "batchStatusStopped": "Stopped checking batch status: {{message}}",
-    "batchStatusTimeout": "Batch status checks timed out. Refresh the page to see the latest status."
+    "batchStatusTimeout": "Batch status checks timed out. Refresh the page to see the latest status.",
+    "activeBatchesTitle": "Active batches",
+    "activeBatchesEmpty": "No batches are sending right now. Batches interrupted by a restart resume automatically and appear here.",
+    "attempts": "Attempts"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -2294,7 +2341,17 @@
       "fromNameOptionalHint": "Optional. Leave empty to send as \"OpenWA\".",
       "logoUrl": "Logo URL (optional)",
       "logoUrlPlaceholder": "e.g. https://example.com/goffi-beacon-logo.png",
-      "logoUrlHint": "Public HTTPS address of the logo shown in alert emails. Leave empty to use the built-in logo. A hosted logo keeps mail apps (e.g. Gmail) from listing the logo as an attachment."
+      "logoUrlHint": "Public HTTPS address of the logo shown in alert emails. Leave empty to use the built-in logo. A hosted logo keeps mail apps (e.g. Gmail) from listing the logo as an attachment.",
+      "failureAlert": "Send failure-rate alert",
+      "failureAlertHint": "Email when a session's send failure rate reaches the threshold.",
+      "failureThreshold": "Failure threshold (%)",
+      "failureThresholdHint": "Alert when failed sends reach this percentage of attempts.",
+      "failureWindow": "Evaluation window (minutes)",
+      "failureWindowHint": "Trailing window the failure rate is measured over.",
+      "failureMinAttempts": "Minimum attempts",
+      "failureMinAttemptsHint": "A session needs at least this many attempts in the window before it can alert.",
+      "failureCooldown": "Failure-alert cooldown (minutes)",
+      "failureCooldownHint": "Minimum minutes between two failure-rate alerts for the same session."
     },
     "test": {
       "title": "Send a test email",
@@ -2316,7 +2373,8 @@
       "senderEmailRequired": "Enter the sender email address.",
       "senderEmailInvalid": "Enter a valid sender email address.",
       "appPasswordRequired": "Enter the app password for this mailbox.",
-      "logoUrlInvalid": "Enter a valid HTTPS logo URL, or leave it empty."
+      "logoUrlInvalid": "Enter a valid HTTPS logo URL, or leave it empty.",
+      "failureAlertRange": "Failure-alert values are out of range (threshold 1–100, window 5–1440, attempts 1–10000, cooldown 0–1440)."
     },
     "toasts": {
       "saved": "Email settings saved",

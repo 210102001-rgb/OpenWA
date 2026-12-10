@@ -422,6 +422,77 @@ export function EmailSettings() {
             <p className="es-hint">{t('emailSettings.form.cooldownHint')}</p>
           </div>
 
+          <div className="es-toggle-row">
+            <div className="es-toggle-info">
+              <span>{t('emailSettings.form.failureAlert')}</span>
+              <small>{t('emailSettings.form.failureAlertHint')}</small>
+            </div>
+            <label className="es-toggle-switch">
+              <input
+                type="checkbox"
+                checked={form.failureAlertEnabled}
+                onChange={event => patch({ failureAlertEnabled: event.target.checked })}
+                aria-label={t('emailSettings.form.failureAlert')}
+              />
+              <span className="es-toggle-slider"></span>
+            </label>
+          </div>
+
+          <div className="es-grid">
+            <div className="es-field narrow">
+              <label htmlFor="es-failure-threshold">{t('emailSettings.form.failureThreshold')}</label>
+              <input
+                id="es-failure-threshold"
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                value={form.failureAlertThresholdPercent}
+                onChange={event => patch({ failureAlertThresholdPercent: event.target.value })}
+              />
+              <p className="es-hint">{t('emailSettings.form.failureThresholdHint')}</p>
+            </div>
+            <div className="es-field narrow">
+              <label htmlFor="es-failure-window">{t('emailSettings.form.failureWindow')}</label>
+              <input
+                id="es-failure-window"
+                type="number"
+                min={5}
+                max={1440}
+                step={1}
+                value={form.failureAlertWindowMinutes}
+                onChange={event => patch({ failureAlertWindowMinutes: event.target.value })}
+              />
+              <p className="es-hint">{t('emailSettings.form.failureWindowHint')}</p>
+            </div>
+            <div className="es-field narrow">
+              <label htmlFor="es-failure-min-attempts">{t('emailSettings.form.failureMinAttempts')}</label>
+              <input
+                id="es-failure-min-attempts"
+                type="number"
+                min={1}
+                max={10000}
+                step={1}
+                value={form.failureAlertMinAttempts}
+                onChange={event => patch({ failureAlertMinAttempts: event.target.value })}
+              />
+              <p className="es-hint">{t('emailSettings.form.failureMinAttemptsHint')}</p>
+            </div>
+            <div className="es-field narrow">
+              <label htmlFor="es-failure-cooldown">{t('emailSettings.form.failureCooldown')}</label>
+              <input
+                id="es-failure-cooldown"
+                type="number"
+                min={0}
+                max={1440}
+                step={1}
+                value={form.failureAlertCooldownMinutes}
+                onChange={event => patch({ failureAlertCooldownMinutes: event.target.value })}
+              />
+              <p className="es-hint">{t('emailSettings.form.failureCooldownHint')}</p>
+            </div>
+          </div>
+
           <div className="es-field">
             <label htmlFor="es-logo-url">{t('emailSettings.form.logoUrl')}</label>
             <input

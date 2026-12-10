@@ -148,7 +148,51 @@
       "empty": "ఈ వ్యవధిలో సందేశ కార్యకలాపం లేదు.",
       "error": "సందేశ విశ్లేషణలను లోడ్ చేయలేకపోయాం. సర్వర్ లాగ్‌లను తనిఖీ చేయండి."
     },
-    "disconnectError": "సెషన్‌ను డిస్‌కనెక్ట్ చేయడం విఫలమైంది"
+    "disconnectError": "సెషన్‌ను డిస్‌కనెక్ట్ చేయడం విఫలమైంది",
+    "observability": {
+      "title": "పంపే పరిశీలన",
+      "periodLabel": "Observability period",
+      "period7d": "గత 7 రోజులు",
+      "period30d": "గత 30 రోజులు",
+      "error": "Couldn't load send observability. Check the server logs.",
+      "empty": "No send activity in this period yet.",
+      "latencyP50": "Send latency p50",
+      "latencyP95": "Send latency p95",
+      "latencySamples": "Samples",
+      "dailyTitle": "Sent / failed per day",
+      "sent": "పంపబడింది",
+      "failed": "విఫలమైంది",
+      "latencyTitle": "Send latency by session",
+      "failuresTitle": "Failures by category",
+      "noFailures": "No failed sends in this period.",
+      "healthTitle": "Session health",
+      "allSessions": "అన్ని సెషన్‌లు",
+      "uptimeMinutes": "{{count}} min",
+      "uptimeHours": "{{count}} h",
+      "uptimeDays": "{{count}} d",
+      "columns": {
+        "date": "Date",
+        "session": "Session",
+        "status": "Status",
+        "uptime": "Uptime",
+        "failureRate": "Failure rate",
+        "lastDisconnect": "Last disconnect",
+        "category": "Category",
+        "count": "Count"
+      },
+      "category": {
+        "not_registered": "Number not on WhatsApp",
+        "invalid_chat": "Invalid chat ID",
+        "session_forbidden": "Session forbidden/restricted",
+        "timeout": "Engine timeout",
+        "connection": "Connection lost",
+        "engine_5xx": "Engine 5xx",
+        "pacing_limited": "Pacing limit",
+        "blocked": "Blocked (policy)",
+        "send_failed": "Send failed",
+        "unknown": "Unknown (legacy)"
+      }
+    }
   },
   "sessionStatus": {
     "created": "కొత్తది",
@@ -809,7 +853,10 @@
     "downloadTemplateCsv": "ఉదాహరణను డౌన్‌లోడ్ చేయండి (CSV)",
     "spreadsheetHelp": "నిలువు వరుసలు: name, phone, var1, var2 — ఫోన్ అంతర్జాతీయ అంకెల్లో (ఉదా. 6281234567890). ఉదాహరణను నింపి, Google Sheetsకు అప్‌లోడ్ చేసి, «లింక్ ఉన్న ఎవరైనా»గా భాగస్వామ్యం చేసి, కింద లింక్‌ను అతికించండి. మీ సందేశంలోని name, var1, var2 ప్లేస్‌హోల్డర్లు ప్రతి గ్రహీత కోసం భర్తీ చేయబడతాయి.",
     "batchStatusStopped": "బ్యాచ్ స్థితి తనిఖీ ఆగిపోయింది: {{message}}",
-    "batchStatusTimeout": "బ్యాచ్ స్థితి తనిఖీ సమయం ముగిసింది. తాజా స్థితిని చూడటానికి పేజీని రిఫ్రెష్ చేయండి."
+    "batchStatusTimeout": "బ్యాచ్ స్థితి తనిఖీ సమయం ముగిసింది. తాజా స్థితిని చూడటానికి పేజీని రిఫ్రెష్ చేయండి.",
+    "activeBatchesTitle": "క్రియాశీల బ్యాచ్‌లు",
+    "activeBatchesEmpty": "No batches are sending right now. Batches interrupted by a restart resume automatically and appear here.",
+    "attempts": "ప్రయత్నాలు"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -2294,7 +2341,17 @@
       "fromNameOptionalHint": "ఐచ్ఛికం. \"OpenWA\"గా పంపడానికి ఖాళీగా వదిలేయండి.",
       "logoUrl": "లోగో URL (ఐచ్ఛికం)",
       "logoUrlPlaceholder": "ఉదా. https://example.com/goffi-beacon-logo.png",
-      "logoUrlHint": "హెచ్చరిక ఇమెయిల్‌లలో చూపించే లోగో యొక్క పబ్లిక్ HTTPS చిరునామా. అంతర్నిర్మిత లోగోను ఉపయోగించడానికి ఖాళీగా వదిలేయండి. హోస్ట్ చేసిన లోగో మెయిల్ యాప్‌లు (ఉదా. Gmail) లోగోను అటాచ్‌మెంట్‌గా చూపించకుండా చేస్తుంది."
+      "logoUrlHint": "హెచ్చరిక ఇమెయిల్‌లలో చూపించే లోగో యొక్క పబ్లిక్ HTTPS చిరునామా. అంతర్నిర్మిత లోగోను ఉపయోగించడానికి ఖాళీగా వదిలేయండి. హోస్ట్ చేసిన లోగో మెయిల్ యాప్‌లు (ఉదా. Gmail) లోగోను అటాచ్‌మెంట్‌గా చూపించకుండా చేస్తుంది.",
+      "failureAlert": "వైఫల్య రేటు హెచ్చరిక",
+      "failureAlertHint": "Email when a session's send failure rate reaches the threshold.",
+      "failureThreshold": "Failure threshold (%)",
+      "failureThresholdHint": "Alert when failed sends reach this percentage of attempts.",
+      "failureWindow": "Evaluation window (minutes)",
+      "failureWindowHint": "Trailing window the failure rate is measured over.",
+      "failureMinAttempts": "Minimum attempts",
+      "failureMinAttemptsHint": "A session needs at least this many attempts in the window before it can alert.",
+      "failureCooldown": "Failure-alert cooldown (minutes)",
+      "failureCooldownHint": "Minimum minutes between two failure-rate alerts for the same session."
     },
     "test": {
       "title": "పరీక్ష ఇమెయిల్ పంపు",
@@ -2316,7 +2373,8 @@
       "senderEmailRequired": "పంపినవారి ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
       "senderEmailInvalid": "చెల్లుబాటు అయ్యే పంపినవారి ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
       "appPasswordRequired": "ఈ మెయిల్‌బాక్స్ యాప్ పాస్‌వర్డ్‌ను నమోదు చేయండి.",
-      "logoUrlInvalid": "చెల్లుబాటు అయ్యే HTTPS లోగో URL ను నమోదు చేయండి లేదా ఖాళీగా వదిలేయండి."
+      "logoUrlInvalid": "చెల్లుబాటు అయ్యే HTTPS లోగో URL ను నమోదు చేయండి లేదా ఖాళీగా వదిలేయండి.",
+      "failureAlertRange": "Failure-alert values are out of range (threshold 1–100, window 5–1440, attempts 1–10000, cooldown 0–1440)."
     },
     "toasts": {
       "saved": "ఇమెయిల్ సెట్టింగ్‌లు సేవ్ చేయబడ్డాయి",
