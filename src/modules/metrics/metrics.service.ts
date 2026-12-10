@@ -103,6 +103,28 @@ export class MetricsService {
     lines.push('# TYPE openwa_messages_failed_total gauge');
     lines.push(`openwa_messages_failed_total ${overview.messages.failed}`);
 
+    // Send observability (7d window, memoized in StatsService): latency percentiles and
+    // the failure-category breakdown, so Prometheus alerting can key on the same numbers
+    // the dashboard panel shows. Families appear only when samples/failures exist.
+    const observability = await this.statsService.getSendObservability('7d');
+    const aggregateLatency = observability.latency[0];
+    if (aggregateLatency && aggregateLatency.samples > 0) {
+      lines.push('# HELP openwa_send_latency_ms Engine-call send latency percentiles over the last 7 days.');
+      lines.push('# TYPE openwa_send_latency_ms gauge');
+      if (aggregateLatency.p50Ms != null)
+        lines.push(`openwa_send_latency_ms{quantile="0.5"} ${aggregateLatency.p50Ms}`);
+      if (aggregateLatency.p95Ms != null)
+        lines.push(`openwa_send_latency_ms{quantile="0.95"} ${aggregateLatency.p95Ms}`);
+      lines.push(`openwa_send_latency_samples ${aggregateLatency.samples}`);
+    }
+    if (observability.failureBreakdown.length > 0) {
+      lines.push('# HELP openwa_send_failures_by_category Failed sends by category over the last 7 days.');
+      lines.push('# TYPE openwa_send_failures_by_category gauge');
+      for (const { category, count } of observability.failureBreakdown) {
+        lines.push(`openwa_send_failures_by_category{category="${this.escapeLabel(category)}"} ${count}`);
+      }
+    }
+
     lines.push(
       '# HELP openwa_webhook_delivery_failures_total Webhook deliveries that terminally failed (all retries exhausted) since process start.',
     );

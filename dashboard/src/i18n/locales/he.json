@@ -150,7 +150,51 @@
       "empty": "אין פעילות הודעות בתקופה זו.",
       "error": "לא ניתן לטעון את ניתוח ההודעות. בדקו את יומני השרת."
     },
-    "disconnectError": "ניתוק ההפעלה נכשל"
+    "disconnectError": "ניתוק ההפעלה נכשל",
+    "observability": {
+      "title": "תצפית שליחה",
+      "periodLabel": "Observability period",
+      "period7d": "7 הימים האחרונים",
+      "period30d": "30 הימים האחרונים",
+      "error": "Couldn't load send observability. Check the server logs.",
+      "empty": "No send activity in this period yet.",
+      "latencyP50": "Send latency p50",
+      "latencyP95": "Send latency p95",
+      "latencySamples": "Samples",
+      "dailyTitle": "Sent / failed per day",
+      "sent": "נשלחו",
+      "failed": "נכשלו",
+      "latencyTitle": "Send latency by session",
+      "failuresTitle": "Failures by category",
+      "noFailures": "No failed sends in this period.",
+      "healthTitle": "Session health",
+      "allSessions": "כל ההפעלות",
+      "uptimeMinutes": "{{count}} min",
+      "uptimeHours": "{{count}} h",
+      "uptimeDays": "{{count}} d",
+      "columns": {
+        "date": "Date",
+        "session": "Session",
+        "status": "Status",
+        "uptime": "Uptime",
+        "failureRate": "Failure rate",
+        "lastDisconnect": "Last disconnect",
+        "category": "Category",
+        "count": "Count"
+      },
+      "category": {
+        "not_registered": "Number not on WhatsApp",
+        "invalid_chat": "Invalid chat ID",
+        "session_forbidden": "Session forbidden/restricted",
+        "timeout": "Engine timeout",
+        "connection": "Connection lost",
+        "engine_5xx": "Engine 5xx",
+        "pacing_limited": "Pacing limit",
+        "blocked": "Blocked (policy)",
+        "send_failed": "Send failed",
+        "unknown": "Unknown (legacy)"
+      }
+    }
   },
   "sessionStatus": {
     "created": "חדש",
@@ -819,7 +863,10 @@
     "downloadTemplateCsv": "הורדת דוגמה (CSV)",
     "spreadsheetHelp": "עמודות: name, phone, var1, var2 — טלפון בספרות בינלאומיות (למשל 6281234567890). מלאו את הדוגמה, העלו אותה ל-Google Sheets, שתפו אותה כ«כל מי שיש לו את הקישור» והדביקו את הקישור למטה. מצייני המיקום name, var1 ו-var2 בהודעה שלכם מוחלפים עבור כל נמען.",
     "batchStatusStopped": "בדיקת מצב האצווה הופסקה: {{message}}",
-    "batchStatusTimeout": "בדיקת מצב האצווה פגה. רענן את הדף כדי לראות את המצב האחרון."
+    "batchStatusTimeout": "בדיקת מצב האצווה פגה. רענן את הדף כדי לראות את המצב האחרון.",
+    "activeBatchesTitle": "אצוות פעילות",
+    "activeBatchesEmpty": "No batches are sending right now. Batches interrupted by a restart resume automatically and appear here.",
+    "attempts": "ניסיונות"
   },
   "phonebook": {
     "title": "Phonebook",
@@ -2310,7 +2357,17 @@
       "fromNameOptionalHint": "אופציונלי. השאירו ריק כדי לשלוח בשם \"OpenWA\".",
       "logoUrl": "כתובת URL של לוגו (אופציונלי)",
       "logoUrlPlaceholder": "לדוגמה https://example.com/goffi-beacon-logo.png",
-      "logoUrlHint": "כתובת HTTPS ציבורית של הלוגו המוצג בהודעות התראה. השאירו ריק כדי להשתמש בלוגו המובנה. לוגו מתארח מונע מאפליקציות דואר (למשל Gmail) להציג את הלוגו כקובץ מצורף."
+      "logoUrlHint": "כתובת HTTPS ציבורית של הלוגו המוצג בהודעות התראה. השאירו ריק כדי להשתמש בלוגו המובנה. לוגו מתארח מונע מאפליקציות דואר (למשל Gmail) להציג את הלוגו כקובץ מצורף.",
+      "failureAlert": "התראת שיעור כשל",
+      "failureAlertHint": "Email when a session's send failure rate reaches the threshold.",
+      "failureThreshold": "Failure threshold (%)",
+      "failureThresholdHint": "Alert when failed sends reach this percentage of attempts.",
+      "failureWindow": "Evaluation window (minutes)",
+      "failureWindowHint": "Trailing window the failure rate is measured over.",
+      "failureMinAttempts": "Minimum attempts",
+      "failureMinAttemptsHint": "A session needs at least this many attempts in the window before it can alert.",
+      "failureCooldown": "Failure-alert cooldown (minutes)",
+      "failureCooldownHint": "Minimum minutes between two failure-rate alerts for the same session."
     },
     "test": {
       "title": "שלח דוא״ל בדיקה",
@@ -2332,7 +2389,8 @@
       "senderEmailRequired": "הזינו את כתובת הדוא\"ל של השולח.",
       "senderEmailInvalid": "הזינו כתובת דוא\"ל תקפה של השולח.",
       "appPasswordRequired": "הזינו את סיסמת האפליקציה של תיבה זו.",
-      "logoUrlInvalid": "הזינו כתובת URL תקפה של לוגו ב-HTTPS או השאירו ריק."
+      "logoUrlInvalid": "הזינו כתובת URL תקפה של לוגו ב-HTTPS או השאירו ריק.",
+      "failureAlertRange": "Failure-alert values are out of range (threshold 1–100, window 5–1440, attempts 1–10000, cooldown 0–1440)."
     },
     "toasts": {
       "saved": "הגדרות הדוא״ל נשמרו",

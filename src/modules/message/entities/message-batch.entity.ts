@@ -27,6 +27,10 @@ export interface BatchMessageResult {
     message: string;
   };
   sentAt?: Date;
+  /** Engine attempts spent on this recipient (durable-queue retries). Absent on pre-queue rows. */
+  attempts?: number;
+  /** Duration of the successful engine call (ms), when sent. */
+  durationMs?: number;
 }
 
 export interface BatchProgress {
@@ -35,6 +39,8 @@ export interface BatchProgress {
   failed: number;
   pending: number;
   cancelled: number;
+  /** Total engine attempts across all recipients (retries included). Absent on pre-queue rows. */
+  attempts?: number;
 }
 
 @Entity('message_batches')
@@ -112,4 +118,23 @@ export class MessageBatch {
 
   @Column({ name: 'completed_at', type: dateColumnType(), nullable: true, transformer: DateTransformer })
   completedAt!: Date | null;
+
+  /**
+   * Why a batch was failed without running to completion (e.g. its session was deleted before
+   * a restart-resume could continue it). Null for batches that ran normally.
+   */
+  @Column({ name: 'failure_reason', type: 'text', nullable: true })
+  failureReason!: string | null;
+
+  /**
+   * Durable-queue driver claim: the token of the process currently driving this batch, taken
+   * with a conditional UPDATE (PENDING, or PROCESSING with a null/stale claim) so two
+   * processes/ticks never drive the same batch at once. Refreshed on every progress save;
+   * cleared at the terminal write. Null while unclaimed.
+   */
+  @Column({ name: 'claim_token', type: 'varchar', nullable: true })
+  claimToken!: string | null;
+
+  @Column({ name: 'claimed_at', type: dateColumnType(), nullable: true, transformer: DateTransformer })
+  claimedAt!: Date | null;
 }

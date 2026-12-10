@@ -1,0 +1,143 @@
+/* Send observability panel — scoped under .send-observability. */
+.send-observability {
+  margin-bottom: 2rem;
+}
+
+.send-observability .obs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.send-observability .obs-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-primary);
+}
+
+.send-observability .obs-title h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.send-observability .obs-empty {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.send-observability .obs-empty.small {
+  padding: 1rem;
+  border: none;
+}
+
+.send-observability .obs-latency-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.send-observability .obs-latency-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.send-observability .obs-latency-label {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.send-observability .obs-latency-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.send-observability .obs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.send-observability .obs-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem;
+  min-width: 0;
+}
+
+.send-observability .obs-wide {
+  grid-column: 1 / -1;
+}
+
+.send-observability .obs-card h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 1rem;
+}
+
+/* Normal table, horizontally scrollable on narrow screens. */
+.send-observability .obs-table-wrap {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+
+.send-observability .obs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.send-observability .obs-table th {
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: 600;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.send-observability .obs-table td {
+  color: var(--text-primary);
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.send-observability .obs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.send-observability .obs-failure-bar {
+  display: block;
+  height: 8px;
+  min-width: 4px;
+  border-radius: 4px;
+  background: #e32127;
+}
+
+@media (max-width: 768px) {
+  .send-observability .obs-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .send-observability .obs-latency-cards {
+    grid-template-columns: 1fr;
+  }
+}

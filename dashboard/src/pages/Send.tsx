@@ -88,6 +88,19 @@ interface ScheduledRow {
   scheduleWindowMinutes: number;
 }
 
+interface ActiveBatchRow {
+  sessionId: string;
+  sessionName: string;
+  batchId: string;
+  status: string;
+  total: number;
+  sent: number;
+  failed: number;
+  pending: number;
+  attempts: number;
+  failureReason: string | null;
+}
+
 type TemplateOption = MessageTemplate & { sessionName: string };
 
 const TERMINAL_BATCH_STATUSES = new Set(['completed', 'failed', 'cancelled']);
@@ -284,6 +297,42 @@ export function Send() {
     });
     return rows.sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
   }, [scheduledQueries, sessions]);
+
+  // Durable-queue progress: active (pending/processing) batches are fetched from the
+  // API on mount and polled, so progress survives a page refresh and an instance
+  // restart — the batch resumes server-side and this panel keeps showing it.
+  const activeBatchQueries = useQueries({
+    queries: sessions.map(session => ({
+      queryKey: queryKeys.activeBatches(session.id),
+      queryFn: () => messageApi.listBatches(session.id, { limit: 50 }),
+      staleTime: 2_000,
+      refetchInterval: 3_000,
+    })),
+  });
+
+  const activeBatchRows = useMemo<ActiveBatchRow[]>(() => {
+    const rows: ActiveBatchRow[] = [];
+    activeBatchQueries.forEach((query, index) => {
+      const session = sessions[index];
+      if (!session) return;
+      for (const batch of query.data ?? []) {
+        if (batch.status !== 'pending' && batch.status !== 'processing') continue;
+        rows.push({
+          sessionId: session.id,
+          sessionName: session.name,
+          batchId: batch.batchId,
+          status: batch.status,
+          total: batch.progress?.total ?? batch.totalMessages,
+          sent: batch.progress?.sent ?? 0,
+          failed: batch.progress?.failed ?? 0,
+          pending: batch.remaining ?? batch.progress?.pending ?? 0,
+          attempts: batch.progress?.attempts ?? 0,
+          failureReason: batch.failureReason ?? null,
+        });
+      }
+    });
+    return rows;
+  }, [activeBatchQueries, sessions]);
 
   const parsedInput = useMemo(() => parsePipeTargets(inputText), [inputText]);
   const sessionNameById = useMemo(() => new Map(sessions.map(session => [session.id, session.name])), [sessions]);
@@ -2066,6 +2115,66 @@ export function Send() {
           )}
         </section>
       )}
+
+      <section className="send-card">
+        <div className="send-card-header">
+          <h2>
+            <Play size={18} /> {t('send.activeBatchesTitle')}
+          </h2>
+          <span>{activeBatchRows.length}</span>
+        </div>
+        {activeBatchRows.length === 0 ? (
+          <p className="send-hint">{t('send.activeBatchesEmpty')}</p>
+        ) : (
+          <div className="send-table-wrap">
+            <table className="send-table">
+              <thead>
+                <tr>
+                  <th>{t('send.session')}</th>
+                  <th>{t('send.batch')}</th>
+                  <th>{t('send.status')}</th>
+                  <th>{t('send.progressTitle')}</th>
+                  <th>{t('send.attempts')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeBatchRows.map(row => {
+                  const done = row.sent + row.failed;
+                  const percent = row.total > 0 ? Math.round((done / row.total) * 100) : 0;
+                  return (
+                    <tr key={`${row.sessionId}-${row.batchId}`}>
+                      <td>{row.sessionName}</td>
+                      <td className="send-mono" title={row.batchId}>
+                        {row.batchId.slice(0, 8)}
+                      </td>
+                      <td>
+                        <span className={`send-badge ${row.status}`}>
+                          {t(`send.batchStatus.${row.status}`, { defaultValue: row.status })}
+                        </span>
+                        {row.failureReason && <span className="send-subtext">{row.failureReason}</span>}
+                      </td>
+                      <td>
+                        <div className="send-progress" aria-hidden="true">
+                          <span style={{ width: `${percent}%` }} />
+                        </div>
+                        <span className="send-subtext">
+                          {t('send.progress', {
+                            sent: row.sent,
+                            total: row.total,
+                            failed: row.failed,
+                            pending: row.pending,
+                          })}
+                        </span>
+                      </td>
+                      <td>{row.attempts}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="send-card">
         <div className="send-card-header">

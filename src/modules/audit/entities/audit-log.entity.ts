@@ -79,6 +79,8 @@ export enum AuditAction {
   EMAIL_TEST_FAILED = 'email_test_failed',
   SESSION_DISCONNECT_ALERT_SENT = 'session_disconnect_alert_sent',
   SESSION_DISCONNECT_ALERT_FAILED = 'session_disconnect_alert_failed',
+  SESSION_FAILURE_RATE_ALERT_SENT = 'session_failure_rate_alert_sent',
+  SESSION_FAILURE_RATE_ALERT_FAILED = 'session_failure_rate_alert_failed',
 }
 
 export enum AuditSeverity {

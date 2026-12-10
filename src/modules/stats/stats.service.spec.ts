@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { StatsService, timeSeriesTimestampSql, hourBucketSql, maxCreatedAtSql } from './stats.service';
+import { StatsService, percentile, timeSeriesTimestampSql, hourBucketSql, maxCreatedAtSql } from './stats.service';
 import { Session, SessionStatus } from '../session/entities/session.entity';
 import { Message, MessageDirection, MessageStatus } from '../message/entities/message.entity';
 
@@ -417,6 +417,97 @@ describe('StatsService overview active definition', () => {
       expect(overview.sessions.total).toBe(3);
       expect(overview.sessions.active).toBe(1);
       expect(overview.sessions.byStatus[SessionStatus.QR_READY]).toBe(1);
+    } finally {
+      await ds.destroy();
+    }
+  });
+});
+
+describe('StatsService.getSendObservability', () => {
+  it('percentile uses nearest-rank and nulls on empty samples', () => {
+    expect(percentile([], 50)).toBeNull();
+    expect(percentile([100, 200, 300, 400], 50)).toBe(200);
+    expect(percentile([100, 200, 300, 400], 95)).toBe(400);
+    expect(percentile([42], 95)).toBe(42);
+  });
+
+  it('aggregates daily sends, latency, failure categories, and session health from stored rows', async () => {
+    const ds = new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [Session, Message],
+      synchronize: true,
+    });
+    await ds.initialize();
+    try {
+      const sessions = ds.getRepository(Session);
+      const connectedAt = new Date(Date.now() - 3600_000);
+      await sessions.save(
+        sessions.create({ id: 's1', name: 'toko-utama', status: SessionStatus.READY, config: {}, connectedAt }),
+      );
+      await sessions.save(
+        sessions.create({
+          id: 's2',
+          name: 'toko-cabang',
+          status: SessionStatus.DISCONNECTED,
+          config: {},
+          lastDisconnectReason: 'logged out',
+        }),
+      );
+      const messages = ds.getRepository(Message);
+      const seed = (over: Partial<Message>) =>
+        messages.save(
+          messages.create({
+            sessionId: 's1',
+            chatId: 'c1',
+            from: 'a',
+            to: 'b',
+            type: 'text',
+            direction: MessageDirection.OUTGOING,
+            status: MessageStatus.SENT,
+            ...over,
+          }),
+        );
+      await seed({ sendDurationMs: 100 });
+      await seed({ sendDurationMs: 300 });
+      await seed({ status: MessageStatus.DELIVERED, sendDurationMs: 200 });
+      await seed({ status: MessageStatus.FAILED, errorCode: 'ENGINE_TIMEOUT', lastError: 'timed out' });
+      await seed({ status: MessageStatus.FAILED, errorCode: 'NOT_REGISTERED' });
+      await seed({ status: MessageStatus.FAILED }); // legacy row: no stored code
+      await seed({ sessionId: 's2', status: MessageStatus.FAILED, errorCode: 'ENGINE_TIMEOUT' });
+      await seed({ direction: MessageDirection.INCOMING }); // excluded from send stats
+
+      const service = new StatsService(
+        ds.getRepository(Session),
+        ds.getRepository(Message),
+        { setSessionsStats: jest.fn() } as never,
+        { get: () => 0 } as never,
+      );
+      const obs = await service.getSendObservability('7d');
+
+      expect(obs.period).toBe('7d');
+      const s1Day = obs.dailyBySession.find(d => d.sessionId === 's1');
+      expect(s1Day).toMatchObject({ sessionName: 'toko-utama', sent: 3, failed: 3 });
+      expect(obs.dailyBySession.find(d => d.sessionId === 's2')).toMatchObject({ sent: 0, failed: 1 });
+
+      expect(obs.latency[0]).toMatchObject({ sessionId: null, samples: 3, p50Ms: 200, p95Ms: 300 });
+      expect(obs.latency.find(l => l.sessionId === 's1')).toMatchObject({ samples: 3, p50Ms: 200 });
+
+      expect(obs.failureBreakdown).toEqual(
+        expect.arrayContaining([
+          { category: 'timeout', count: 2 },
+          { category: 'not_registered', count: 1 },
+          { category: 'unknown', count: 1 },
+        ]),
+      );
+
+      const health1 = obs.sessionHealth.find(h => h.sessionId === 's1');
+      expect(health1?.status).toBe('ready');
+      expect(health1?.uptimeSeconds).toBeGreaterThanOrEqual(3590);
+      expect(health1).toMatchObject({ sent: 3, failed: 3, failurePercent: 50 });
+      const health2 = obs.sessionHealth.find(h => h.sessionId === 's2');
+      expect(health2?.uptimeSeconds).toBeNull(); // not READY: no fabricated uptime
+      expect(health2?.lastDisconnectReason).toBe('logged out');
     } finally {
       await ds.destroy();
     }

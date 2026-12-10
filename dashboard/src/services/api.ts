@@ -378,6 +378,8 @@ export interface BatchProgress {
   failed: number;
   pending: number;
   cancelled: number;
+  /** Total engine attempts across recipients (durable-queue retries included). */
+  attempts?: number;
 }
 
 export interface BatchMessageResult {
@@ -386,6 +388,10 @@ export interface BatchMessageResult {
   messageId?: string;
   error?: { code: string; message: string };
   sentAt?: string;
+  /** Engine attempts spent on this recipient (retries included). */
+  attempts?: number;
+  /** Duration of the successful engine call (ms). */
+  durationMs?: number;
 }
 
 /** GET batch/:batchId shape; the cancel endpoint returns the same minus results/timestamps. */
@@ -393,6 +399,12 @@ export interface BatchStatusResponse {
   batchId: string;
   status: BatchStatus;
   progress: BatchProgress;
+  /** Recipients still to attempt (durable queue). */
+  remaining?: number;
+  /** Resume cursor: index of the next recipient to attempt. */
+  currentIndex?: number;
+  /** Why a batch could not resume (e.g. its session was deleted); null otherwise. */
+  failureReason?: string | null;
   results?: BatchMessageResult[];
   /** ISO start time for a scheduled batch (Fonnte schedule); null for immediate sends. */
   scheduledAt?: string | null;
@@ -408,6 +420,9 @@ export interface BatchSummary {
   status: BatchStatus;
   totalMessages: number;
   progress: BatchProgress;
+  remaining?: number;
+  currentIndex?: number;
+  failureReason?: string | null;
   scheduledAt: string | null;
   scheduleWindowMinutes: number;
   createdAt: string;
@@ -1445,9 +1460,55 @@ export interface MessageStats {
   topChats: Array<{ chatId: string; chatName?: string | null; messageCount: number }>;
 }
 
+export type ObservabilityPeriod = '7d' | '30d';
+
+export interface DailySessionSend {
+  date: string;
+  sessionId: string;
+  sessionName: string;
+  sent: number;
+  failed: number;
+}
+
+export interface SendLatency {
+  sessionId: string | null;
+  sessionName: string;
+  samples: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+}
+
+export interface FailureBreakdownEntry {
+  category: string;
+  count: number;
+}
+
+export interface SessionHealth {
+  sessionId: string;
+  name: string;
+  status: string;
+  connectedAt: string | null;
+  uptimeSeconds: number | null;
+  lastDisconnectReason: string | null;
+  sent: number;
+  failed: number;
+  failurePercent: number;
+}
+
+export interface SendObservability {
+  period: ObservabilityPeriod;
+  since: string;
+  dailyBySession: DailySessionSend[];
+  latency: SendLatency[];
+  failureBreakdown: FailureBreakdownEntry[];
+  sessionHealth: SessionHealth[];
+}
+
 export const statsApi = {
   getOverview: () => request<OverviewStats>('/stats/overview'),
   getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${period}`),
+  getSendObservability: (period: ObservabilityPeriod) =>
+    request<SendObservability>(`/stats/send-observability?period=${period}`),
 };
 
 // =============================================================================
@@ -1538,6 +1599,12 @@ export interface EmailSettings {
    * logo, then an inline CID image. Optional only because a dashboard can be
    * served by a gateway that predates the field. */
   logoUrl?: string | null;
+  /** Send failure-rate alert settings (optional: older gateways predate them). */
+  failureAlertEnabled?: boolean;
+  failureAlertThresholdPercent?: number;
+  failureAlertWindowMinutes?: number;
+  failureAlertMinAttempts?: number;
+  failureAlertCooldownMinutes?: number;
   /** Field names an environment variable (SMTP_* / EMAIL_ENABLED) currently overrides;
    * stored values for these stay shadowed until the variable is removed. Optional only
    * because a dashboard can be served by a gateway that predates the field. */
@@ -1562,6 +1629,11 @@ export interface EmailSettingsPayload {
   alertCooldownMinutes?: number;
   /** Hosted HTTPS logo URL; null clears it back to the dashboard/CID fallback. */
   logoUrl?: string | null;
+  failureAlertEnabled?: boolean;
+  failureAlertThresholdPercent?: number;
+  failureAlertWindowMinutes?: number;
+  failureAlertMinAttempts?: number;
+  failureAlertCooldownMinutes?: number;
 }
 
 export interface EmailTestResult {

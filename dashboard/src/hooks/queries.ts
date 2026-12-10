@@ -28,6 +28,7 @@ import {
   type WebhookFilters,
   type TemplatePayload,
   type StatsPeriod,
+  type ObservabilityPeriod,
   type CreateInstanceInput,
   type UpdateInstanceInput,
   type User,
@@ -76,6 +77,7 @@ export const queryKeys = {
   currentEngine: ['engines', 'current'] as const,
   statsOverview: ['stats', 'overview'] as const,
   statsMessages: (period: string) => ['stats', 'messages', period] as const,
+  statsObservability: (period: string) => ['stats', 'send-observability', period] as const,
   messageHistory: (sessionId: string, params: Record<string, unknown>) =>
     ['messageHistory', sessionId, params] as const,
   phonebookGroups: ['phonebook', 'groups'] as const,
@@ -84,6 +86,7 @@ export const queryKeys = {
   pollTemplates: ['pollTemplates'] as const,
   recurringSchedules: ['recurringSchedules'] as const,
   scheduledBatches: (sessionId: string) => ['sessions', sessionId, 'batches', 'scheduled'] as const,
+  activeBatches: (sessionId: string) => ['sessions', sessionId, 'batches', 'active'] as const,
   submissions: (sessionId?: string) => ['submissions', sessionId ?? 'all'] as const,
   submissionResponses: (formId: string, page: number, limit: number) =>
     ['submissions', formId, 'responses', { page, limit }] as const,
@@ -376,6 +379,15 @@ export function useStatsOverviewQuery() {
   return useQuery({
     queryKey: queryKeys.statsOverview,
     queryFn: statsApi.getOverview,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useSendObservabilityQuery(period: ObservabilityPeriod) {
+  return useQuery({
+    queryKey: queryKeys.statsObservability(period),
+    queryFn: () => statsApi.getSendObservability(period),
     staleTime: 30_000,
     retry: false,
   });

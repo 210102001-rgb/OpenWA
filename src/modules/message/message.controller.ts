@@ -1736,6 +1736,10 @@ export class MessageController {
       status: batch.status,
       totalMessages: batch.messages.length,
       progress: batch.progress,
+      // Durable-queue view: recipients still to attempt and why a batch could not resume.
+      remaining: batch.progress?.pending ?? 0,
+      currentIndex: batch.currentIndex,
+      failureReason: batch.failureReason ?? null,
       scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
       scheduleWindowMinutes: batch.scheduleWindowMinutes ?? 0,
       createdAt: batch.createdAt,
@@ -1774,6 +1778,11 @@ export class MessageController {
       batchId: batch.batchId,
       status: batch.status,
       progress: batch.progress,
+      // Durable-queue view: recipients still to attempt, the resume cursor, per-recipient
+      // attempts inside results, and why a batch could not resume (failureReason).
+      remaining: batch.progress?.pending ?? 0,
+      currentIndex: batch.currentIndex,
+      failureReason: batch.failureReason ?? null,
       results: batch.results,
       scheduledAt: batch.scheduleAt ? batch.scheduleAt.toISOString() : null,
       scheduleWindowMinutes: batch.scheduleWindowMinutes ?? 0,
