@@ -109,3 +109,30 @@
   background: var(--bg-light);
   color: var(--text-secondary);
 }
+
+.toast-hint {
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  margin-top: 0.375rem;
+  line-height: 1.5;
+}
+
+.toast-technical {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.toast-technical summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.toast-technical-body {
+  margin-top: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+}

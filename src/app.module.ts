@@ -1,4 +1,6 @@
 import { Module, DynamicModule, Type } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { FriendlyExceptionFilter } from './common/errors/friendly-exception.filter';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
@@ -55,6 +57,7 @@ import { DeviceSettingsModule } from './modules/device-settings/device-settings.
 import { AiModule } from './modules/ai/ai.module';
 import { FlowModule } from './modules/flow/flow.module';
 import { MailModule } from './modules/mail/mail.module';
+import { OnboardingModule } from './modules/onboarding/onboarding.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -160,6 +163,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/ai/**/*.entity{.ts,.js}',
             __dirname + '/modules/flow/**/*.entity{.ts,.js}',
             __dirname + '/modules/mail/**/*.entity{.ts,.js}',
+            __dirname + '/modules/onboarding/**/*.entity{.ts,.js}',
             // Poll templates are main-owned; named explicitly because the template module's
             // other entity (text templates) belongs to the data connection below.
             __dirname + '/modules/template/entities/poll-template.entity{.ts,.js}',
@@ -353,6 +357,12 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     AiModule, // Fase 4 AI reply (provider config, knowledge base, answering pipeline)
     FlowModule, // Fase 4 flow engine (visual node-graph automations)
     MailModule, // Notification email: SMTP sys_pref + session-disconnect alerts
+    OnboardingModule, // Guided first-setup checklist progress (per-owner, live-derived step states)
+  ],
+  providers: [
+    // Decorates known failures with friendlyMessage/hint/errorCode (see friendly-errors.ts);
+    // status codes and the {message,error,statusCode} body are preserved exactly.
+    { provide: APP_FILTER, useClass: FriendlyExceptionFilter },
   ],
 })
 export class AppModule {}

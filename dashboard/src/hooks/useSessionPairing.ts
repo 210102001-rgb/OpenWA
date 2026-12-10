@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sessionApi, type Session } from '../services/api';
 import { isValidPairingPhone } from '../utils/sessionForm';
+import { friendlyErrorFrom, type FriendlyErrorInfo } from '../utils/friendlyError';
 import {
   getQrModalView,
   QR_CONNECTED_AUTO_CLOSE_MS,
@@ -32,9 +33,9 @@ export interface SessionPairing {
   phoneNumber: string;
   pairingCode: string | null;
   requestingPairing: boolean;
-  pairingError: string | null;
+  pairingError: FriendlyErrorInfo | null;
   retryingQr: boolean;
-  qrRetryError: string | null;
+  qrRetryError: FriendlyErrorInfo | null;
   setPhoneNumber: (value: string) => void;
   selectPairingTab: (mode: boolean) => void;
   handleChangeNumber: () => void;
@@ -72,12 +73,12 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
   const [phoneNumber, setPhoneNumber] = useState('');
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [requestingPairing, setRequestingPairing] = useState(false);
-  const [pairingError, setPairingError] = useState<string | null>(null);
+  const [pairingError, setPairingError] = useState<FriendlyErrorInfo | null>(null);
   // Milliseconds spent waiting for a QR in the current open/retry episode. Only the timeout
   // threshold matters, so this jumps straight to QR_WAIT_TIMEOUT_MS when the budget expires.
   const [qrWaitMs, setQrWaitMs] = useState(0);
   const [retryingQr, setRetryingQr] = useState(false);
-  const [qrRetryError, setQrRetryError] = useState<string | null>(null);
+  const [qrRetryError, setQrRetryError] = useState<FriendlyErrorInfo | null>(null);
 
   const qrRefreshInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const currentSessionName = useRef<string>('');
@@ -181,7 +182,9 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     if (requestingPairing) return;
     if (!qrData || !phoneNumber.trim()) return;
     if (!isValidPairingPhone(phoneNumber)) {
-      setPairingError(t('sessions.pairing.invalidPhone'));
+      setPairingError(
+        friendlyErrorFrom(new Error(t('sessions.pairing.invalidPhone')), t('sessions.pairing.invalidPhone')),
+      );
       return;
     }
     try {
@@ -190,7 +193,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
       const res = await sessionApi.requestPairingCode(qrData.sessionId, phoneNumber.trim());
       setPairingCode(res.pairingCode);
     } catch (err) {
-      setPairingError(err instanceof Error ? err.message : t('common.errorGeneric'));
+      setPairingError(friendlyErrorFrom(err, t('common.errorGeneric')));
     } finally {
       setRequestingPairing(false);
     }
@@ -265,7 +268,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
       const fresh = await reloadSessions().catch(() => [] as Session[]);
       const session = fresh.find(s => s.id === qrData.sessionId);
       if (session && (session.status === 'ready' || (await fetchQrIfReady(session)))) return;
-      setQrRetryError(err instanceof Error ? err.message : t('common.errorGeneric'));
+      setQrRetryError(friendlyErrorFrom(err, t('common.errorGeneric')));
     } finally {
       setRetryingQr(false);
     }

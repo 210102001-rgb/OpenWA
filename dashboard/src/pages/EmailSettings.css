@@ -379,3 +379,9 @@
     justify-content: center;
   }
 }
+
+.email-settings-page .es-test-failed-label {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}

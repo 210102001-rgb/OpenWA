@@ -46,7 +46,8 @@
     "realtimeDisconnected": "انقطع الاتصال الفوري. توقفت التحديثات المباشرة — أعد الاتصال للاستئناف.",
     "reconnect": "إعادة الاتصال",
     "sessionsLoadError": "تعذر تحميل الجلسات.",
-    "dataLoadError": "تعذر تحميل هذه البيانات."
+    "dataLoadError": "تعذر تحميل هذه البيانات.",
+    "technicalDetail": "التفاصيل التقنية"
   },
   "theme": {
     "light": "فاتح",
@@ -79,7 +80,8 @@
     "rotator": "Rotator",
     "flow": "Flow",
     "ai": "AI Reply",
-    "emailSettings": "إعدادات البريد الإلكتروني"
+    "emailSettings": "إعدادات البريد الإلكتروني",
+    "onboarding": "دليل الإعداد"
   },
   "errorBoundary": {
     "title": "حدث خطأ ما",
@@ -175,7 +177,11 @@
     },
     "empty": {
       "title": "لم يتم العثور على جلسات",
-      "description": "أنشئ جلسة جديدة للبدء"
+      "description": "أنشئ جلسة جديدة للبدء",
+      "guidedTitle": "لا جلسات WhatsApp بعد",
+      "guidedDescription": "الجلسة هي رقم WhatsApp واحد متصل. اتبع دليل الإعداد أو أنشئ جلسة مباشرة.",
+      "wizardCta": "فتح دليل الإعداد",
+      "createCta": "إنشاء جلسة"
     },
     "create": {
       "title": "إنشاء جلسة جديدة",
@@ -296,7 +302,8 @@
     },
     "start": {
       "teardownPendingTitle": "بدء الجلسة",
-      "teardownPending": "لا يزال تفكيك بيانات الاعتماد لهذه الجلسة قيد التسوية. انتظر لحظة وحاول مرة أخرى."
+      "teardownPending": "لا يزال تفكيك بيانات الاعتماد لهذه الجلسة قيد التسوية. انتظر لحظة وحاول مرة أخرى.",
+      "errorTitle": "تعذر بدء الجلسة"
     },
     "restriction": {
       "reachout_timelock": "المحادثات الجديدة محظورة",
@@ -792,7 +799,8 @@
       "recurringUpdated": "Recurring schedule updated",
       "recurringDeleted": "Recurring schedule deleted",
       "actionFailed": "Action failed: {{message}}",
-      "templateDownloaded": "تم تنزيل القالب"
+      "templateDownloaded": "تم تنزيل القالب",
+      "actionFailedTitle": "فشل الإجراء"
     },
     "targetCount": "Targets",
     "followUp": "Follow Up",
@@ -876,7 +884,9 @@
       "waImportHint": "يستورد جهات اتصال دفتر العناوين من الجلسة المتصلة المختارة فقط. تُتخطى جهات الاتصال الموجودة في دفتر الهاتف ولا تُستبدل أبدًا، وتُميَّز جهات الاتصال الجديدة بجلسة مصدرها.",
       "waImportSubmit": "استيراد جهات الاتصال",
       "waImportNoSession": "لا توجد جلسة متصلة متاحة. اتصل بجلسة أولًا.",
-      "waImportResult": "تم الاستيراد من {{session}}: أُنشئ {{created}} وتُخطي {{skipped}} من أصل {{total}} جهة اتصال."
+      "waImportResult": "تم الاستيراد من {{session}}: أُنشئ {{created}} وتُخطي {{skipped}} من أصل {{total}} جهة اتصال.",
+      "emptyTitle": "لا جهات اتصال بعد",
+      "emptyGuided": "استورد جهات الاتصال من جدول بيانات (القالب في نافذة الاستيراد) أو مباشرة من جلسة WhatsApp متصلة."
     },
     "group": {
       "addTitle": "Add Group",
@@ -890,7 +900,9 @@
       "empty": "No groups found",
       "nameRequired": "Enter a group name",
       "deleteTitle": "Delete Group",
-      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped."
+      "deleteConfirm": "Delete group \"{{name}}\"? Its contacts will become ungrouped.",
+      "emptyTitle": "لا مجموعات بعد",
+      "emptyGuided": "تجمع المجموعات جهات الاتصال للإرسال الجماعي. أنشئ أول مجموعة بالنموذج أعلاه."
     },
     "waGroup": {
       "session": "Session",
@@ -2194,7 +2206,8 @@
       "tagsPlaceholder": "harga, pengiriman",
       "title": "Knowledge Base",
       "titlePlaceholder": "e.g. Price list",
-      "updated": "Updated"
+      "updated": "Updated",
+      "emptyTitle": "لا معرفة بعد"
     },
     "logs": {
       "empty": "No AI usage yet. Runs appear here after AI replies or test runs.",
@@ -2243,7 +2256,8 @@
       "knowledgeCreated": "Knowledge entry created",
       "knowledgeDeleted": "Knowledge entry deleted",
       "knowledgeImported": "Knowledge imported",
-      "knowledgeUpdated": "Knowledge entry updated"
+      "knowledgeUpdated": "Knowledge entry updated",
+      "actionFailedTitle": "فشل الإجراء"
     }
   },
   "emailSettings": {
@@ -2324,7 +2338,85 @@
     },
     "toasts": {
       "saved": "تم حفظ إعدادات البريد الإلكتروني",
-      "actionFailed": "فشل الإجراء: {{message}}"
+      "actionFailed": "فشل الإجراء: {{message}}",
+      "actionFailedTitle": "فشل الإجراء"
+    }
+  },
+  "onboarding": {
+    "title": "دليل الإعداد",
+    "subtitle": "أربع خطوات قصيرة لبوابة WhatsApp تعمل",
+    "dismiss": "إغلاق الدليل",
+    "reopen": "إعادة فتح الدليل",
+    "dismissedNote": "الدليل مغلق؛ تم حفظ تقدمك.",
+    "progressLabel": "تقدم الإعداد: {{percent}}%",
+    "stepsSettled": "اكتملت {{settled}} من {{total}} خطوات",
+    "skipStep": "تخطي هذه الخطوة",
+    "reset": "إعادة بدء الدليل",
+    "status": {
+      "done": "تم",
+      "skipped": "تم التخطي",
+      "pending": "للقيام به"
+    },
+    "card": {
+      "title": "أكمل إعداد OpenWA",
+      "description": "اربط WhatsApp وفعّل تنبيهات البريد وأرسل رسالة اختبار — بضع دقائق تكفي.",
+      "cta": "متابعة الإعداد"
+    },
+    "completed": {
+      "title": "كل شيء جاهز!",
+      "description": "بوابة WhatsApp جاهزة. أرسل أول رسالة حقيقية أو استكشف لوحة التحكم.",
+      "sendCta": "إرسال رسالة",
+      "dashboardCta": "الذهاب إلى لوحة التحكم"
+    },
+    "toasts": {
+      "updateFailed": "تعذر حفظ تقدم الإعداد",
+      "reset": "أعيد بدء الدليل"
+    },
+    "steps": {
+      "session": {
+        "title": "ربط جلسة WhatsApp",
+        "description": "أنشئ جلسة وامسح رمز QR بـ WhatsApp على هاتفك (الإعدادات ← الأجهزة المرتبطة ← ربط جهاز). تكتمل الخطوة تلقائيًا عندما تصبح الجلسة جاهزة.",
+        "doneNote": "جلسة WhatsApp متصلة وجاهزة.",
+        "nameLabel": "اسم الجلسة",
+        "namePlaceholder": "مثال: الرقم الرئيسي",
+        "createCta": "إنشاء وعرض QR",
+        "qrAlt": "رمز QR لاقتران WhatsApp",
+        "scanHint": "امسح هذا الرمز بـ WhatsApp على هاتفك. يتجدد تلقائيًا أثناء الاقتران.",
+        "connected": "تم ربط جلسة WhatsApp",
+        "manageCta": "إدارة الجلسات"
+      },
+      "email": {
+        "title": "إعداد تنبيهات البريد",
+        "description": "تنبيهات البريد تحذرك عند انقطاع جلسة. اضبط SMTP مرة واحدة وتغطى كل التنبيهات.",
+        "doneNote": "تنبيهات البريد مفعّلة ومضبوطة.",
+        "adminNote": "يدير المشرف إعدادات البريد. اطلب منه ضبط SMTP أو تخطَّ هذه الخطوة.",
+        "configureCta": "فتح إعدادات البريد",
+        "recheckCta": "إعادة الفحص"
+      },
+      "knowledge": {
+        "title": "تعليم الذكاء الاصطناعي (اختياري)",
+        "description": "أضف حقائق يجيب منها الذكاء الاصطناعي: الأسعار وساعات العمل والإجراءات. يمكنك التخطي والإضافة لاحقًا من صفحة الذكاء الاصطناعي.",
+        "doneNote": "{{count}} عناصر معرفة جاهزة للذكاء الاصطناعي.",
+        "titleLabel": "العنوان",
+        "titlePlaceholder": "مثال: ساعات العمل",
+        "contentLabel": "المحتوى",
+        "contentPlaceholder": "مثال: نعمل الاثنين–السبت 08:00–17:00.",
+        "addCta": "إضافة معرفة",
+        "added": "تمت إضافة المعرفة",
+        "manageCta": "فتح صفحة الذكاء الاصطناعي"
+      },
+      "test-message": {
+        "title": "إرسال رسالة اختبار",
+        "description": "تحقق أن كل شيء يعمل: أرسل رسالة اختبار قصيرة إلى رقمك.",
+        "noSessionNote": "لا جلسة جاهزة بعد — أكمل الخطوة 1 أولًا أو علّم هذه الخطوة كمكتملة يدويًا.",
+        "sessionLabel": "الإرسال من الجلسة",
+        "phoneLabel": "رقم WhatsApp الخاص بك",
+        "phonePlaceholder": "628123456789",
+        "sendCta": "إرسال رسالة الاختبار",
+        "markDoneCta": "تعليم كمكتملة يدويًا",
+        "sentNote": "أُرسلت رسالة الاختبار. تحقق من هاتفك!",
+        "messageText": "مرحبًا! هذه رسالة اختبار من إعداد OpenWA. كل شيء يعمل."
+      }
     }
   }
 }
