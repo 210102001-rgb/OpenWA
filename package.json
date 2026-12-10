@@ -354,6 +354,12 @@
         "lines": 68,
         "statements": 65
       },
+      "./src/modules/onboarding/": {
+        "branches": 80,
+        "functions": 90,
+        "lines": 88,
+        "statements": 88
+      },
       "./src/modules/otp/": {
         "branches": 40,
         "functions": 58,
