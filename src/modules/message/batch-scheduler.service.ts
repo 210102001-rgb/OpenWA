@@ -41,6 +41,12 @@ export class BatchSchedulerService implements OnApplicationBootstrap, OnModuleDe
       if (started > 0) {
         this.logger.log(`Started ${started} due scheduled batch(es)`);
       }
+      // Durable-queue resume scan: re-drive PENDING batches orphaned by a restart (or
+      // parked while their engine was down) once their engine is available again.
+      const resumed = await this.bulkMessageService.resumePendingBatches();
+      if (resumed > 0) {
+        this.logger.log(`Resumed ${resumed} pending batch(es)`);
+      }
     } catch (error) {
       this.logger.error(`Scheduled-batch tick failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

@@ -126,6 +126,72 @@ export class UpdateEmailSettingsDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(1024)
   logoUrl?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Whether the send failure-rate alert email is armed (evaluated per session)',
+    default: false,
+    example: true,
+  })
+  @IsOptional()
+  @ToStrictBoolean()
+  @IsBoolean()
+  failureAlertEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Failure percentage (failed / attempts) at or above which a session alerts',
+    default: 20,
+    minimum: 1,
+    maximum: 100,
+    example: 20,
+  })
+  @IsOptional()
+  @ToStrictNumber()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  failureAlertThresholdPercent?: number;
+
+  @ApiPropertyOptional({
+    description: 'Trailing evaluation window in minutes for the failure rate',
+    default: 60,
+    minimum: 5,
+    maximum: 1440,
+    example: 60,
+  })
+  @IsOptional()
+  @ToStrictNumber()
+  @IsInt()
+  @Min(5)
+  @Max(1440)
+  failureAlertWindowMinutes?: number;
+
+  @ApiPropertyOptional({
+    description: 'Minimum send attempts in the window before a session can alert (a single failure never alerts)',
+    default: 10,
+    minimum: 1,
+    maximum: 10000,
+    example: 10,
+  })
+  @IsOptional()
+  @ToStrictNumber()
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  failureAlertMinAttempts?: number;
+
+  @ApiPropertyOptional({
+    description: 'Minimum minutes between two failure-rate alerts for the same session (0 = no cooldown)',
+    default: 60,
+    minimum: 0,
+    maximum: 1440,
+    example: 60,
+  })
+  @IsOptional()
+  @ToStrictNumber()
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  failureAlertCooldownMinutes?: number;
 }
 
 export class EmailSettingsResponseDto {
@@ -203,6 +269,24 @@ export class EmailSettingsResponseDto {
   })
   logoUrl!: string | null;
 
+  @ApiProperty({ description: 'Whether the send failure-rate alert email is armed', example: false })
+  failureAlertEnabled!: boolean;
+
+  @ApiProperty({ description: 'Failure percentage at or above which a session alerts', example: 20 })
+  failureAlertThresholdPercent!: number;
+
+  @ApiProperty({ description: 'Trailing evaluation window in minutes for the failure rate', example: 60 })
+  failureAlertWindowMinutes!: number;
+
+  @ApiProperty({ description: 'Minimum send attempts in the window before a session can alert', example: 10 })
+  failureAlertMinAttempts!: number;
+
+  @ApiProperty({
+    description: 'Minimum minutes between two failure-rate alerts for the same session (0 = no cooldown)',
+    example: 60,
+  })
+  failureAlertCooldownMinutes!: number;
+
   @ApiProperty({
     type: [String],
     description:
@@ -225,6 +309,11 @@ export class EmailSettingsResponseDto {
       fromAddress: effective.fromAddress,
       alertCooldownMinutes: effective.alertCooldownMinutes,
       logoUrl: effective.logoUrl,
+      failureAlertEnabled: effective.failureAlertEnabled,
+      failureAlertThresholdPercent: effective.failureAlertThresholdPercent,
+      failureAlertWindowMinutes: effective.failureAlertWindowMinutes,
+      failureAlertMinAttempts: effective.failureAlertMinAttempts,
+      failureAlertCooldownMinutes: effective.failureAlertCooldownMinutes,
       envOverrides: effective.envOverrides,
     };
   }

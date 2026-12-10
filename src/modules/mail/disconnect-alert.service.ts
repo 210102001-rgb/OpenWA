@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { createLogger } from '../../common/services/logger.service';
@@ -10,6 +10,8 @@ import { Session, SessionStatus } from '../session/entities/session.entity';
 import { EmailSettingsService } from './email-settings.service';
 import { renderDisconnectAlertEmail, resolveDashboardUrl, resolveLogoSrc } from './email-template';
 import { MailService } from './mail.service';
+import { AlertStateService } from './alert-state.service';
+import { ALERT_STATE_KINDS } from './entities/session-alert-state.entity';
 
 /** How long an intentional-stop mark suppresses the alert for its disconnect transition. */
 export const INTENTIONAL_MARK_TTL_MS = 5 * 60 * 1000;
@@ -25,17 +27,20 @@ export const INTENTIONAL_MARK_TTL_MS = 5 * 60 * 1000;
  * markIntentional first, and maybeAlert consumes that one-shot mark instead of mailing.
  * A per-session cooldown (alertCooldownMinutes) bounds repeats while a session flaps.
  *
- * Cooldown and intentional marks are in-memory: a process restart forgets both, which
- * at worst re-alerts once after a restart — acceptable for an operator notification,
- * and it keeps the hot status path free of extra writes.
+ * Cooldown and intentional marks persist in the main DB (AlertStateService) with an
+ * in-memory write-through cache in front: reads hit the cache first and fall back to
+ * the DB, so a restart neither resets a cooldown nor forgets a deliberate stop, while
+ * the common same-process path stays write-light. The one residual window is a crash
+ * between markIntentional and its DB write landing (milliseconds).
  */
 @Injectable()
-export class DisconnectAlertService {
+export class DisconnectAlertService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = createLogger('DisconnectAlertService');
-  /** sessionId → expiry timestamp (ms) of a deliberate-stop mark. */
+  /** sessionId → expiry timestamp (ms) of a deliberate-stop mark (cache over the DB row). */
   private readonly intentionalMarks = new Map<string, number>();
-  /** sessionId → timestamp (ms) of the last alert attempt that reached sending. */
+  /** sessionId → timestamp (ms) of the last alert attempt that reached sending (cache). */
   private readonly lastAlertAt = new Map<string, number>();
+  private cleanupTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly mailService: MailService,
@@ -46,7 +51,25 @@ export class DisconnectAlertService {
     private readonly sessionRepository: Repository<Session>,
     @Optional()
     private readonly auditService?: AuditService,
+    @Optional()
+    private readonly alertState?: AlertStateService,
   ) {}
+
+  onApplicationBootstrap(): void {
+    // Prune expired marks / stale cooldown anchors periodically (unref'd; never keeps
+    // the process alive). Also runs once shortly after boot via the first tick.
+    this.cleanupTimer = setInterval(() => {
+      void this.alertState?.cleanupExpired();
+    }, 10 * 60_000);
+    this.cleanupTimer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+  }
 
   /**
    * Mark the next disconnect transition of this session as deliberate (operator stop,
@@ -54,6 +77,8 @@ export class DisconnectAlertService {
    */
   markIntentional(sessionId: string): void {
     this.intentionalMarks.set(sessionId, Date.now() + INTENTIONAL_MARK_TTL_MS);
+    // Persist alongside the cache so the mark survives a restart inside its TTL.
+    void this.alertState?.markIntentional(sessionId, INTENTIONAL_MARK_TTL_MS);
   }
 
   /**
@@ -64,7 +89,7 @@ export class DisconnectAlertService {
     try {
       if (status !== SessionStatus.DISCONNECTED && status !== SessionStatus.FAILED) return;
 
-      if (this.consumeIntentionalMark(sessionId)) {
+      if (await this.consumeIntentionalMark(sessionId)) {
         this.logger.debug('Disconnect alert suppressed: intentional stop', { sessionId, status });
         return;
       }
@@ -76,7 +101,7 @@ export class DisconnectAlertService {
       }
 
       const cooldownMs = settings.alertCooldownMinutes * 60_000;
-      const last = this.lastAlertAt.get(sessionId);
+      const last = await this.lastAlertAtMs(sessionId);
       if (cooldownMs > 0 && last !== undefined && Date.now() - last < cooldownMs) {
         this.logger.debug('Disconnect alert suppressed: cooldown', { sessionId, status });
         return;
@@ -97,6 +122,7 @@ export class DisconnectAlertService {
       // Stamp the cooldown at attempt time: a flapping session against a broken SMTP
       // server must not retry on every transition for the whole cooldown window.
       this.lastAlertAt.set(sessionId, Date.now());
+      await this.alertState?.stampAlert(sessionId, ALERT_STATE_KINDS.DISCONNECT_COOLDOWN);
 
       const { subject, text, html } = this.composeEmail(
         session,
@@ -139,12 +165,26 @@ export class DisconnectAlertService {
     }
   }
 
-  /** True (once) when a live intentional mark covers this transition. */
-  private consumeIntentionalMark(sessionId: string): boolean {
+  /** True (once) when a live intentional mark covers this transition (cache, then DB). */
+  private async consumeIntentionalMark(sessionId: string): Promise<boolean> {
     const expiresAt = this.intentionalMarks.get(sessionId);
-    if (expiresAt === undefined) return false;
-    this.intentionalMarks.delete(sessionId);
-    return Date.now() <= expiresAt;
+    if (expiresAt !== undefined) {
+      this.intentionalMarks.delete(sessionId);
+      // Keep the DB row in sync: a consumed mark must not suppress a later transition
+      // after a restart.
+      await this.alertState?.consumeIntentionalMark(sessionId);
+      return Date.now() <= expiresAt;
+    }
+    return (await this.alertState?.consumeIntentionalMark(sessionId)) ?? false;
+  }
+
+  /** Cooldown anchor from the cache, falling back to the persisted row after a restart. */
+  private async lastAlertAtMs(sessionId: string): Promise<number | undefined> {
+    const cached = this.lastAlertAt.get(sessionId);
+    if (cached !== undefined) return cached;
+    const persisted = await this.alertState?.lastAlertAt(sessionId, ALERT_STATE_KINDS.DISCONNECT_COOLDOWN);
+    if (persisted !== undefined) this.lastAlertAt.set(sessionId, persisted);
+    return persisted;
   }
 
   /**
@@ -152,6 +192,11 @@ export class DisconnectAlertService {
    * active ADMIN users with an email. An unrestricted (null/empty) allowedSessions is
    * NOT ownership of every session here — the fallback is what covers those operators.
    */
+  /** Recipients for a session-scoped alert (shared with the failure-rate alert). */
+  async resolveAlertRecipients(sessionId: string): Promise<string[]> {
+    return this.resolveRecipients(sessionId);
+  }
+
   private async resolveRecipients(sessionId: string): Promise<string[]> {
     const activeUsers = await this.userRepository.find({ where: { isActive: true } });
     const withEmail = activeUsers.filter(user => user.email);

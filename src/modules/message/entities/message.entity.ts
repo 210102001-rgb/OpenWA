@@ -1,5 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index, ValueTransformer } from 'typeorm';
-import { jsonColumnType } from '../../../common/utils/column-types';
+import { jsonColumnType, dateColumnType } from '../../../common/utils/column-types';
+import { DateTransformer } from '../../../common/transformers/date.transformer';
 
 /**
  * A `bigint` column reads back as a string on PostgreSQL (pg avoids >2^53 precision loss) but as a
@@ -116,4 +117,43 @@ export class Message {
   @CreateDateColumn()
   @Index('IDX_messages_createdAt')
   createdAt!: Date;
+
+  // --- Durable send-queue tracking (bulk batches) + send observability ---
+
+  /** Owning bulk batch (message_batches.id) for rows persisted by a batch; null for single sends. */
+  @Column({ type: 'varchar', nullable: true })
+  @Index('IDX_messages_batch')
+  batchId?: string | null;
+
+  /** Position of this row inside its batch's message list; with batchId it is the resume key. */
+  @Column({ type: 'int', nullable: true })
+  batchIndex?: number | null;
+
+  /** Engine send attempts made for this row (bulk retries increment it; single sends stay 0/1). */
+  @Column({ type: 'int', default: 0 })
+  sendAttempts!: number;
+
+  /** Last failure text (sanitized) for a FAILED row; null while pending/sent. */
+  @Column({ type: 'text', nullable: true })
+  lastError?: string | null;
+
+  /** Stable failure code (see send-error-classifier) for the observability breakdown. */
+  @Column({ type: 'varchar', nullable: true })
+  errorCode?: string | null;
+
+  /** When the engine accepted the message; null until SENT. Feeds latency stats. */
+  @Column({ type: dateColumnType(), nullable: true, transformer: DateTransformer })
+  sentAt?: Date | null;
+
+  /** Wall-clock duration of the successful engine call (ms); null when never sent. */
+  @Column({ type: 'int', nullable: true })
+  sendDurationMs?: number | null;
+
+  /**
+   * Durable-queue claim stamp: set atomically (conditional UPDATE on status='pending' and a
+   * null/stale claim) before a worker sends this recipient, so two drivers cannot send the
+   * same recipient twice. A claim older than the stale window may be taken over.
+   */
+  @Column({ type: dateColumnType(), nullable: true, transformer: DateTransformer })
+  claimedAt?: Date | null;
 }

@@ -18,6 +18,11 @@ function makeSettings(overrides: Partial<EffectiveEmailSettings> = {}): Effectiv
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
     logoUrl: null,
+    failureAlertEnabled: false,
+    failureAlertThresholdPercent: 20,
+    failureAlertWindowMinutes: 60,
+    failureAlertMinAttempts: 10,
+    failureAlertCooldownMinutes: 60,
     envOverrides: ['host'],
     ...overrides,
   };
@@ -52,6 +57,11 @@ describe('EmailSettingsController', () => {
       fromAddress: 'alerts@example.com',
       alertCooldownMinutes: 15,
       logoUrl: null,
+      failureAlertEnabled: false,
+      failureAlertThresholdPercent: 20,
+      failureAlertWindowMinutes: 60,
+      failureAlertMinAttempts: 10,
+      failureAlertCooldownMinutes: 60,
       envOverrides: ['host'],
     });
     expect(JSON.stringify(view)).not.toContain('smtp-secret-42');

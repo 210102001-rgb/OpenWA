@@ -11,7 +11,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThanOrEqual, Not, QueryDeepPartialEntity, Repository } from 'typeorm';
+import { In, IsNull, LessThan, LessThanOrEqual, Not, QueryDeepPartialEntity, Repository } from 'typeorm';
 import { createHash, randomUUID } from 'crypto';
 import {
   MessageBatch,
@@ -21,7 +21,8 @@ import {
   BatchMessageResult,
 } from './entities/message-batch.entity';
 import { SendBulkMessageDto } from './dto/bulk-message.dto';
-import { Message } from './entities/message.entity';
+import { Message, MessageStatus } from './entities/message.entity';
+import { classifySendError, isRetryableStoredFailure } from './send-error-classifier';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { MessageService } from './message.service';
 import {
@@ -110,7 +111,38 @@ export function sanitizeBatchError(error: unknown): { code: string; message: str
   if (isPacingLimitedError(error)) {
     return { code: SEND_PACING_LIMITED, message: error instanceof Error ? error.message : String(error) };
   }
-  return { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) };
+  // The classifier's stable code (ENGINE_TIMEOUT, NOT_REGISTERED, …) is what the retry
+  // decision and the failure breakdown key on; unknown faults keep the historical SEND_FAILED.
+  return { code: classifySendError(error).code, message: error instanceof Error ? error.message : String(error) };
+}
+
+/** Max engine attempts per recipient (1 = no retry). Env: BULK_SEND_MAX_ATTEMPTS, default 3. */
+export const DEFAULT_MAX_SEND_ATTEMPTS = 3;
+export function resolveMaxSendAttempts(env: NodeJS.ProcessEnv = process.env): number {
+  const value = resolveNonNegativeIntEnv(env.BULK_SEND_MAX_ATTEMPTS, DEFAULT_MAX_SEND_ATTEMPTS);
+  return Math.min(Math.max(value, 1), 10);
+}
+
+/** Base retry backoff (ms); attempt n waits base * 2^(n-1), capped. Env: BULK_RETRY_BASE_MS. */
+export const DEFAULT_RETRY_BASE_MS = 1000;
+export const MAX_RETRY_BACKOFF_MS = 30_000;
+export function resolveRetryBaseMs(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.min(resolveNonNegativeIntEnv(env.BULK_RETRY_BASE_MS, DEFAULT_RETRY_BASE_MS), MAX_RETRY_BACKOFF_MS);
+}
+
+export function retryBackoffMs(attempt: number, baseMs: number = resolveRetryBaseMs()): number {
+  return Math.min(baseMs * 2 ** Math.max(attempt - 1, 0), MAX_RETRY_BACKOFF_MS);
+}
+
+/**
+ * How long a batch/recipient claim stays honoured before another driver may take it over.
+ * A live driver refreshes its claim on every progress save (per recipient), so this only
+ * bites a driver that died mid-send. Env: BULK_CLAIM_STALE_MS, default 5 minutes.
+ */
+export const DEFAULT_CLAIM_STALE_MS = 5 * 60_000;
+export function resolveClaimStaleMs(env: NodeJS.ProcessEnv = process.env): number {
+  const value = resolveNonNegativeIntEnv(env.BULK_CLAIM_STALE_MS, DEFAULT_CLAIM_STALE_MS);
+  return Math.max(value, 1000);
 }
 
 /**
@@ -129,12 +161,18 @@ interface BatchExecutionState {
   results: BatchMessageResult[];
   stoppedOnError: boolean;
   cancelledByDb: boolean;
+  /** A recipient is freshly claimed by another driver: park the batch for a later resume. */
+  deferredToOtherDriver: boolean;
+  /** This run's driver claim token (guards every progress/terminal write). */
+  claimToken: string;
 }
 
 @Injectable()
 export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(BulkMessageService.name);
   private readonly processingBatches = new Map<string, boolean>(); // Track active batches for cancellation
+  /** Batch ids this process has queued or is driving — the resume scan must not double-enqueue them. */
+  private readonly queuedBatchIds = new Set<string>();
   private inFlightBatches = 0; // count of batches currently in processBatch (memory bound, see cap above)
   private shuttingDown = false;
   private readonly sessionQueue = new SessionBatchQueue({
@@ -160,55 +198,58 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     @Optional()
     @InjectRepository(Session, 'data')
     private readonly sessionRepository?: Repository<Session>,
+    // Same trailing-@Optional shape: the durable queue reads/claims the per-recipient
+    // Message rows through it. Direct-construction tests that omit it get batch-level
+    // resume only (results/currentIndex), which is the pre-queue behaviour.
+    @Optional()
+    @InjectRepository(Message, 'data')
+    private readonly messageRepository?: Repository<Message>,
   ) {}
 
   /**
-   * Transition orphaned batches on startup. A batch still in PROCESSING belongs to a
-   * previous (crashed/restarted) process — this fresh process is not driving it, so it would
-   * otherwise be stuck in PROCESSING forever. Mark it FAILED. Auto-resume is intentionally NOT
-   * done here: resuming risks re-sending messages already delivered before the crash.
+   * Resume orphaned batches on startup (durable send queue). A batch still PROCESSING or
+   * PENDING at boot belongs to a previous (crashed/restarted) process — the in-memory
+   * per-session queue is gone, so without this nothing would ever drive it again. Instead
+   * of failing it, the batch is re-queued: recipients already recorded as sent (batch
+   * result SENT, or their Message row SENT/DELIVERED/READ) are skipped, transient
+   * failures with attempts left are retried, and the rest continue with the batch's own
+   * pacing. The one honest at-least-once window: a recipient whose engine call succeeded
+   * in the previous process but whose SENT write never landed (crash between the engine
+   * accepting and persistSentState) can be sent once more — the window is a single
+   * in-flight recipient, because progress is now persisted after EVERY recipient.
    *
-   * "A previous process" is not the same as "any process". A batch is only ever driven by whichever
-   * process holds its session's engine, so a batch belongs to a peer exactly when its session does.
-   * Without that distinction a booting replica declares a live peer's in-flight batches FAILED
-   * while they are still sending — the caller is told the send failed, and the messages go out
-   * anyway. Batch ownership follows session ownership rather than being tracked separately,
-   * because the two cannot diverge: only the engine holder can send.
+   * "A previous process" is not the same as "any process". A batch is only ever driven by
+   * whichever process holds its session's engine, so a batch belongs to a peer exactly
+   * when its session does; peer batches are left alone (batch ownership follows session
+   * ownership, as before). A batch whose session row no longer exists can never resume:
+   * it is FAILED with the reason recorded in failureReason.
+   *
+   * Engines may not be up yet at bootstrap, so a batch that cannot start now stays
+   * PENDING and the batch scheduler's resume scan (resumePendingBatches) picks it up on
+   * a later tick once its engine exists.
    */
   async onApplicationBootstrap(): Promise<void> {
-    const processing = await this.batchRepository.find({ where: { status: BatchStatus.PROCESSING } });
-    const orphaned = await this.ownedByThisNode(processing);
-    for (const batch of orphaned) {
-      await this.failOrphanedBatch(batch);
+    const orphans = await this.batchRepository.find({
+      where: [{ status: BatchStatus.PROCESSING }, { status: BatchStatus.PENDING }],
+      order: { createdAt: 'ASC' },
+    });
+    const mine = await this.ownedByThisNode(orphans);
+    let resumed = 0;
+    let failed = 0;
+    for (const batch of mine) {
+      const outcome = await this.resumeOrphanedBatch(batch);
+      if (outcome === 'resumed') resumed++;
+      else if (outcome === 'failed') failed++;
     }
-    if (orphaned.length > 0) {
-      this.logger.warn(
-        `Marked ${orphaned.length} orphaned PROCESSING batch(es) FAILED on startup (interrupted by a restart)`,
-      );
+    if (resumed > 0) {
+      this.logger.warn(`Resumed ${resumed} orphaned batch(es) on startup (interrupted by a restart)`);
     }
-    const skipped = processing.length - orphaned.length;
+    if (failed > 0) {
+      this.logger.warn(`Failed ${failed} orphaned batch(es) on startup that could not be resumed`);
+    }
+    const skipped = orphans.length - mine.length;
     if (skipped > 0) {
-      this.logger.log(`Left ${skipped} PROCESSING batch(es) alone: their sessions are held by another node`);
-    }
-    // Queued-but-never-started batches: with the per-session queue a batch can sit PENDING in the DB
-    // while waiting for an earlier batch (or its gap) when the process dies. The in-memory queue is
-    // gone after a restart and nothing would ever drive them, so they would sit PENDING forever.
-    // They never reached markBatchProcessing, so zero messages went out — FAILED (never attempted) is
-    // the honest terminal state and the caller can re-issue knowingly. Scoped by session ownership
-    // like the PROCESSING reaper above: a PENDING batch on a live peer's session is left alone.
-    const pending = await this.batchRepository.find({ where: { status: BatchStatus.PENDING } });
-    const orphanedPending = await this.ownedByThisNode(pending);
-    for (const batch of orphanedPending) {
-      await this.failOrphanedBatch(batch);
-    }
-    if (orphanedPending.length > 0) {
-      this.logger.warn(
-        `Marked ${orphanedPending.length} orphaned PENDING batch(es) FAILED on startup (queued but never started)`,
-      );
-    }
-    const skippedPending = pending.length - orphanedPending.length;
-    if (skippedPending > 0) {
-      this.logger.log(`Left ${skippedPending} PENDING batch(es) alone: their sessions are held by another node`);
+      this.logger.log(`Left ${skipped} orphaned batch(es) alone: their sessions are held by another node`);
     }
   }
 
@@ -216,27 +257,113 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     this.shuttingDown = true;
   }
 
-  private async failOrphanedBatch(batch: MessageBatch): Promise<void> {
-    batch.status = BatchStatus.FAILED;
-    this.stripBatchMediaPayloads(batch.messages);
-    await this.batchRepository.save(batch);
+  /**
+   * Resume scan for the scheduler tick: PENDING batches this process is not already
+   * driving whose engine is available get (re-)queued. This is what eventually starts a
+   * batch that was orphaned while its session was still reconnecting, and what re-drives
+   * a batch parked because its engine vanished mid-run. Returns how many were queued.
+   */
+  async resumePendingBatches(): Promise<number> {
+    if (this.shuttingDown) return 0;
+    const pending = await this.batchRepository.find({
+      where: { status: BatchStatus.PENDING },
+      order: { createdAt: 'ASC' },
+      take: 50,
+    });
+    const mine = await this.ownedByThisNode(pending);
+    let queued = 0;
+    for (const batch of mine) {
+      if (this.queuedBatchIds.has(batch.id) || this.processingBatches.has(batch.id)) continue;
+      if (!this.engines.get(batch.sessionId)) continue;
+      if (this.tryQueueResumedBatch(batch)) queued++;
+    }
+    if (queued > 0) {
+      this.logger.log(`Resume scan queued ${queued} pending batch(es)`);
+    }
+    return queued;
   }
 
   /**
-   * Fail a session's stuck PROCESSING batches after the session was adopted from a lapsed node.
-   * Same policy as the boot reaper and for the same reason: the dead node's already-sent messages
-   * are unknowable, so resuming risks double-sends — FAILED with the payloads stripped is the
-   * honest terminal state, and the caller can re-issue the batch knowingly.
+   * Prepare one orphaned batch for resume: fail it (with a recorded reason) only when it
+   * truly cannot continue — its session row is gone. Otherwise flip PROCESSING back to
+   * PENDING (guarded, so a cancel that committed first wins) and queue it if possible.
+   */
+  private async resumeOrphanedBatch(batch: MessageBatch): Promise<'resumed' | 'failed' | 'parked'> {
+    if (this.sessionRepository) {
+      const session = await this.sessionRepository.findOne({ where: { id: batch.sessionId }, select: { id: true } });
+      if (!session) {
+        await this.failOrphanedBatch(batch, `Session '${batch.sessionId}' no longer exists; batch cannot resume`);
+        return 'failed';
+      }
+    }
+    if (batch.status === BatchStatus.PROCESSING) {
+      const flipped = await this.batchRepository.update(
+        { id: batch.id, status: BatchStatus.PROCESSING },
+        { status: BatchStatus.PENDING, claimToken: null, claimedAt: null },
+      );
+      if (!flipped.affected) return 'parked'; // cancelled (or claimed) first — not ours
+      batch.status = BatchStatus.PENDING;
+      batch.claimToken = null;
+      batch.claimedAt = null;
+    }
+    return this.tryQueueResumedBatch(batch) ? 'resumed' : 'parked';
+  }
+
+  /**
+   * Reserve a queue slot + in-flight count and enqueue a resumed batch. Returns false
+   * (leaving the batch PENDING for a later scan) when the engine is down or the caps
+   * are full. Mirrors startScheduledBatch's reservation discipline.
+   */
+  private tryQueueResumedBatch(batch: MessageBatch): boolean {
+    if (this.queuedBatchIds.has(batch.id)) return false;
+    if (!this.engines.get(batch.sessionId)) return false;
+    const maxConcurrentBatches = resolveMaxConcurrentBatches();
+    if (maxConcurrentBatches > 0 && this.inFlightBatches >= maxConcurrentBatches) return false;
+    if (!this.sessionQueue.tryReserve(batch.sessionId, resolveMaxQueuedPerSession())) return false;
+    this.inFlightBatches++;
+    this.logger.log(
+      `Resuming batch ${batch.batchId} from index ${batch.currentIndex} (${batch.progress?.sent ?? 0} already sent)`,
+    );
+    this.enqueueReservedBatch(batch);
+    return true;
+  }
+
+  private async failOrphanedBatch(batch: MessageBatch, reason: string): Promise<void> {
+    batch.status = BatchStatus.FAILED;
+    batch.failureReason = reason;
+    batch.completedAt = new Date();
+    batch.claimToken = null;
+    batch.claimedAt = null;
+    this.stripBatchMediaPayloads(batch.messages);
+    await this.batchRepository.save(batch);
+    // Land the batch's still-pending history rows on FAILED so they do not sit pending
+    // until the reaper's grace period expires.
+    if (this.messageRepository) {
+      await this.messageRepository
+        .update({ batchId: batch.id, status: MessageStatus.PENDING }, { status: MessageStatus.FAILED })
+        .catch(() => undefined);
+    }
+  }
+
+  /**
+   * Resume a session's stuck PROCESSING batches after the session was adopted from a
+   * lapsed node. Same durable-queue policy as the boot resume: already-sent recipients
+   * are skipped from their persisted results/rows, the rest continue. Returns how many
+   * batches were re-queued or parked for the resume scan.
    */
   async reapProcessingBatches(sessionId: string, reason: string): Promise<number> {
     const processing = await this.batchRepository.find({ where: { status: BatchStatus.PROCESSING, sessionId } });
+    let resumed = 0;
     for (const batch of processing) {
-      await this.failOrphanedBatch(batch);
+      const outcome = await this.resumeOrphanedBatch(batch);
+      if (outcome !== 'failed') resumed++;
     }
     if (processing.length > 0) {
-      this.logger.warn(`Marked ${processing.length} PROCESSING batch(es) FAILED for session ${sessionId} (${reason})`);
+      this.logger.warn(
+        `Resumed ${resumed}/${processing.length} PROCESSING batch(es) for session ${sessionId} (${reason})`,
+      );
     }
-    return processing.length;
+    return resumed;
   }
 
   /**
@@ -345,6 +472,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       failed: 0,
       pending: messages.length,
       cancelled: 0,
+      attempts: 0,
     };
 
     const batch = this.batchRepository.create({
@@ -409,6 +537,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
    * release it here too. Shared by createBatch (immediate) and the scheduler (due batches).
    */
   private enqueueReservedBatch(batch: MessageBatch): void {
+    this.queuedBatchIds.add(batch.id);
     this.sessionQueue
       .enqueue(batch.sessionId, () => this.processBatch(batch.id, true), {
         gapMs: batch.options?.batchGapMs,
@@ -598,51 +727,86 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     } finally {
       if (reserved) this.inFlightBatches--;
       if (batch) this.processingBatches.delete(batch.id);
+      this.queuedBatchIds.delete(batchDbId);
     }
   }
 
   private async executeBatch(batch: MessageBatch): Promise<void> {
-    if (!(await this.markBatchProcessing(batch))) return;
+    const claimToken = await this.claimBatch(batch);
+    if (!claimToken) return;
 
     const engine = this.engines.get(batch.sessionId);
     if (!engine) {
-      await this.failBatchWithoutEngine(batch);
+      await this.deferBatchWithoutEngine(batch, claimToken);
       return;
     }
 
     const results: BatchMessageResult[] = batch.results || [];
-    const state: BatchExecutionState = { results, stoppedOnError: false, cancelledByDb: false };
+    const state: BatchExecutionState = {
+      results,
+      stoppedOnError: false,
+      cancelledByDb: false,
+      deferredToOtherDriver: false,
+      claimToken,
+    };
     await this.processBatchMessages(batch, engine, state);
+    if (state.deferredToOtherDriver) {
+      // Another driver holds a fresh per-recipient claim (split-brain takeover): park the
+      // batch back to PENDING so the resume scan re-drives it once that claim goes stale
+      // or the recipient lands. Finalizing here would misreport in-flight sends.
+      await this.batchRepository.update(
+        { id: batch.id, claimToken },
+        { status: BatchStatus.PENDING, claimToken: null, claimedAt: null },
+      );
+      this.logger.log(`Batch ${batch.batchId} deferred: a recipient is claimed by another driver`);
+      return;
+    }
     await this.finalizeBatch(batch, state);
   }
 
-  /** Returns false when a committed cancel won the guarded start UPDATE — send nothing. */
-  private async markBatchProcessing(batch: MessageBatch): Promise<boolean> {
-    // Transition to PROCESSING with the guard IN the UPDATE: it only lands while the stored status
-    // is not CANCELLED, so a cancel that already committed (any process) can never be overwritten
-    // back to PROCESSING. Zero affected rows = cancel-before-start won; send nothing.
-    batch.status = BatchStatus.PROCESSING;
-    batch.startedAt = new Date();
-    const started = await this.batchRepository.update(
-      { id: batch.id, status: Not(BatchStatus.CANCELLED) },
-      { status: BatchStatus.PROCESSING, startedAt: batch.startedAt },
+  /**
+   * Atomically claim the driver seat for this batch. The UPDATE only lands from PENDING,
+   * or from PROCESSING whose claim is absent/stale (its driver died), and never over a
+   * CANCELLED batch — so two processes/ticks cannot drive the same batch at once, and a
+   * cancel that committed first always wins. Returns the claim token, or null when the
+   * seat is taken / the batch is cancelled.
+   */
+  private async claimBatch(batch: MessageBatch): Promise<string | null> {
+    const claimToken = randomUUID();
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - resolveClaimStaleMs());
+    const startedAt = batch.startedAt ?? now;
+    const claimed = await this.batchRepository.update(
+      [
+        { id: batch.id, status: BatchStatus.PENDING },
+        { id: batch.id, status: BatchStatus.PROCESSING, claimToken: IsNull() },
+        { id: batch.id, status: BatchStatus.PROCESSING, claimedAt: IsNull() },
+        { id: batch.id, status: BatchStatus.PROCESSING, claimedAt: LessThan(staleBefore) },
+      ],
+      { status: BatchStatus.PROCESSING, startedAt, claimToken, claimedAt: now },
     );
-    if (!started.affected) {
-      this.logger.log(`Batch ${batch.batchId} was cancelled before processing started; nothing was sent`);
-      return false;
+    if (!claimed.affected) {
+      this.logger.log(`Batch ${batch.batchId} not claimed (cancelled, terminal, or driven elsewhere); sending nothing`);
+      return null;
     }
-    return true;
+    batch.status = BatchStatus.PROCESSING;
+    batch.startedAt = startedAt;
+    batch.claimToken = claimToken;
+    batch.claimedAt = now;
+    return claimToken;
   }
 
-  private async failBatchWithoutEngine(batch: MessageBatch): Promise<void> {
-    batch.status = BatchStatus.FAILED;
-    batch.completedAt = new Date();
-    this.stripBatchMediaPayloads(batch.messages);
-    await this.batchRepository.update({ id: batch.id, status: Not(BatchStatus.CANCELLED) }, {
-      status: BatchStatus.FAILED,
-      completedAt: batch.completedAt,
-      messages: batch.messages,
-    } as QueryDeepPartialEntity<MessageBatch>);
+  /**
+   * The engine vanished between queueing and driving (session stopped/disconnected). The
+   * batch is NOT failed: it returns to PENDING and the resume scan re-drives it when the
+   * session's engine is back. Only a deleted session fails a batch (see resumeOrphanedBatch).
+   */
+  private async deferBatchWithoutEngine(batch: MessageBatch, claimToken: string): Promise<void> {
+    await this.batchRepository.update(
+      { id: batch.id, claimToken },
+      { status: BatchStatus.PENDING, claimToken: null, claimedAt: null },
+    );
+    this.logger.warn(`Batch ${batch.batchId} deferred: no engine for session ${batch.sessionId} right now`);
   }
 
   private async processBatchMessages(
@@ -650,35 +814,181 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     engine: IWhatsAppEngine,
     state: BatchExecutionState,
   ): Promise<void> {
-    // Pre-pass: persist EVERY message PENDING before the first send, so the whole batch appears in
-    // chat history at once — 100 items show as 100 pending rows, then flip to sent/failed one by one
-    // as the batch runs — instead of one row materializing per send. Best-effort and skip-on-fault
-    // exactly like the per-item persist it replaces: a row that fails to store stays absent (that
-    // item is just untrackable) and persistence is never allowed to hold up a send.
-    const pendingRows = await this.persistBatchPendingRows(batch);
-    for (let i = batch.currentIndex; i < batch.messages.length; i++) {
+    // Durable-queue reconciliation, run on every (re)drive: recipients already recorded
+    // as sent — a SENT batch result OR a Message row in sent/delivered/read — are final
+    // and never re-sent; final failures (permanent, or attempts exhausted) stay final;
+    // transient failures with attempts left become pending again. Progress counters are
+    // recomputed from that truth, so a resumed batch reports honestly even if the last
+    // pre-crash progress save was lost.
+    const maxAttempts = resolveMaxSendAttempts();
+    const existingRows = await this.loadBatchRows(batch);
+    this.reconcileBatchState(batch, state, existingRows, maxAttempts);
+    await this.resetRetryableRows(state, existingRows);
+
+    // Pre-pass: persist every not-yet-final message PENDING before the first send, so the
+    // batch appears in chat history at once. Rows from a previous drive are REUSED (the
+    // batchId+batchIndex link finds them) — re-persisting would duplicate history and
+    // break the per-recipient claim. Best-effort per row, as before.
+    const pendingRows = await this.persistBatchPendingRows(batch, state, existingRows, maxAttempts);
+    for (let i = 0; i < batch.messages.length; i++) {
+      if (this.isRecipientFinal(batch, state, pendingRows, i, maxAttempts)) continue;
       const more = await this.processBatchMessage(batch, engine, i, pendingRows[i], state);
       if (!more) {
-        // The loop stopped early (cancel or stopOnError). `state.results.length` is the index of the
-        // first message that never ran — a result is pushed for every message actually processed —
-        // so the pending rows those unattempted messages left behind are landed on FAILED here. Leave
-        // them pending for the reaper's grace period would show an hour of rows that were never sent.
-        await this.failUnattemptedPendingRows(batch, pendingRows, state.results.length);
+        if (!state.deferredToOtherDriver) {
+          // The loop stopped early (cancel or stopOnError): land the pending rows of
+          // recipients that never ran on FAILED instead of leaving them pending for the
+          // reaper's grace period. Recipients already final keep their state.
+          await this.failUnattemptedPendingRows(batch, state, pendingRows, maxAttempts);
+        }
         break;
       }
     }
   }
 
+  /** Load this batch's persisted Message rows by batchIndex (empty without a message repo). */
+  private async loadBatchRows(batch: MessageBatch): Promise<Map<number, Message>> {
+    const byIndex = new Map<number, Message>();
+    if (!this.messageRepository) return byIndex;
+    const rows = await this.messageRepository
+      .find({ where: { batchId: batch.id }, order: { batchIndex: 'ASC' } })
+      .catch(() => [] as Message[]);
+    for (const row of rows) {
+      if (row.batchIndex != null && !byIndex.has(row.batchIndex)) byIndex.set(row.batchIndex, row);
+    }
+    return byIndex;
+  }
+
+  private static isSentRowStatus(status: MessageStatus): boolean {
+    return status === MessageStatus.SENT || status === MessageStatus.DELIVERED || status === MessageStatus.READ;
+  }
+
   /**
-   * Persist the whole batch as PENDING up front (best-effort per row) and push each stored row over
-   * the socket so the dashboard history refreshes live. Template variables are resolved here so the
-   * stored body is the real text, but the per-item message:sending gate and media-cap re-check stay
-   * in the send loop: a gate is stateful/side-effecting and must run exactly once, right before each
-   * engine call.
+   * Fold persisted truth into the in-memory run state: a recipient is SENT when its
+   * result says so or its row does; FAILED-final when its result is a permanent/exhausted
+   * failure or its row FAILED with no retry left; otherwise it (re)enters as pending.
    */
-  private async persistBatchPendingRows(batch: MessageBatch): Promise<(Message | undefined)[]> {
+  private reconcileBatchState(
+    batch: MessageBatch,
+    state: BatchExecutionState,
+    rows: Map<number, Message>,
+    maxAttempts: number,
+  ): void {
+    const results: BatchMessageResult[] = [];
+    let sent = 0;
+    let failed = 0;
+    let attempts = 0;
+    for (let i = 0; i < batch.messages.length; i++) {
+      const prior = state.results[i];
+      const row = rows.get(i);
+      const rowAttempts = row?.sendAttempts ?? 0;
+      const priorAttempts = prior?.attempts ?? (prior && prior.status !== BatchMessageStatus.PENDING ? 1 : 0);
+      const spent = Math.max(rowAttempts, priorAttempts);
+      attempts += spent;
+      const result: BatchMessageResult = {
+        chatId: batch.messages[i].chatId,
+        status: BatchMessageStatus.PENDING,
+        attempts: spent,
+      };
+      if (prior?.status === BatchMessageStatus.SENT || (row && BulkMessageService.isSentRowStatus(row.status))) {
+        result.status = BatchMessageStatus.SENT;
+        result.messageId = prior?.messageId ?? row?.waMessageId ?? undefined;
+        result.sentAt = prior?.sentAt ?? row?.sentAt ?? undefined;
+        result.durationMs = prior?.durationMs ?? row?.sendDurationMs ?? undefined;
+        sent++;
+      } else if (
+        prior?.status === BatchMessageStatus.FAILED ||
+        (row && row.status === MessageStatus.FAILED && spent > 0)
+      ) {
+        const code = prior?.error?.code ?? row?.errorCode ?? undefined;
+        const message = prior?.error?.message ?? row?.lastError ?? undefined;
+        if (isRetryableStoredFailure(code, message, spent, maxAttempts)) {
+          // Transient failure with attempts left: pending again for this drive.
+        } else {
+          result.status = BatchMessageStatus.FAILED;
+          result.error = { code: code ?? 'SEND_FAILED', message: message ?? 'Send failed' };
+          failed++;
+        }
+      } else if (prior?.status === BatchMessageStatus.CANCELLED) {
+        result.status = BatchMessageStatus.CANCELLED;
+      }
+      results.push(result);
+    }
+    state.results = results;
+    batch.results = results;
+    batch.progress = {
+      total: batch.messages.length,
+      sent,
+      failed,
+      pending: batch.messages.length - sent - failed,
+      cancelled: batch.progress?.cancelled ?? 0,
+      attempts,
+    };
+    batch.currentIndex = results.findIndex(r => r.status === BatchMessageStatus.PENDING);
+    if (batch.currentIndex < 0) batch.currentIndex = batch.messages.length;
+  }
+
+  /**
+   * Flip FAILED rows whose failure is retryable (transient, attempts left) back to
+   * PENDING so the per-recipient claim (which only lands on PENDING rows) can take them.
+   * Guarded on status='failed' so a row another driver already reset is untouched.
+   */
+  private async resetRetryableRows(state: BatchExecutionState, rows: Map<number, Message>): Promise<void> {
+    if (!this.messageRepository) return;
+    for (const [i, row] of rows) {
+      if (row.status !== MessageStatus.FAILED) continue;
+      if (state.results[i]?.status !== BatchMessageStatus.PENDING) continue;
+      const reset = await this.messageRepository
+        .update({ id: row.id, status: MessageStatus.FAILED }, { status: MessageStatus.PENDING, claimedAt: null })
+        .catch(() => ({ affected: 0 }));
+      if (reset.affected) {
+        row.status = MessageStatus.PENDING;
+        row.claimedAt = null;
+      }
+    }
+  }
+
+  /** Final = sent, cancelled, or failed with no retry left. Final recipients are never re-sent. */
+  private isRecipientFinal(
+    batch: MessageBatch,
+    state: BatchExecutionState,
+    rows: (Message | undefined)[],
+    i: number,
+    maxAttempts: number,
+  ): boolean {
+    const result = state.results[i];
+    if (result?.status === BatchMessageStatus.SENT || result?.status === BatchMessageStatus.CANCELLED) return true;
+    const row = rows[i];
+    if (row && BulkMessageService.isSentRowStatus(row.status)) return true;
+    if (result?.status === BatchMessageStatus.FAILED) {
+      return !isRetryableStoredFailure(result.error?.code, result.error?.message, result.attempts ?? 0, maxAttempts);
+    }
+    return false;
+  }
+
+  /**
+   * Persist PENDING rows for recipients that still need one (best-effort per row) and
+   * push each newly stored row over the socket. Existing rows are reused untouched.
+   * Template variables are resolved here so the stored body is the real text, but the
+   * per-item message:sending gate and media-cap re-check stay in the send loop.
+   */
+  private async persistBatchPendingRows(
+    batch: MessageBatch,
+    state: BatchExecutionState,
+    existingRows: Map<number, Message>,
+    maxAttempts: number,
+  ): Promise<(Message | undefined)[]> {
     const rows: (Message | undefined)[] = [];
-    for (const msg of batch.messages) {
+    for (let i = 0; i < batch.messages.length; i++) {
+      const existing = existingRows.get(i);
+      if (existing) {
+        rows.push(existing);
+        continue;
+      }
+      if (this.isRecipientFinal(batch, state, rows, i, maxAttempts)) {
+        rows.push(undefined);
+        continue;
+      }
+      const msg = batch.messages[i];
       let content: BulkMessageContent = msg.content;
       try {
         content = this.applyVariables(msg.content, msg.variables);
@@ -686,11 +996,9 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
         // Fall back to the raw content for the stored row; the send loop re-applies variables and
         // reports an applyVariables failure there as that item's own failure.
       }
-      const pending = await this.persistPendingMessage(batch.sessionId, msg.chatId, msg.type, content);
+      const pending = await this.persistPendingMessage(batch.sessionId, msg.chatId, msg.type, content, batch.id, i);
       rows.push(pending);
       if (pending) {
-        // Snapshot: the same row entity is mutated to SENT/FAILED as the batch runs, so the socket
-        // payload must carry the PENDING state as stored, not the entity we are about to mutate.
         this.events.emitMessagePersisted(batch.sessionId, { ...(pending as unknown as Record<string, unknown>) });
       }
     }
@@ -698,21 +1006,56 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   /**
-   * Land the pending rows of messages the loop never got to (cancel or stopOnError stopped it) on
-   * FAILED. These were never attempted, so no message:failed fires — that would claim a delivery
-   * failure for a message never sent; history simply shows them as failed-and-unattempted instead
-   * of pending-forever.
+   * Land the pending rows of recipients the loop never got to (cancel or stopOnError) on
+   * FAILED. These were never attempted, so no message:failed fires — history simply shows
+   * them as failed-and-unattempted instead of pending-forever.
    */
   private async failUnattemptedPendingRows(
     batch: MessageBatch,
+    state: BatchExecutionState,
     pendingRows: (Message | undefined)[],
-    fromIndex: number,
+    maxAttempts: number,
   ): Promise<void> {
-    for (let i = fromIndex; i < pendingRows.length; i++) {
+    for (let i = 0; i < pendingRows.length; i++) {
       const pending = pendingRows[i];
-      if (!pending) continue;
+      if (!pending || pending.status !== MessageStatus.PENDING) continue;
+      if (this.isRecipientFinal(batch, state, pendingRows, i, maxAttempts)) continue;
       await this.failPendingRow(batch.sessionId, pending);
     }
+  }
+
+  /**
+   * Atomically claim one recipient row for this driver: the UPDATE only lands while the
+   * row is still PENDING with a null/stale claim. False means another driver owns (or
+   * finished) this recipient — the caller re-reads the row and either reconciles a SENT
+   * or defers the batch. Without a message repo there is no row to claim and the batch
+   * claim alone serializes drivers.
+   */
+  private async claimRecipientRow(row: Message | undefined): Promise<'claimed' | 'sent' | 'deferred'> {
+    if (!row || !this.messageRepository) return 'claimed';
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - resolveClaimStaleMs());
+    const claimed = await this.messageRepository.update(
+      [
+        { id: row.id, status: MessageStatus.PENDING, claimedAt: IsNull() },
+        { id: row.id, status: MessageStatus.PENDING, claimedAt: LessThan(staleBefore) },
+      ],
+      { claimedAt: now },
+    );
+    if (claimed.affected) {
+      row.claimedAt = now;
+      return 'claimed';
+    }
+    const fresh = await this.messageRepository.findOne({ where: { id: row.id } }).catch(() => null);
+    if (fresh && BulkMessageService.isSentRowStatus(fresh.status)) {
+      Object.assign(row, fresh);
+      return 'sent';
+    }
+    if (fresh && fresh.status === MessageStatus.FAILED) {
+      Object.assign(row, fresh);
+      return 'sent'; // terminal elsewhere; reconcile as final below via row state
+    }
+    return 'deferred';
   }
 
   /**
@@ -722,14 +1065,31 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
    * are failed here for engine refusals (reported by the caller) AND for pre-engine policy refusals
    * (a gate block or pacing 429 is a decision, not a delivery failure).
    */
-  private async failPendingRow(sessionId: string, pendingRow: Message): Promise<void> {
-    await this.messageService.saveFailedMessage(pendingRow).catch(() => undefined);
+  private async failPendingRow(
+    sessionId: string,
+    pendingRow: Message,
+    failure?: { code: string; message: string },
+  ): Promise<void> {
+    await this.messageService.saveFailedMessage(pendingRow, failure).catch(() => undefined);
     this.events.emitMessagePersisted(sessionId, { ...(pendingRow as unknown as Record<string, unknown>) });
   }
 
   /**
-   * Send one batch message through the moderation gate, record the outcome, and persist progress.
-   * Returns false when the batch loop must stop (cancellation or stopOnError).
+   * Send one batch message through the moderation gate, record the outcome, and persist
+   * progress. Returns false when the batch loop must stop (cancellation, stopOnError, or
+   * deferral to another driver).
+   *
+   * Durable-queue semantics per recipient:
+   * - the recipient's Message row is claimed atomically before any engine call, so a
+   *   second driver cannot send the same recipient twice;
+   * - transient engine failures (timeout, connection drop, engine 5xx) retry with
+   *   bounded backoff up to BULK_SEND_MAX_ATTEMPTS total attempts; permanent failures
+   *   (unregistered number, invalid chatId, forbidden session, policy refusals) are
+   *   final immediately. Attempt count + last error persist on both the batch result
+   *   and the Message row;
+   * - progress/results/currentIndex persist after EVERY recipient (guarded by the
+   *   driver claim token), narrowing the crash-duplicate window to the single
+   *   in-flight recipient whose engine call succeeded but whose SENT write did not land.
    */
   private async processBatchMessage(
     batch: MessageBatch,
@@ -739,17 +1099,47 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     state: BatchExecutionState,
   ): Promise<boolean> {
     const { results } = state;
-    // Check for cancellation
     if (!this.processingBatches.get(batch.id)) {
       this.logger.log(`Batch ${batch.batchId} cancelled at index ${i}`);
       return false;
     }
 
     const msg = batch.messages[i];
-    const result: BatchMessageResult = {
+    const result: BatchMessageResult = results[i] ?? {
       chatId: msg.chatId,
       status: BatchMessageStatus.PENDING,
+      attempts: 0,
     };
+    result.chatId = msg.chatId;
+    result.status = BatchMessageStatus.PENDING;
+    delete result.error;
+    results[i] = result;
+
+    // Claim this recipient before touching the engine. 'sent' means another driver
+    // already finished it (reconcile, never re-send); 'deferred' parks the whole batch.
+    const claim = await this.claimRecipientRow(pendingRow);
+    if (claim === 'sent' && pendingRow) {
+      if (BulkMessageService.isSentRowStatus(pendingRow.status)) {
+        result.status = BatchMessageStatus.SENT;
+        result.messageId = pendingRow.waMessageId ?? undefined;
+        result.sentAt = pendingRow.sentAt ?? undefined;
+        result.durationMs = pendingRow.sendDurationMs ?? undefined;
+        result.attempts = Math.max(result.attempts ?? 0, pendingRow.sendAttempts ?? 0);
+        batch.progress.sent++;
+        batch.progress.pending--;
+      } else {
+        result.status = BatchMessageStatus.FAILED;
+        result.error = { code: pendingRow.errorCode ?? 'SEND_FAILED', message: pendingRow.lastError ?? 'Send failed' };
+        result.attempts = Math.max(result.attempts ?? 0, pendingRow.sendAttempts ?? 0);
+        batch.progress.failed++;
+        batch.progress.pending--;
+      }
+      return this.persistRecipientProgress(batch, state, i);
+    }
+    if (claim === 'deferred') {
+      state.deferredToOtherDriver = true;
+      return false;
+    }
 
     // Hoisted so the failure hook below can report the exact (variable-applied / plugin-modified)
     // content that was attempted, even when applyVariables or the send throws.
@@ -758,6 +1148,7 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     // decision (not a delivery failure) and skips message:failed — matching the single-send path,
     // where a block is a 400 with no failure hook.
     let blockedByPlugin = false;
+    const maxAttempts = resolveMaxSendAttempts();
     try {
       // Apply template variables
       content = this.applyVariables(msg.content, msg.variables);
@@ -770,6 +1161,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       // Per-message moderation gate — the SAME message:sending hook single sends use, so a
       // compliance/moderation plugin sees bulk traffic too (bulk previously bypassed it entirely).
       // A block fails just THIS message (honouring stopOnError below); a plugin may also rewrite it.
+      // The gate runs ONCE per recipient per drive (not per retry attempt): it is
+      // stateful/side-effecting, and retries re-ask only the engine.
       const gate = await this.hookManager.execute(
         'message:sending',
         { sessionId: batch.sessionId, input: content, type: msg.type },
@@ -783,7 +1176,6 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
 
       // Re-validate the ACTUAL outbound payload against the media cap: template variables and a
       // gate rewrite can grow base64 media past the cap createBatch verified on the raw input.
-      // A violation fails just this item (honouring stopOnError) instead of sending it.
       this.assertContentMediaWithinCap(content);
 
       // Fonnte-style "Typing": show the indicator before text and captioned-media sends
@@ -796,21 +1188,37 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
         }
       }
 
-      // Send message based on type. The engine call is bracketed on its own so the pacing breaker
-      // hears exactly what the single-send path feeds it (message.service failSend/persistSentState):
-      // recordSendFailure only when the ENGINE was asked and refused — never for the pre-engine
-      // pacing/plugin/media-cap throws above — and recordSendSuccess the moment it accepts. Without
-      // this the breaker was blind to bulk, the highest-volume path it exists to protect.
-      let messageResult;
-      try {
-        messageResult = await this.sendMessage(engine, msg.chatId, msg.type, content);
-      } catch (engineError) {
-        // Same filter the single-send path applies: adapters also raise client-fault and
-        // engine-state errors from inside this call, and those say nothing about the account.
-        if (countsTowardSendBreaker(engineError)) {
-          this.pacing.recordSendFailure(batch.sessionId);
+      // Engine attempts with bounded retry. The engine call is bracketed on its own so the
+      // pacing breaker hears exactly what the single-send path feeds it: recordSendFailure
+      // only when the ENGINE was asked and refused, recordSendSuccess the moment it accepts.
+      let messageResult: MessageResult | undefined;
+      let lastEngineError: unknown;
+      while ((result.attempts ?? 0) < maxAttempts) {
+        result.attempts = (result.attempts ?? 0) + 1;
+        batch.progress.attempts = (batch.progress.attempts ?? 0) + 1;
+        if (pendingRow) pendingRow.sendAttempts = result.attempts;
+        const attemptStartedAt = Date.now();
+        try {
+          messageResult = await this.sendMessage(engine, msg.chatId, msg.type, content);
+          result.durationMs = Date.now() - attemptStartedAt;
+          break;
+        } catch (engineError) {
+          lastEngineError = engineError;
+          if (countsTowardSendBreaker(engineError)) {
+            this.pacing.recordSendFailure(batch.sessionId);
+          }
+          const classification = classifySendError(engineError);
+          if (!classification.transient || (result.attempts ?? 0) >= maxAttempts) break;
+          const backoff = retryBackoffMs(result.attempts ?? 1);
+          this.logger.debug(
+            `Batch ${batch.batchId}: transient failure for ${msg.chatId} (attempt ${result.attempts}/${maxAttempts}, ${classification.code}); retrying in ${backoff}ms`,
+          );
+          if (backoff > 0) await this.sleep(backoff);
+          if (!this.processingBatches.get(batch.id)) break;
         }
-        throw engineError;
+      }
+      if (!messageResult) {
+        throw lastEngineError instanceof Error ? lastEngineError : new Error('Send failed');
       }
       this.pacing.recordSendSuccess(batch.sessionId);
 
@@ -820,11 +1228,12 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       batch.progress.sent++;
       batch.progress.pending--;
 
-      // Transition the pending row to SENT (waMessageId + timestamp). Reuses the single-send funnel,
-      // so the index/emission reconcile and the own-send-echo merge apply to bulk rows too. Best-effort
-      // for the same reason persist-after-send was: a persist fault must never flip a message that
-      // actually went out to FAILED.
+      // Transition the pending row to SENT (waMessageId + timestamp + latency). Reuses the
+      // single-send funnel, so the index/emission reconcile and the own-send-echo merge
+      // apply to bulk rows too. Best-effort: a persist fault must never flip a message
+      // that actually went out to FAILED.
       if (pendingRow) {
+        pendingRow.sendDurationMs = result.durationMs ?? null;
         await this.messageService.persistSentState(pendingRow, messageResult).catch(() => undefined);
       }
 
@@ -837,18 +1246,16 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       batch.progress.failed++;
       batch.progress.pending--;
 
-      // Land the pre-persisted pending row on FAILED (media payload dropped) so history shows the
-      // outcome — the exact terminal-state persistence single sends use — for the engine refusals
-      // AND the pre-engine policy refusals (gate block, pacing 429, media-cap) above. Best-effort:
-      // a failed row write must never mask the failure already reported to hooks below.
+      // Land the pre-persisted pending row on FAILED with the failure code/text recorded
+      // (the observability breakdown and a later resume both read it). Best-effort: a
+      // failed row write must never mask the failure already reported to hooks below.
       if (pendingRow) {
-        await this.failPendingRow(batch.sessionId, pendingRow);
+        await this.failPendingRow(batch.sessionId, pendingRow, sanitized);
       }
 
-      // Fire message:failed so alerting/analytics plugins observe bulk failures too (previously
-      // none) — but NOT for a plugin gate-block (a moderation decision) nor a pacing refusal (a
-      // policy 429, thrown before the engine was asked): neither is a delivery failure, matching
-      // single send where a block is a 400 and a pacing refusal is a 429, neither firing the hook.
+      // Fire message:failed so alerting/analytics plugins observe bulk failures too — but
+      // NOT for a plugin gate-block (a moderation decision) nor a pacing refusal (a policy
+      // 429, thrown before the engine was asked): neither is a delivery failure.
       if (!blockedByPlugin && !isPacingLimitedError(error)) {
         await this.hookManager.execute(
           'message:failed',
@@ -862,39 +1269,58 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
       if (batch.options.stopOnError) {
         batch.status = BatchStatus.FAILED;
         state.stoppedOnError = true;
-        results.push(result);
+        await this.persistRecipientProgress(batch, state, i);
         return false;
       }
     }
 
-    results.push(result);
-    batch.currentIndex = i + 1;
-    batch.results = results;
+    const more = await this.persistRecipientProgress(batch, state, i);
+    if (!more) return false;
 
-    // Save progress periodically (every 10 messages or last message)
-    if (i % 10 === 0 || i === batch.messages.length - 1) {
-      // Honor a cancellation issued by ANY process — the in-memory Map only sees same-process
-      // cancels. The guard lives IN the UPDATE (not a read-then-write), so a CANCELLED that
-      // committed first can never be clobbered back to PROCESSING: zero affected rows means the
-      // cancel won and the loop stops.
-      const progressSaved = await this.batchRepository.update(
-        { id: batch.id, status: Not(BatchStatus.CANCELLED) },
-        { progress: batch.progress, results, currentIndex: batch.currentIndex },
-      );
-      if (!progressSaved.affected) {
-        state.cancelledByDb = true;
-        this.logger.log(`Batch ${batch.batchId} cancelled (DB) at index ${i}`);
-        return false;
-      }
-    }
-
-    // Delay before next message (except for last). The split-window extra spreads the batch
+    // Delay before the next not-yet-final message. The split-window extra spreads the batch
     // across its schedule window on top of the normal pacing delay.
-    if (i < batch.messages.length - 1 && this.processingBatches.get(batch.id)) {
+    const hasRemaining = results.some((r, idx) => idx > i && r.status === BatchMessageStatus.PENDING);
+    if (hasRemaining && this.processingBatches.get(batch.id)) {
       const windowMs = (batch.scheduleWindowMinutes ?? batch.options?.scheduleWindowMinutes ?? 0) * 60_000;
       const delay =
         this.calculateDelay(batch.options) + splitWindowExtraDelayMs(i + 1, batch.messages.length, windowMs);
       await this.sleep(delay);
+    }
+    return true;
+  }
+
+  /**
+   * Persist progress after ONE recipient (the durable-queue checkpoint), guarded by the
+   * driver claim token + not-CANCELLED so a cancel or a takeover that committed first is
+   * never clobbered. Also refreshes the claim heartbeat. False = stop the loop.
+   */
+  private async persistRecipientProgress(batch: MessageBatch, state: BatchExecutionState, i: number): Promise<boolean> {
+    batch.currentIndex = i + 1;
+    batch.results = state.results;
+    const saved = await this.batchRepository.update(
+      { id: batch.id, status: Not(BatchStatus.CANCELLED), claimToken: state.claimToken },
+      {
+        progress: batch.progress,
+        results: state.results,
+        currentIndex: batch.currentIndex,
+        claimedAt: new Date(),
+      },
+    );
+    if (!saved.affected) {
+      // Either a cancel won, or another driver took the seat over after our claim went
+      // stale. Distinguish by re-reading: CANCELLED stops as cancelled; anything else
+      // defers to the new driver.
+      const fresh = await this.batchRepository
+        .findOne({ where: { id: batch.id }, select: { status: true } })
+        .catch(() => null);
+      if (fresh?.status === BatchStatus.CANCELLED) {
+        state.cancelledByDb = true;
+        this.logger.log(`Batch ${batch.batchId} cancelled (DB) at index ${i}`);
+      } else {
+        state.deferredToOtherDriver = true;
+        this.logger.log(`Batch ${batch.batchId} lost its driver claim at index ${i}; deferring`);
+      }
+      return false;
     }
     return true;
   }
@@ -920,6 +1346,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     }
     batch.completedAt = new Date();
     batch.results = results;
+    batch.claimToken = null;
+    batch.claimedAt = null;
     // The batch is terminal now (never resumed), so drop the base64 media payloads before persisting —
     // otherwise the message_batches row retains multi-MB media forever. Intermediate (cadence) saves
     // above keep the payload so a batch interrupted mid-run can still resume from currentIndex.
@@ -939,6 +1367,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
         currentIndex: batch.currentIndex,
         completedAt: batch.completedAt,
         messages: batch.messages,
+        claimToken: null,
+        claimedAt: null,
       } as QueryDeepPartialEntity<MessageBatch>);
       if (!finalized.affected) {
         batch.status = BatchStatus.CANCELLED;
@@ -1020,6 +1450,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
     chatId: string,
     type: string,
     content: BulkMessageContent,
+    batchId?: string,
+    batchIndex?: number,
   ): Promise<Message | undefined> {
     try {
       return await this.messageService.saveOutgoingMessage(sessionId, {
@@ -1027,6 +1459,8 @@ export class BulkMessageService implements OnApplicationBootstrap, OnModuleDestr
         body: this.pendingBodyOf(type, content),
         type: this.persistTypeOf(type, content),
         metadata: this.bulkMessageMetadata(content),
+        batchId,
+        batchIndex,
       });
     } catch (error) {
       this.logger.warn(`Batch message persisted-as-pending failed: ${String(error)}`);

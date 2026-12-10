@@ -20,6 +20,11 @@ function settings(overrides: Partial<EffectiveEmailSettings> = {}): EffectiveEma
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
     logoUrl: null,
+    failureAlertEnabled: false,
+    failureAlertThresholdPercent: 20,
+    failureAlertWindowMinutes: 60,
+    failureAlertMinAttempts: 10,
+    failureAlertCooldownMinutes: 60,
     envOverrides: [],
     ...overrides,
   };

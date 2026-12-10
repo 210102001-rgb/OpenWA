@@ -55,6 +55,26 @@ export class EmailSettings {
   @Column({ type: 'varchar', length: 1024, nullable: true })
   logoUrl!: string | null;
 
+  /** Send failure-rate alert toggle (evaluated periodically per session). Off until armed. */
+  @Column({ type: 'boolean', default: false })
+  failureAlertEnabled!: boolean;
+
+  /** Failure percentage (failed / attempts) at or above which a session alerts. */
+  @Column({ type: 'int', default: 20 })
+  failureAlertThresholdPercent!: number;
+
+  /** Trailing evaluation window in minutes for the failure rate. */
+  @Column({ type: 'int', default: 60 })
+  failureAlertWindowMinutes!: number;
+
+  /** Minimum attempts in the window before a session can alert (one failure never alerts). */
+  @Column({ type: 'int', default: 10 })
+  failureAlertMinAttempts!: number;
+
+  /** Minimum minutes between two failure-rate alerts for the same session (0 = no cooldown). */
+  @Column({ type: 'int', default: 60 })
+  failureAlertCooldownMinutes!: number;
+
   @CreateDateColumn()
   createdAt!: Date;
 

@@ -25,6 +25,12 @@ import { isUniqueConstraintError } from '../../common/utils/unique-constraint.ut
 import { ChatMediaArchiveService } from '../chat-media/chat-media-archive.service';
 import { StorageService, isMissingObjectError } from '../../common/storage/storage.service';
 import { runExportPagination, type ExportMessageRow } from './message-export';
+import { classifySendError } from './send-error-classifier';
+
+/** Error text safe to store on a message row (SSRF detail never persists verbatim). */
+function errorMessageForStore(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export interface GetMessagesOptions {
   chatId?: string;
@@ -213,7 +219,10 @@ export class MessageService {
     if (countsTowardSendBreaker(error)) {
       this.pacing.recordSendFailure(sessionId);
     }
-    await this.saveFailedMessage(message);
+    await this.saveFailedMessage(message, {
+      code: classifySendError(error).code,
+      message: error instanceof SsrfBlockedError ? SSRF_BLOCKED_CLIENT_MESSAGE : errorMessageForStore(error),
+    });
     // Sanitize the hook payload: an SSRF block's raw .message names the resolved internal address
     // (a recon/DNS-rebind oracle) — the client-facing throw below already maps it to a generic
     // message via toClientFacingError, and the message:failed hook must not expose more than the
@@ -836,6 +845,9 @@ export class MessageService {
       timestamp?: number;
       status?: MessageStatus;
       metadata?: Record<string, unknown>;
+      /** Durable-queue link for bulk rows: owning batch id + position inside it. */
+      batchId?: string;
+      batchIndex?: number;
     },
   ): Promise<Message> {
     const session = await this.sessionService.findOne(sessionId);
@@ -857,6 +869,9 @@ export class MessageService {
       timestamp: data.timestamp,
       status: data.status ?? MessageStatus.PENDING,
       metadata: data.metadata,
+      batchId: data.batchId ?? null,
+      batchIndex: data.batchIndex ?? null,
+      sendAttempts: 0,
     });
     const saved = await this.messageRepository.save(message);
     this.emitPersisted(sessionId, saved);
@@ -881,12 +896,16 @@ export class MessageService {
    * mimetype/filename are kept so the row still describes what was attempted. Shared with
    * BulkMessageService so a bulk item's pending row lands on the same terminal state as a single send.
    */
-  async saveFailedMessage(message: Message): Promise<void> {
+  async saveFailedMessage(message: Message, failure?: { code: string; message: string }): Promise<void> {
     const media = (message.metadata as { media?: { data?: unknown } } | undefined)?.media;
     if (media) {
       delete media.data;
     }
     message.status = MessageStatus.FAILED;
+    if (failure) {
+      message.errorCode = failure.code;
+      message.lastError = failure.message;
+    }
     await this.messageRepository.save(message);
     // Reconcile the earlier PENDING emission (#906): a provider must see the terminal FAILED state.
     this.emitPersisted(message.sessionId, message);
@@ -910,6 +929,9 @@ export class MessageService {
     if (result.id) message.waMessageId = result.id;
     message.status = MessageStatus.SENT;
     message.timestamp = result.timestamp;
+    message.sentAt = new Date();
+    message.errorCode = null;
+    message.lastError = null;
     try {
       await this.messageRepository.save(message);
       // Reconcile the earlier PENDING emission with the finalized row (#906).
@@ -927,7 +949,15 @@ export class MessageService {
             messageId: message.id,
           },
         );
-        const patch: QueryDeepPartialEntity<Message> = { status: MessageStatus.SENT, timestamp: result.timestamp };
+        const patch: QueryDeepPartialEntity<Message> = {
+          status: MessageStatus.SENT,
+          timestamp: result.timestamp,
+          sentAt: message.sentAt ?? new Date(),
+          sendDurationMs: message.sendDurationMs ?? null,
+          sendAttempts: message.sendAttempts ?? 0,
+          batchId: message.batchId ?? null,
+          batchIndex: message.batchIndex ?? null,
+        };
         if (message.metadata) {
           patch.metadata = message.metadata as QueryDeepPartialEntity<Record<string, unknown>>;
         }

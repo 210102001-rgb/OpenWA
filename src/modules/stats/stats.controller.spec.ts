@@ -13,10 +13,13 @@ describe('StatsController access control', () => {
   // metadata-only handler lookup.
   const proto = StatsController.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
 
-  it.each(['getOverview', 'getMessageStats'] as const)('global stats route %s requires ADMIN', method => {
-    const role = reflector.get<ApiKeyRole | undefined>(REQUIRED_ROLE_KEY, proto[method]);
-    expect(role).toBe(ApiKeyRole.ADMIN);
-  });
+  it.each(['getOverview', 'getMessageStats', 'getSendObservability'] as const)(
+    'global stats route %s requires ADMIN',
+    method => {
+      const role = reflector.get<ApiKeyRole | undefined>(REQUIRED_ROLE_KEY, proto[method]);
+      expect(role).toBe(ApiKeyRole.ADMIN);
+    },
+  );
 
   it('per-session stats is not globally ADMIN-gated (scope-enforced by its :sessionId param)', () => {
     const role = reflector.get<ApiKeyRole | undefined>(REQUIRED_ROLE_KEY, proto.getSessionStats);

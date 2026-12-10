@@ -17,7 +17,17 @@ describe('MetricsService', () => {
 
   const makeService = (token?: string): MetricsService => {
     const config = { get: (k: string) => (k === 'METRICS_TOKEN' ? token : undefined) } as unknown as ConfigService;
-    const stats = { getOverview: jest.fn().mockResolvedValue(overview) } as unknown as StatsService;
+    const stats = {
+      getOverview: jest.fn().mockResolvedValue(overview),
+      getSendObservability: jest.fn().mockResolvedValue({
+        period: '7d',
+        since: new Date().toISOString(),
+        dailyBySession: [],
+        latency: [{ sessionId: null, sessionName: 'All sessions', samples: 3, p50Ms: 800, p95Ms: 2400 }],
+        failureBreakdown: [{ category: 'timeout', count: 2 }],
+        sessionHealth: [],
+      }),
+    } as unknown as StatsService;
     return new MetricsService(config, stats);
   };
 
@@ -99,7 +109,17 @@ describe('MetricsService', () => {
           get: (k: string) => (k === 'METRICS_TOKEN' ? 's3cret' : undefined),
         } as unknown as ConfigService;
         const getOverview = jest.fn().mockResolvedValue(overview);
-        const svc = new MetricsService(config, { getOverview } as unknown as StatsService);
+        const svc = new MetricsService(config, {
+          getOverview,
+          getSendObservability: jest.fn().mockResolvedValue({
+            period: '7d',
+            since: new Date().toISOString(),
+            dailyBySession: [],
+            latency: [{ sessionId: null, sessionName: 'All sessions', samples: 0, p50Ms: null, p95Ms: null }],
+            failureBreakdown: [],
+            sessionHealth: [],
+          }),
+        } as unknown as StatsService);
 
         await svc.render();
         await svc.render();

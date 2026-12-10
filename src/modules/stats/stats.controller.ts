@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/
 import { ApiErrorResponseDto } from '../../common/dto/api-error-response.dto';
 import { StatsService } from './stats.service';
 import { StatsQueryDto } from './dto/stats-query.dto';
+import { ObservabilityQueryDto, SendObservabilityDto } from './dto/send-observability.dto';
 import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorators';
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
 
@@ -58,6 +59,38 @@ export class StatsController {
   })
   async getMessageStats(@Query() query: StatsQueryDto) {
     return this.statsService.getMessageStats(query.period || '24h');
+  }
+
+  @Get('send-observability')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @RequireUnscopedKey()
+  @ApiOperation({
+    summary: 'Get send observability (per-session daily sends, latency, failure breakdown, session health)',
+    description:
+      'Send-pipeline observability for the last 7 or 30 days: sent/failed per session per day, engine-call ' +
+      'latency percentiles (p50/p95 from recorded send durations; sends before duration recording contribute ' +
+      'no samples), failed sends by category (stored error codes; legacy rows without one count as unknown), ' +
+      'and per-session health (current status, uptime derived from the recorded connection time while ready, ' +
+      'last disconnect reason, window failure rate). Results are memoized briefly (30s by default). Requires ' +
+      'an unscoped admin key.',
+  })
+  @ApiQuery({
+    name: 'period',
+    required: false,
+    enum: ['7d', '30d'],
+    description: 'Aggregation window (default 7d)',
+    example: '30d',
+  })
+  @ApiResponse({ status: 200, description: 'Send observability aggregates', type: SendObservabilityDto })
+  @ApiResponse({ status: 400, description: 'period must be one of 7d, 30d', type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid API key', type: ApiErrorResponseDto })
+  @ApiResponse({
+    status: 403,
+    description: 'API key role is insufficient, or a session-scoped key is not permitted on this route',
+    type: ApiErrorResponseDto,
+  })
+  async getSendObservability(@Query() query: ObservabilityQueryDto) {
+    return this.statsService.getSendObservability(query.period || '7d');
   }
 
   @Get('sessions/:sessionId')

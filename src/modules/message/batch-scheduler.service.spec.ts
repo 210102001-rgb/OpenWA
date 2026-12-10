@@ -3,7 +3,10 @@ import { BulkMessageService } from './bulk-message.service';
 
 describe('BatchSchedulerService', () => {
   const makeService = (startDue: jest.Mock): BatchSchedulerService =>
-    new BatchSchedulerService({ startDueScheduledBatches: startDue } as unknown as BulkMessageService);
+    new BatchSchedulerService({
+      startDueScheduledBatches: startDue,
+      resumePendingBatches: jest.fn().mockResolvedValue(0),
+    } as unknown as BulkMessageService);
 
   it('tick asks the bulk service to start due batches', async () => {
     const startDue = jest.fn().mockResolvedValue(2);

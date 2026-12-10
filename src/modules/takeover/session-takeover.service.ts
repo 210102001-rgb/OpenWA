@@ -97,8 +97,8 @@ export class SessionTakeoverService implements OnApplicationBootstrap, OnModuleD
           fromNode: session.nodeId,
           action: 'session_takeover',
         });
-        // The dead node's in-flight batches can never complete; surface them as FAILED now rather
-        // than leaving them stuck in PROCESSING until some node happens to reboot.
+        // The dead node's in-flight batches are resumed here: reaping flips them back to PENDING
+        // and re-queues them on this node (recorded-sent recipients are never re-sent).
         await this.bulkMessages.reapProcessingBatches(session.id, 'session adopted from a lapsed node');
       } catch (error) {
         if (error instanceof ConflictException) {

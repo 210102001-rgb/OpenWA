@@ -65,12 +65,13 @@ describe('resolveMaxConcurrentBatches', () => {
 /** Regression lock: orphaned (restart-interrupted) PROCESSING batches are transitioned. */
 describe('BulkMessageService.onApplicationBootstrap', () => {
   let service: BulkMessageService;
-  let repo: { find: jest.Mock; save: jest.Mock };
+  let repo: { find: jest.Mock; save: jest.Mock; update: jest.Mock };
 
   beforeEach(async () => {
     repo = {
       find: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockImplementation(b => Promise.resolve(b)),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -102,15 +103,32 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
     service = module.get<BulkMessageService>(BulkMessageService);
   });
 
-  it('marks an orphaned PROCESSING batch FAILED on startup (no auto-resume)', async () => {
-    const batch = { id: 'b1', status: BatchStatus.PROCESSING } as unknown as MessageBatch;
+  it('resumes an orphaned PROCESSING batch on startup: flips it back to PENDING for the durable queue', async () => {
+    const batch = {
+      id: 'b1',
+      batchId: 'batch_1',
+      sessionId: 's1',
+      status: BatchStatus.PROCESSING,
+      messages: [],
+      progress: { total: 0, sent: 0, failed: 0, pending: 0, cancelled: 0 },
+      currentIndex: 0,
+    } as unknown as MessageBatch;
     repo.find.mockResolvedValue([batch]);
 
     await service.onApplicationBootstrap();
 
-    expect(repo.find).toHaveBeenCalledWith({ where: { status: BatchStatus.PROCESSING } });
-    expect(batch.status).toBe(BatchStatus.FAILED);
-    expect(repo.save).toHaveBeenCalledWith(batch);
+    expect(repo.find).toHaveBeenCalledWith({
+      where: [{ status: BatchStatus.PROCESSING }, { status: BatchStatus.PENDING }],
+      order: { createdAt: 'ASC' },
+    });
+    // No engine is registered in this module, so the batch parks as PENDING (the
+    // scheduler resume scan drives it once the engine exists) — never FAILED.
+    expect(repo.update).toHaveBeenCalledWith(
+      { id: 'b1', status: BatchStatus.PROCESSING },
+      { status: BatchStatus.PENDING, claimToken: null, claimedAt: null },
+    );
+    expect(batch.status).toBe(BatchStatus.PENDING);
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('does nothing when there are no orphaned batches', async () => {
@@ -120,11 +138,12 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
   });
 
   /**
-   * The takeover path's reconcile: adopting a session from a lapsed node must fail THAT session's
-   * stuck batches (same no-auto-resume policy as boot — the dead node's already-sent messages are
-   * unknowable), scoped strictly to the one session, with inline media payloads stripped.
+   * The takeover path's reconcile: adopting a session from a lapsed node resumes THAT
+   * session's stuck batches through the durable queue (already-sent recipients are
+   * skipped from their persisted results/rows), scoped strictly to the one session.
+   * Media payloads are KEPT — a resumed batch still needs them to send.
    */
-  it('reapProcessingBatches fails only the given session’s PROCESSING batches and strips payloads', async () => {
+  it('reapProcessingBatches resumes only the given session’s PROCESSING batches', async () => {
     const mine = {
       id: 'b1',
       sessionId: 'sess-a',
@@ -137,9 +156,9 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
 
     expect(repo.find).toHaveBeenCalledWith({ where: { status: BatchStatus.PROCESSING, sessionId: 'sess-a' } });
     expect(reaped).toBe(1);
-    expect(mine.status).toBe(BatchStatus.FAILED);
-    expect(repo.save).toHaveBeenCalledWith(mine);
-    expect(JSON.stringify(mine.messages)).not.toContain('x'.repeat(64));
+    expect(mine.status).toBe(BatchStatus.PENDING);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(JSON.stringify(mine.messages)).toContain('x'.repeat(64));
   });
 
   /**
@@ -194,32 +213,29 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('still reaps a batch whose session this node may claim', async () => {
+    it('still resumes a batch whose session this node may claim', async () => {
       const mine = { id: 'b2', sessionId: 'my-session', status: BatchStatus.PROCESSING } as MessageBatch;
       repo.find.mockResolvedValue([mine]);
 
       await (await withOwnership(['my-session'])).onApplicationBootstrap();
 
-      expect(mine.status).toBe(BatchStatus.FAILED);
-      expect(repo.save).toHaveBeenCalledWith(mine);
+      expect(mine.status).toBe(BatchStatus.PENDING);
+      expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('reaps only its own when both are present', async () => {
+    it('resumes only its own when both are present', async () => {
       const mine = { id: 'b2', sessionId: 'my-session', status: BatchStatus.PROCESSING } as MessageBatch;
       const peers = { id: 'b1', sessionId: 'peer-session', status: BatchStatus.PROCESSING } as MessageBatch;
-      // Query-aware: the boot reaper also sweeps PENDING (queued-but-never-started); nothing pending here.
-      repo.find.mockImplementation((opts: { where: { status: BatchStatus } }) =>
-        Promise.resolve(opts.where.status === BatchStatus.PROCESSING ? [mine, peers] : []),
-      );
+      repo.find.mockResolvedValue([mine, peers]);
 
       await (await withOwnership(['my-session'])).onApplicationBootstrap();
 
-      expect(mine.status).toBe(BatchStatus.FAILED);
+      expect(mine.status).toBe(BatchStatus.PENDING);
       expect(peers.status).toBe(BatchStatus.PROCESSING);
-      expect(repo.save).toHaveBeenCalledTimes(1);
+      expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('fails owned PENDING batches that never started (died while queued), leaves peer PENDING alone', async () => {
+    it('keeps owned PENDING batches queued for resume (died while queued), leaves peer PENDING alone', async () => {
       const mine = {
         id: 'b3',
         sessionId: 'my-session',
@@ -232,16 +248,15 @@ describe('BulkMessageService.onApplicationBootstrap', () => {
         status: BatchStatus.PENDING,
         messages: [],
       } as unknown as MessageBatch;
-      repo.find.mockImplementation((opts: { where: { status: BatchStatus } }) =>
-        Promise.resolve(opts.where.status === BatchStatus.PENDING ? [mine, peers] : []),
-      );
+      repo.find.mockResolvedValue([mine, peers]);
 
       await (await withOwnership(['my-session'])).onApplicationBootstrap();
 
-      expect(mine.status).toBe(BatchStatus.FAILED);
+      // Owned PENDING stays PENDING (parked until its engine exists, then the resume
+      // scan drives it); the peer's batch is untouched either way.
+      expect(mine.status).toBe(BatchStatus.PENDING);
       expect(peers.status).toBe(BatchStatus.PENDING);
-      expect(repo.save).toHaveBeenCalledTimes(1);
-      expect(repo.save).toHaveBeenCalledWith(mine);
+      expect(repo.save).not.toHaveBeenCalled();
     });
   });
 });
@@ -256,9 +271,16 @@ describe('sanitizeBatchError', () => {
     expect(result.code).toBe('SEND_BLOCKED');
   });
 
-  it('passes through an ordinary error message under SEND_FAILED', () => {
-    const result = sanitizeBatchError(new Error('Session is not active'));
-    expect(result).toEqual({ code: 'SEND_FAILED', message: 'Session is not active' });
+  it('passes through an ordinary error message, classified under its stable code', () => {
+    expect(sanitizeBatchError(new Error('something odd'))).toEqual({
+      code: 'SEND_FAILED',
+      message: 'something odd',
+    });
+    // A session that is not active is a connection-class (transient) failure now.
+    expect(sanitizeBatchError(new Error('Session is not active'))).toEqual({
+      code: 'CONNECTION_LOST',
+      message: 'Session is not active',
+    });
   });
 
   it('keeps the pacing code, so a policy 429 is distinguishable from an engine refusal', () => {
@@ -447,7 +469,10 @@ describe('BulkMessageService.processBatch', () => {
 
     expect(engine.sendTextMessage).not.toHaveBeenCalled();
     // The pre-persisted pending row lands FAILED so history shows the block decided against it.
-    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'pending-row' }),
+      expect.objectContaining({ code: 'SEND_FAILED' }),
+    );
   });
 
   it('fires message:failed when a bulk send fails (bulk failures were previously invisible to plugins)', async () => {
@@ -503,7 +528,10 @@ describe('BulkMessageService.processBatch', () => {
     await runProcessBatch();
 
     // The PENDING row persisted before the send is the one marked FAILED (single-send funnel).
-    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'pending-row' }),
+      expect.objectContaining({ code: 'SEND_FAILED' }),
+    );
     expect(messageService.persistSentState).not.toHaveBeenCalled();
   });
 
@@ -521,7 +549,10 @@ describe('BulkMessageService.processBatch', () => {
     expect(hookManager.execute).not.toHaveBeenCalledWith('message:failed', expect.anything(), expect.anything());
     expect(pacing.recordSendFailure).not.toHaveBeenCalled();
     // ...but the pre-persisted row still lands FAILED, so history shows the policy refusal happened.
-    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending-row' }));
+    expect(messageService.saveFailedMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'pending-row' }),
+      expect.objectContaining({ code: 'SEND_PACING_LIMITED' }),
+    );
   });
 
   it('sends a bulk audio item with ptt as a voice note and persists type "voice"', async () => {
@@ -618,10 +649,12 @@ describe('BulkMessageService.processBatch', () => {
   });
 
   it('stops sending when the batch is cancelled in the DB by another instance/restart', async () => {
-    repo.findOne.mockResolvedValue(makeBatch(3));
+    const batch = makeBatch(3);
+    // Pickup reads the batch; the post-checkpoint re-read sees the committed CANCELLED.
+    repo.findOne.mockResolvedValueOnce(batch).mockResolvedValue({ status: BatchStatus.CANCELLED });
     repo.update
-      .mockResolvedValueOnce({ affected: 1 }) // start transition → PROCESSING
-      .mockResolvedValueOnce({ affected: 0 }) // cadence write at i=0 loses to the committed CANCELLED
+      .mockResolvedValueOnce({ affected: 1 }) // driver claim → PROCESSING
+      .mockResolvedValueOnce({ affected: 0 }) // per-recipient checkpoint at i=0 loses to the committed CANCELLED
       .mockResolvedValue({ affected: 1 });
 
     await runProcessBatch();
@@ -666,11 +699,13 @@ describe('BulkMessageService.processBatch', () => {
     await runProcessBatch();
 
     expect(engine.sendTextMessage).not.toHaveBeenCalled();
-    expect(repo.update).toHaveBeenCalledTimes(1); // the guarded start transition only
+    expect(repo.update).toHaveBeenCalledTimes(1); // the guarded driver claim only
     expect(repo.update).toHaveBeenCalledWith(
-      { id: 'b1', status: Not(BatchStatus.CANCELLED) },
+      expect.arrayContaining([{ id: 'b1', status: BatchStatus.PENDING }]),
       expect.objectContaining({ status: BatchStatus.PROCESSING }),
     );
+    const claimPartial = (repo.update.mock.calls as Array<[unknown, { claimToken?: unknown }]>)[0][1];
+    expect(typeof claimPartial.claimToken).toBe('string');
     expect(repo.save).not.toHaveBeenCalled(); // nothing is written after losing to the cancel
   });
 

@@ -24,6 +24,12 @@ export interface EffectiveEmailSettings {
   alertCooldownMinutes: number;
   /** Optional HTTPS hosted-logo URL for rendered email; null = dashboard logo, then CID. */
   logoUrl: string | null;
+  /** Send failure-rate alert: toggle, threshold %, window minutes, min attempts, cooldown minutes. */
+  failureAlertEnabled: boolean;
+  failureAlertThresholdPercent: number;
+  failureAlertWindowMinutes: number;
+  failureAlertMinAttempts: number;
+  failureAlertCooldownMinutes: number;
   /** API field names an env var currently overrides (see envOverrides marking on GET). */
   envOverrides: string[];
 }
@@ -108,6 +114,11 @@ export class EmailSettingsService {
         fromAddress: null,
         alertCooldownMinutes: EMAIL_DEFAULT_ALERT_COOLDOWN_MINUTES,
         logoUrl: null,
+        failureAlertEnabled: false,
+        failureAlertThresholdPercent: 20,
+        failureAlertWindowMinutes: 60,
+        failureAlertMinAttempts: 10,
+        failureAlertCooldownMinutes: 60,
       });
 
     if (dto.enabled !== undefined) settings.enabled = dto.enabled;
@@ -122,6 +133,15 @@ export class EmailSettingsService {
     }
     if (dto.alertCooldownMinutes !== undefined) settings.alertCooldownMinutes = dto.alertCooldownMinutes;
     if (dto.logoUrl !== undefined) settings.logoUrl = dto.logoUrl === null ? null : dto.logoUrl.trim();
+    if (dto.failureAlertEnabled !== undefined) settings.failureAlertEnabled = dto.failureAlertEnabled;
+    if (dto.failureAlertThresholdPercent !== undefined) {
+      settings.failureAlertThresholdPercent = dto.failureAlertThresholdPercent;
+    }
+    if (dto.failureAlertWindowMinutes !== undefined) settings.failureAlertWindowMinutes = dto.failureAlertWindowMinutes;
+    if (dto.failureAlertMinAttempts !== undefined) settings.failureAlertMinAttempts = dto.failureAlertMinAttempts;
+    if (dto.failureAlertCooldownMinutes !== undefined) {
+      settings.failureAlertCooldownMinutes = dto.failureAlertCooldownMinutes;
+    }
 
     // Validate the EFFECTIVE result: enabling with no host anywhere (stored or env)
     // would arm alerts that can only fail, so refuse the save instead.
@@ -148,6 +168,11 @@ export class EmailSettingsService {
       fromAddress: settings?.fromAddress ?? null,
       alertCooldownMinutes: settings?.alertCooldownMinutes ?? EMAIL_DEFAULT_ALERT_COOLDOWN_MINUTES,
       logoUrl: settings?.logoUrl ?? null,
+      failureAlertEnabled: settings?.failureAlertEnabled ?? false,
+      failureAlertThresholdPercent: settings?.failureAlertThresholdPercent ?? 20,
+      failureAlertWindowMinutes: settings?.failureAlertWindowMinutes ?? 60,
+      failureAlertMinAttempts: settings?.failureAlertMinAttempts ?? 10,
+      failureAlertCooldownMinutes: settings?.failureAlertCooldownMinutes ?? 60,
       envOverrides: [],
     };
     const override = <K extends keyof typeof ENV_FIELDS>(field: K, value: EffectiveEmailSettings[K] | undefined) => {

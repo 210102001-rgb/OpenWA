@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { Session, SessionStatus } from '../session/entities/session.entity';
-import { Message, MessageStatus } from '../message/entities/message.entity';
+import { Message, MessageDirection, MessageStatus } from '../message/entities/message.entity';
+import { failureCategoryOf } from '../message/send-error-classifier';
 import { CacheService } from '../../common/cache';
 
 /**
@@ -67,6 +68,39 @@ export interface MessageStats {
   byType: Record<string, number>;
   bySession: Array<{ sessionId: string; name: string; sent: number; received: number }>;
   topChats: Array<{ chatId: string; chatName: string | null; messageCount: number }>;
+}
+
+export interface SendObservability {
+  period: '7d' | '30d';
+  since: string;
+  dailyBySession: Array<{ date: string; sessionId: string; sessionName: string; sent: number; failed: number }>;
+  latency: Array<{
+    sessionId: string | null;
+    sessionName: string;
+    samples: number;
+    p50Ms: number | null;
+    p95Ms: number | null;
+  }>;
+  failureBreakdown: Array<{ category: string; count: number }>;
+  sessionHealth: Array<{
+    sessionId: string;
+    name: string;
+    status: string;
+    connectedAt: string | null;
+    uptimeSeconds: number | null;
+    lastDisconnectReason: string | null;
+    sent: number;
+    failed: number;
+    failurePercent: number;
+  }>;
+}
+
+/** Nearest-rank percentile of a numeric sample; null for an empty sample. */
+export function percentile(values: number[], p: number): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(Math.max(rank, 1), sorted.length) - 1];
 }
 
 export interface SessionStats {
@@ -343,6 +377,137 @@ export class StatsService {
       })),
       hourlyActivity,
     };
+  }
+
+  /**
+   * Send observability for the dashboard panel: sent/failed per session per day,
+   * engine-call latency percentiles (from messages.send_duration_ms, recorded since
+   * the durable-queue migration; older rows simply contribute no samples), the
+   * failure-category breakdown (stored error codes; legacy rows without one land in
+   * 'unknown' rather than being guessed), and per-session health. Health uptime is
+   * derived from sessions.connectedAt while READY — the only recorded ready
+   * transition available; sessions without one report null instead of a fabricated
+   * uptime. Memoized like the other aggregates.
+   */
+  async getSendObservability(period: '7d' | '30d'): Promise<SendObservability> {
+    return this.memoized(`observability:${period}`, () => this.loadSendObservability(period));
+  }
+
+  private async loadSendObservability(period: '7d' | '30d'): Promise<SendObservability> {
+    const since = this.getPeriodStart(period);
+    const sessions = await this.sessionRepo.find();
+    const sessionNames = new Map(sessions.map(s => [s.id, s.name]));
+    const sentStatuses = [MessageStatus.SENT, MessageStatus.DELIVERED, MessageStatus.READ];
+
+    // Sent/failed per session per day.
+    const dailyRaw = await this.messageRepo
+      .createQueryBuilder('m')
+      .select(timeSeriesTimestampSql(this.dataDbType, 'day'), 'bucket')
+      .addSelect('m.sessionId', 'sessionId')
+      .addSelect(`SUM(CASE WHEN m.status IN ('sent','delivered','read') THEN 1 ELSE 0 END)`, 'sent')
+      .addSelect(`SUM(CASE WHEN m.status = 'failed' THEN 1 ELSE 0 END)`, 'failed')
+      .where('m.createdAt >= :since', { since })
+      .andWhere('m.direction = :direction', { direction: MessageDirection.OUTGOING })
+      .andWhere('m.status IN (:...statuses)', { statuses: [...sentStatuses, MessageStatus.FAILED] })
+      .groupBy('bucket')
+      .addGroupBy('m.sessionId')
+      .orderBy('bucket', 'ASC')
+      .getRawMany<{ bucket: string; sessionId: string; sent: string; failed: string }>();
+    const dailyBySession = dailyRaw.map(row => ({
+      date: row.bucket,
+      sessionId: row.sessionId,
+      sessionName: sessionNames.get(row.sessionId) || 'Unknown',
+      sent: parseInt(row.sent || '0'),
+      failed: parseInt(row.failed || '0'),
+    }));
+
+    // Latency percentiles from recorded engine-call durations.
+    const durationRows = await this.messageRepo
+      .createQueryBuilder('m')
+      .select('m.sessionId', 'sessionId')
+      .addSelect('m.sendDurationMs', 'durationMs')
+      .where('m.createdAt >= :since', { since })
+      .andWhere('m.direction = :direction', { direction: MessageDirection.OUTGOING })
+      .andWhere('m.sendDurationMs IS NOT NULL')
+      .getRawMany<{ sessionId: string; durationMs: string }>();
+    const durationsBySession = new Map<string, number[]>();
+    const allDurations: number[] = [];
+    for (const row of durationRows) {
+      const value = parseInt(row.durationMs);
+      if (Number.isNaN(value)) continue;
+      allDurations.push(value);
+      const list = durationsBySession.get(row.sessionId) ?? [];
+      list.push(value);
+      durationsBySession.set(row.sessionId, list);
+    }
+    const latency: SendObservability['latency'] = [
+      {
+        sessionId: null,
+        sessionName: 'All sessions',
+        samples: allDurations.length,
+        p50Ms: percentile(allDurations, 50),
+        p95Ms: percentile(allDurations, 95),
+      },
+      ...[...durationsBySession.entries()]
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([sessionId, values]) => ({
+          sessionId,
+          sessionName: sessionNames.get(sessionId) || 'Unknown',
+          samples: values.length,
+          p50Ms: percentile(values, 50),
+          p95Ms: percentile(values, 95),
+        })),
+    ];
+
+    // Failure breakdown by stored error code (legacy rows: 'unknown').
+    const failureRaw = await this.messageRepo
+      .createQueryBuilder('m')
+      .select('m.errorCode', 'errorCode')
+      .addSelect('COUNT(*)', 'count')
+      .where('m.createdAt >= :since', { since })
+      .andWhere('m.direction = :direction', { direction: MessageDirection.OUTGOING })
+      .andWhere('m.status = :status', { status: MessageStatus.FAILED })
+      .groupBy('m.errorCode')
+      .getRawMany<{ errorCode: string | null; count: string }>();
+    const byCategory = new Map<string, number>();
+    for (const row of failureRaw) {
+      const category = failureCategoryOf(row.errorCode);
+      byCategory.set(category, (byCategory.get(category) ?? 0) + parseInt(row.count || '0'));
+    }
+    const failureBreakdown = [...byCategory.entries()]
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count);
+
+    // Session health: current status + window totals; uptime from connectedAt while READY.
+    const totalsBySession = new Map<string, { sent: number; failed: number }>();
+    for (const day of dailyBySession) {
+      const totals = totalsBySession.get(day.sessionId) ?? { sent: 0, failed: 0 };
+      totals.sent += day.sent;
+      totals.failed += day.failed;
+      totalsBySession.set(day.sessionId, totals);
+    }
+    const now = Date.now();
+    const sessionHealth = sessions.map(session => {
+      const totals = totalsBySession.get(session.id) ?? { sent: 0, failed: 0 };
+      const attempts = totals.sent + totals.failed;
+      const connectedAt = session.connectedAt ? new Date(session.connectedAt) : null;
+      return {
+        sessionId: session.id,
+        name: session.name,
+        status: session.status,
+        connectedAt: connectedAt ? connectedAt.toISOString() : null,
+        uptimeSeconds:
+          session.status === SessionStatus.READY && connectedAt
+            ? Math.max(0, Math.floor((now - connectedAt.getTime()) / 1000))
+            : null,
+        lastDisconnectReason: session.lastDisconnectReason ?? null,
+        sent: totals.sent,
+        failed: totals.failed,
+        failurePercent: attempts > 0 ? Math.round((totals.failed / attempts) * 1000) / 10 : 0,
+      };
+    });
+
+    return { period, since: since.toISOString(), dailyBySession, latency, failureBreakdown, sessionHealth };
   }
 
   private getPeriodStart(period: '24h' | '7d' | '30d'): Date {

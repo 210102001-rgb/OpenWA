@@ -69,6 +69,23 @@ export interface DisconnectAlertEmailInput {
   logoSrc?: string | null;
 }
 
+export interface FailureRateAlertEmailInput {
+  sessionName: string;
+  phone?: string | null;
+  /** Observed failure percentage in the window (0–100, one decimal). */
+  failurePercent: number;
+  thresholdPercent: number;
+  failed: number;
+  attempts: number;
+  windowMinutes: number;
+  localTime: string;
+  timeZone: string;
+  utcTime: string;
+  cooldownMinutes: number;
+  dashboardUrl?: string | null;
+  logoSrc?: string | null;
+}
+
 export interface TestEmailInput {
   sentAtIso: string;
   dashboardUrl?: string | null;
@@ -399,6 +416,78 @@ export function renderTestEmail(input: TestEmailInput): RenderedEmail {
     ...(input.dashboardUrl ? ['', `Buka dashboard: ${input.dashboardUrl}`] : []),
     '',
     `Email ini dikirim otomatis oleh ${BRAND_NAME}. Mohon tidak dibalas.`,
+  ].join('\n');
+
+  return { subject, text, html };
+}
+
+/** Send failure-rate alert email: same Beacon shell as the disconnect alert. */
+export function renderFailureRateAlertEmail(input: FailureRateAlertEmailInput): RenderedEmail {
+  const percent = input.failurePercent.toFixed(1);
+  const subject = `[${BRAND_NAME}] Tingkat gagal kirim sesi ${input.sessionName} mencapai ${percent}%`;
+  const displayPhone = input.phone ? (formatPhoneForDisplay(input.phone) ?? input.phone) : null;
+
+  const rows: Array<[string, string]> = [
+    ['Nama sesi', input.sessionName],
+    ...(displayPhone ? [['Nomor WhatsApp', displayPhone] as [string, string]] : []),
+    ['Tingkat gagal', `${percent}% (${input.failed} dari ${input.attempts} percobaan)`],
+    ['Ambang alert', `${input.thresholdPercent}%`],
+    ['Jendela evaluasi', `${input.windowMinutes} menit terakhir`],
+    ['Waktu kejadian', `${input.localTime} (${input.timeZone})`],
+    ['Waktu (UTC)', input.utcTime],
+  ];
+
+  const guidance = input.dashboardUrl
+    ? ctaButton(`${input.dashboardUrl}/`, 'Buka Dashboard — Observability')
+    : `<div style="font-family:${FONT_STACK};font-size:13px;line-height:19px;color:${COLORS.textSecondary};">Buka dashboard ${BRAND_NAME} untuk melihat rincian kegagalan kirim per sesi (panel Observability).</div>`;
+
+  const bodyHtml = [
+    paragraph(
+      `Sesi WhatsApp "${input.sessionName}" gagal mengirim ${percent}% pesan dalam ${input.windowMinutes} menit terakhir — di atas ambang ${input.thresholdPercent}% yang Anda tetapkan. Periksa kesehatan sesi dan alasan kegagalan di panel Observability.`,
+    ),
+    detailRows(rows),
+    `<div style="height:18px;line-height:18px;">&nbsp;</div>`,
+    guidance,
+  ].join('\n');
+
+  const footerNotes = [
+    ...(input.cooldownMinutes > 0
+      ? [
+          `Alert berikutnya untuk sesi ini ditahan selama ${input.cooldownMinutes} menit agar tidak memenuhi kotak masuk Anda.`,
+        ]
+      : []),
+    'Atur ambang dan penerima di dashboard → Settings → Email.',
+  ];
+
+  const html = layout({
+    preheader: `Tingkat gagal kirim sesi ${input.sessionName} mencapai ${percent}% — periksa panel Observability.`,
+    logoSrc: input.logoSrc,
+    title: 'Tingkat Gagal Kirim Tinggi',
+    pill: statusPill(`Gagal ${percent}%`, '#fdecec', COLORS.danger),
+    bodyHtml,
+    footerNotes,
+  });
+
+  const text = [
+    `${BRAND_NAME} — ${BRAND_TAGLINE}`,
+    '',
+    `Sesi WhatsApp "${input.sessionName}" gagal mengirim ${percent}% pesan dalam ${input.windowMinutes} menit terakhir.`,
+    '',
+    `Nama sesi: ${input.sessionName}`,
+    ...(displayPhone ? [`Nomor WhatsApp: ${displayPhone}`] : []),
+    `Tingkat gagal: ${percent}% (${input.failed} dari ${input.attempts} percobaan)`,
+    `Ambang alert: ${input.thresholdPercent}%`,
+    `Jendela evaluasi: ${input.windowMinutes} menit terakhir`,
+    `Waktu kejadian: ${input.localTime} (${input.timeZone}) / ${input.utcTime}`,
+    '',
+    'Periksa kesehatan sesi dan alasan kegagalan di panel Observability pada dashboard.',
+    ...(input.dashboardUrl ? [`Buka dashboard: ${input.dashboardUrl}/`] : []),
+    '',
+    `Email ini dikirim otomatis oleh ${BRAND_NAME}. Mohon tidak dibalas.`,
+    ...(input.cooldownMinutes > 0
+      ? [`Alert berikutnya untuk sesi ini ditahan selama ${input.cooldownMinutes} menit.`]
+      : []),
+    'Atur ambang dan penerima di dashboard → Settings → Email.',
   ].join('\n');
 
   return { subject, text, html };

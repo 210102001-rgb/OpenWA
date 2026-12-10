@@ -48,6 +48,11 @@ function makeSettings(overrides: Partial<EffectiveEmailSettings> = {}): Effectiv
     fromAddress: 'alerts@example.com',
     alertCooldownMinutes: 15,
     logoUrl: null,
+    failureAlertEnabled: false,
+    failureAlertThresholdPercent: 20,
+    failureAlertWindowMinutes: 60,
+    failureAlertMinAttempts: 10,
+    failureAlertCooldownMinutes: 60,
     envOverrides: [],
     ...overrides,
   };
@@ -191,6 +196,44 @@ describe('DisconnectAlertService', () => {
     // Mark consumed: the NEXT unexpected disconnect alerts again.
     await service.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
     expect(mailService.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a persisted cooldown from before a restart still suppresses (fresh service, DB anchor)', async () => {
+    const alertState = {
+      consumeIntentionalMark: jest.fn().mockResolvedValue(false),
+      lastAlertAt: jest.fn().mockResolvedValue(Date.now() - 60_000), // alerted 1 min ago, cooldown is 15
+      stampAlert: jest.fn().mockResolvedValue(undefined),
+      markIntentional: jest.fn().mockResolvedValue(undefined),
+    };
+    const restarted = new DisconnectAlertService(
+      mailService as never,
+      settingsService as never,
+      userRepository as never,
+      sessionRepository as never,
+      auditService as never,
+      alertState as never,
+    );
+    await restarted.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
+    expect(mailService.send).not.toHaveBeenCalled();
+  });
+
+  it('a persisted intentional mark from before a restart still suppresses', async () => {
+    const alertState = {
+      consumeIntentionalMark: jest.fn().mockResolvedValue(true),
+      lastAlertAt: jest.fn().mockResolvedValue(undefined),
+      stampAlert: jest.fn().mockResolvedValue(undefined),
+      markIntentional: jest.fn().mockResolvedValue(undefined),
+    };
+    const restarted = new DisconnectAlertService(
+      mailService as never,
+      settingsService as never,
+      userRepository as never,
+      sessionRepository as never,
+      auditService as never,
+      alertState as never,
+    );
+    await restarted.maybeAlert(SESSION_ID, SessionStatus.DISCONNECTED);
+    expect(mailService.send).not.toHaveBeenCalled();
   });
 
   it('an expired intentional mark no longer suppresses', async () => {
