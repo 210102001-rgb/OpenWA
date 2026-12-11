@@ -81,6 +81,10 @@ export enum AuditAction {
   SESSION_DISCONNECT_ALERT_FAILED = 'session_disconnect_alert_failed',
   SESSION_FAILURE_RATE_ALERT_SENT = 'session_failure_rate_alert_sent',
   SESSION_FAILURE_RATE_ALERT_FAILED = 'session_failure_rate_alert_failed',
+
+  // Dashboard module-visibility settings (which sidebar menus are shown).
+  // Metadata carries the enabled key list only — no secrets involved.
+  UI_SETTINGS_UPDATED = 'ui_settings_updated',
 }
 
 export enum AuditSeverity {

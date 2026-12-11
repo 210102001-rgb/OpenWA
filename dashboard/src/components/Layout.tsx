@@ -36,6 +36,8 @@ import {
 } from 'lucide-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
+import { useUiSettingsQuery } from '../hooks/queries';
+import { filterNavItemsByModules } from '../utils/moduleVisibility';
 import { languageOptions, resolveSupportedLanguage, rtlLanguages, type SupportedLanguage } from '../i18n';
 import { healthApi } from '../services/api';
 import './Layout.css';
@@ -89,8 +91,15 @@ export function Layout({ onLogout, userRole, scoped }: LayoutProps) {
   const ThemeIcon = themeIcons[theme];
   const themeLabel = t(`theme.${theme}`);
 
-  const navItems = allNavItems.filter(
-    item => (!item.adminOnly || userRole === 'admin') && !(item.scopedHidden && scoped),
+  // Admin-chosen module visibility (Settings → Email → Dashboard menus).
+  // Missing data (loading or a failed fetch) means "all enabled" — a transient
+  // error must never lock menus away.
+  const uiSettingsQuery = useUiSettingsQuery();
+  const enabledModules = uiSettingsQuery.data?.enabledModules ?? null;
+
+  const navItems = filterNavItemsByModules(
+    allNavItems.filter(item => (!item.adminOnly || userRole === 'admin') && !(item.scopedHidden && scoped)),
+    enabledModules,
   );
 
   const [isCollapsed, setIsCollapsed] = useState(false);

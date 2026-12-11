@@ -2394,6 +2394,16 @@
       "saved": "Configurações de e-mail salvas",
       "actionFailed": "Ação falhou: {{message}}",
       "actionFailedTitle": "Ação falhou"
+    },
+    "modules": {
+      "title": "Menus do painel",
+      "hint": "Choose which menus appear in the sidebar. Hidden menus disappear for everyone and their pages redirect to the dashboard home. Sessions and Email Settings stay reachable by direct link so sending and these settings never get locked away.",
+      "alwaysShown": "Sempre visível",
+      "save": "Salvar menus",
+      "showAll": "Mostrar todos os menus",
+      "saved": "Menus do painel salvos",
+      "envOverrideNote": "The UI_ENABLED_MODULES environment variable currently decides the visible menus; saves are stored but take effect only after it is removed.",
+      "loadError": "Could not load the menu settings. All menus stay visible until this loads."
     }
   },
   "onboarding": {

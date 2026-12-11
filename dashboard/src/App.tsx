@@ -6,6 +6,8 @@ import { Loader2 } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { ToastProvider } from './components/Toast';
 import { useRole, type UserRole } from './hooks/useRole';
+import { useUiSettingsQuery } from './hooks/queries';
+import { isRouteEnabled, type ModuleKey } from './utils/moduleVisibility';
 import { RoleProvider } from './components/RoleProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { API_BASE_URL } from './services/api';
@@ -55,6 +57,15 @@ function AppContent() {
   const [startupValidationSettled, setStartupValidationSettled] = useState(!savedKey);
   const [, setApiKey] = useState(savedKey || '');
   const { setRole, setScoped, role, scoped } = useRole();
+
+  // Module visibility: a disabled module's route redirects home. While the
+  // settings query has no data (loading or failed) everything stays reachable
+  // — never lock the user out on a transient error. Sessions is exempt (Send
+  // depends on its connect/QR flow) via isRouteEnabled.
+  const uiSettingsQuery = useUiSettingsQuery(isAuthenticated);
+  const enabledModules = uiSettingsQuery.data?.enabledModules ?? null;
+  const gate = (key: ModuleKey, element: React.ReactNode) =>
+    isRouteEnabled(key, enabledModules) ? element : <Navigate to="/" replace />;
 
   const handleLogin = async (key: string, authType: 'apiKey' | 'jwt' = 'apiKey') => {
     setApiKey(key);
@@ -163,27 +174,31 @@ function AppContent() {
           <Routes>
             <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} scoped={scoped} />}>
               <Route index element={<Dashboard />} />
-              <Route path="onboarding" element={<Onboarding />} />
+              <Route path="onboarding" element={gate('onboarding', <Onboarding />)} />
               <Route path="sessions" element={<Sessions />} />
-              {role === 'admin' && <Route path="webhooks" element={<Webhooks />} />}
-              <Route path="templates" element={<Templates />} />
-              {role === 'admin' && !scoped && <Route path="users" element={<Users />} />}
-              {role === 'admin' && <Route path="logs" element={<Logs />} />}
-              <Route path="send" element={<Send />} />
-              <Route path="phonebook" element={<Phonebook />} />
-              <Route path="autoreply" element={<Autoreply />} />
-              <Route path="submission" element={<Submission />} />
-              <Route path="follow-up" element={<FollowUp />} />
-              <Route path="rotator" element={<Rotator />} />
-              <Route path="flow" element={<FlowPage />} />
-              <Route path="ai" element={<AiPage />} />
+              {role === 'admin' && <Route path="webhooks" element={gate('webhooks', <Webhooks />)} />}
+              <Route path="templates" element={gate('templates', <Templates />)} />
+              {role === 'admin' && !scoped && <Route path="users" element={gate('users', <Users />)} />}
+              {role === 'admin' && <Route path="logs" element={gate('logs', <Logs />)} />}
+              <Route path="send" element={gate('send', <Send />)} />
+              <Route path="phonebook" element={gate('phonebook', <Phonebook />)} />
+              <Route path="autoreply" element={gate('autoreply', <Autoreply />)} />
+              <Route path="submission" element={gate('submission', <Submission />)} />
+              <Route path="follow-up" element={gate('followUp', <FollowUp />)} />
+              <Route path="rotator" element={gate('rotator', <Rotator />)} />
+              <Route path="flow" element={gate('flow', <FlowPage />)} />
+              <Route path="ai" element={gate('ai', <AiPage />)} />
               <Route path="message-tester" element={<Navigate to="/send" replace />} />
-              <Route path="message-history" element={<MessagesHistory />} />
-              <Route path="invoices" element={<Invoices />} />
-              {role === 'admin' && !scoped && <Route path="packages" element={<Packages />} />}
-              {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
-              {role === 'admin' && !scoped && <Route path="settings/email" element={<EmailSettings />} />}
-              {role === 'admin' && !scoped && <Route path="plugins" element={<Plugins />} />}
+              <Route path="message-history" element={gate('messageHistory', <MessagesHistory />)} />
+              <Route path="invoices" element={gate('invoices', <Invoices />)} />
+              {role === 'admin' && !scoped && <Route path="packages" element={gate('packages', <Packages />)} />}
+              {role === 'admin' && !scoped && (
+                <Route path="infrastructure" element={gate('infrastructure', <Infrastructure />)} />
+              )}
+              {role === 'admin' && !scoped && (
+                <Route path="settings/email" element={gate('emailSettings', <EmailSettings />)} />
+              )}
+              {role === 'admin' && !scoped && <Route path="plugins" element={gate('plugins', <Plugins />)} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

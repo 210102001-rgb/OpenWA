@@ -10,6 +10,7 @@ import {
   statsApi,
   userApi,
   emailSettingsApi,
+  uiSettingsApi,
   messageApi,
   contactApi,
   phonebookApi,
@@ -67,6 +68,7 @@ export const queryKeys = {
   templates: (sessionId: string) => ['sessions', sessionId, 'templates'] as const,
   users: ['users'] as const,
   emailSettings: ['settings', 'email'] as const,
+  uiSettings: ['settings', 'ui'] as const,
   logs: (params: { severity?: string; page: number; limit: number }) => ['logs', params] as const,
   apiCallLogs: (params: { method?: string; statusCode?: number; sessionId?: string; page: number; limit: number }) =>
     ['apiCallLogs', params] as const,
@@ -479,6 +481,29 @@ export function useUpdateEmailSettingsMutation() {
       // Seed the cache with the server's normalized row so the form rehydrates
       // from what was stored (and the typed password field clears).
       queryClient.setQueryData(queryKeys.emailSettings, settings);
+    },
+  });
+}
+
+// Module visibility drives the sidebar for every role. A failed fetch must
+// never lock menus away, so consumers treat missing data as "all enabled".
+export function useUiSettingsQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.uiSettings,
+    queryFn: uiSettingsApi.get,
+    staleTime: 30_000,
+    retry: false,
+    enabled,
+  });
+}
+
+export function useUpdateUiSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabledModules: string[] | null) => uiSettingsApi.update(enabledModules),
+    onSuccess: settings => {
+      // Seed the cache so the sidebar re-renders from the saved value at once.
+      queryClient.setQueryData(queryKeys.uiSettings, settings);
     },
   });
 }

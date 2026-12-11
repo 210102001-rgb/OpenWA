@@ -155,6 +155,10 @@ const ALLOWLIST = new Map<string, string>([
   // (non-admin ⇒ 403), and the live session signal is counted through the caller's
   // allowedSessions scope — a restricted key can neither see nor mark another owner's progress.
   ['onboarding.controller.ts :: getProgress', 'reads the calling key owner row only; session signal scope-filtered'],
+  [
+    'ui-settings.controller.ts :: get',
+    'read-only dashboard menu visibility (which menus exist); reads no session-scoped resource and writes nothing',
+  ],
   ['onboarding.controller.ts :: updateProgress', 'writes the calling key owner row only'],
   ['onboarding.controller.ts :: getProgressForOwner', 'ADMIN-gated; service rejects non-admin cross-owner reads'],
 ]);

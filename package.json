@@ -396,6 +396,12 @@
         "lines": 88,
         "statements": 87
       },
+      "./src/modules/settings/": {
+        "branches": 70,
+        "functions": 90,
+        "lines": 85,
+        "statements": 85
+      },
       "./src/modules/stats/": {
         "branches": 67,
         "functions": 63,

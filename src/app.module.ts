@@ -163,6 +163,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/modules/ai/**/*.entity{.ts,.js}',
             __dirname + '/modules/flow/**/*.entity{.ts,.js}',
             __dirname + '/modules/mail/**/*.entity{.ts,.js}',
+            __dirname + '/modules/settings/**/*.entity{.ts,.js}',
             __dirname + '/modules/onboarding/**/*.entity{.ts,.js}',
             // Poll templates are main-owned; named explicitly because the template module's
             // other entity (text templates) belongs to the data connection below.

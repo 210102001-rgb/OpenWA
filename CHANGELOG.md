@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard menu visibility control** — admins choose which sidebar menus the dashboard shows (Settings → Email → Dashboard menus). Hidden menus disappear for every role and their routes redirect to the dashboard home; Sessions and Email Settings stay reachable by direct link so sending and the settings themselves never get locked away. Backed by `GET`/`PUT /settings/ui` (readable by any authenticated role, writable by unscoped admins) with a `UI_ENABLED_MODULES` environment override; unset means every menu is shown, so existing installs are unchanged until an admin restricts them.
+- **Beacon fork feature set** — Fonnte-style Send + Phonebook (contact groups, spreadsheet import, poll templates, recurring schedules), Autoreply with chaining, Submission forms, Follow Up, sender Rotator, visual Flow canvas, and AI replies with a knowledge base; an onboarding wizard with friendly errors; a durable send queue that resumes after restarts with observability stats; Beacon-branded SMTP email alerts (simple provider presets, hosted logo URL, disconnect and send failure-rate alerts); and Message History with live delivery tracking. The dashboard and notification email carry the Goffi Beacon branding; upstream OpenWA credit and the MIT license are unchanged.
+
 ### Changed
 
 - **Message History no longer shows the "Contact" column** — `chatName` was only ever populated for inbound 1:1 rows (outgoing and group rows rendered a bare `—`), so the column added noise instead of a contact; removing it gives the message body the space it was squeezed out of.

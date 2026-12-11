@@ -60,7 +60,8 @@
                 "session_disconnect_alert_sent",
                 "session_disconnect_alert_failed",
                 "session_failure_rate_alert_sent",
-                "session_failure_rate_alert_failed"
+                "session_failure_rate_alert_failed",
+                "ui_settings_updated"
               ],
               "type": "string"
             }
@@ -9688,6 +9689,139 @@
           }
         },
         "summary": "Settings are read-only at runtime (environment-derived)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/ui": {
+      "get": {
+        "description": "Returns which dashboard menus are enabled: the stored list merged with the `UI_ENABLED_MODULES` environment override (the env value wins and is reported via `envOverride: true`). `enabledModules: null` means every module is enabled. The dashboard home is core and always shown regardless of the list. Any authenticated role may read this — the dashboard needs it before first render.",
+        "operationId": "UiSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Effective module visibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked, or expired credential, or the credential is not allowed from this client IP or for this session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions: the credential role is below VIEWER.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get effective dashboard module visibility",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Replaces the stored enabled-module list: an array of nav keys to show, or `null` to show every module again. Omitting the field keeps the stored list. Unknown keys are rejected with 400. When `UI_ENABLED_MODULES` is set in the environment the stored list is still saved but stays shadowed until the variable is removed. The response is the effective visibility. Requires an unscoped ADMIN credential.",
+        "operationId": "UiSettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUiSettingsDto"
+              },
+              "examples": {
+                "hideFonnteMenus": {
+                  "summary": "Show only the core menus",
+                  "value": {
+                    "enabledModules": [
+                      "dashboard",
+                      "onboarding",
+                      "sessions",
+                      "webhooks",
+                      "templates",
+                      "users",
+                      "send",
+                      "messageHistory",
+                      "invoices",
+                      "packages",
+                      "infrastructure",
+                      "emailSettings",
+                      "plugins",
+                      "logs"
+                    ]
+                  }
+                },
+                "showAll": {
+                  "summary": "Show every module again",
+                  "value": {
+                    "enabledModules": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved effective module visibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or the list contains unknown module keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked, or expired credential, or the credential is not allowed from this client IP or for this session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions: requires an ADMIN credential with no session scope; session-scoped keys are rejected on this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Update dashboard module visibility",
         "tags": [
           "settings"
         ]
@@ -27820,6 +27954,74 @@
             "type": "boolean",
             "description": "Allow voters to pick several choices (default single choice)",
             "example": false
+          }
+        }
+      },
+      "UiSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabledModules": {
+            "nullable": true,
+            "description": "Effective enabled nav keys (UI_ENABLED_MODULES env wins over the stored list); null means every module is enabled",
+            "example": [
+              "sessions",
+              "send",
+              "emailSettings"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "envOverride": {
+            "type": "boolean",
+            "description": "True when the UI_ENABLED_MODULES environment variable currently shadows the stored list; stored edits stay saved but do not take effect until the variable is removed",
+            "example": false
+          }
+        },
+        "required": [
+          "enabledModules",
+          "envOverride"
+        ]
+      },
+      "UpdateUiSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabledModules": {
+            "type": "array",
+            "nullable": true,
+            "description": "Dashboard nav keys to show (e.g. [\"sessions\", \"send\", \"emailSettings\"]). Send null to show every module again; omit to keep the stored list. Unknown keys are rejected with 400. The dashboard home (`dashboard`) is core and always shown regardless of this list.",
+            "example": [
+              "sessions",
+              "send",
+              "emailSettings"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "dashboard",
+                "onboarding",
+                "sessions",
+                "webhooks",
+                "templates",
+                "users",
+                "send",
+                "phonebook",
+                "autoreply",
+                "submission",
+                "followUp",
+                "rotator",
+                "flow",
+                "ai",
+                "messageHistory",
+                "invoices",
+                "packages",
+                "infrastructure",
+                "emailSettings",
+                "plugins",
+                "logs"
+              ]
+            }
           }
         }
       },

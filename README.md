@@ -2,9 +2,15 @@
   <img src="docs/logo/openwa_logo.webp" alt="OpenWA Logo" width="200"/>
 </p>
 
-<h1 align="center">OpenWA</h1>
+<h1 align="center">Beacon</h1>
 <p align="center">
   <strong>Open Source WhatsApp API Gateway</strong>
+</p>
+<p align="center">
+  Beacon is the <strong>Goffi Beacon</strong> edition of <a href="https://github.com/rmyndharis/OpenWA">OpenWA</a> —
+  a fork that keeps the upstream gateway core and adds Fonnte-style sending workflows, Beacon-branded
+  email alerts, an onboarding wizard, and admin controls for a calmer dashboard. Upstream credit and the
+  MIT license stay intact (see <a href="#-license">License</a>).
 </p>
 
 <p align="center">
@@ -16,20 +22,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rmyndharis/OpenWA/actions/workflows/ci.yml"><img src="https://github.com/rmyndharis/OpenWA/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"/></a>
-  <img src="https://img.shields.io/github/package-json/v/rmyndharis/OpenWA?label=version&color=blue" alt="Version"/>
+  <a href="https://github.com/210102001-rgb/OpenWA/actions/workflows/ci.yml"><img src="https://github.com/210102001-rgb/OpenWA/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"/></a>
+  <img src="https://img.shields.io/github/package-json/v/210102001-rgb/OpenWA?label=version&color=blue" alt="Version"/>
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"/>
   <img src="https://img.shields.io/badge/node-22_LTS-brightgreen.svg" alt="Node"/>
-  <img src="https://img.shields.io/github/package-json/dependency-version/rmyndharis/OpenWA/@nestjs/core?label=NestJS&color=red" alt="NestJS"/>
+  <img src="https://img.shields.io/github/package-json/dependency-version/210102001-rgb/OpenWA/@nestjs/core?label=NestJS&color=red" alt="NestJS"/>
   <img src="https://img.shields.io/badge/docker-ready-blue.svg" alt="Docker"/>
-  <img src="https://img.shields.io/github/package-json/dependency-version/rmyndharis/OpenWA/dev/typescript?label=TypeScript&color=3178C6" alt="TypeScript"/>
+  <img src="https://img.shields.io/github/package-json/dependency-version/210102001-rgb/OpenWA/dev/typescript?label=TypeScript&color=3178C6" alt="TypeScript"/>
 </p>
 
 ---
 
-## ✨ Why OpenWA?
+## ✨ Why Beacon?
 
-**OpenWA** is a free, open-source WhatsApp API Gateway designed for developers who need full control over their messaging infrastructure—without vendor lock-in or hidden paywalls.
+**Beacon** is a free, open-source WhatsApp API Gateway designed for developers who need full control over their messaging infrastructure—without vendor lock-in or hidden paywalls. It builds on [OpenWA](https://github.com/rmyndharis/OpenWA) by Yudhi Armyndharis and the OpenWA Community, and adds the day-to-day sending workflows Indonesian operators expect from Fonnte-style tools: contact phonebooks, autoreply chains, submission forms, follow-ups, sender rotation, visual flows, and AI replies — plus Beacon-branded email alerts and an onboarding wizard that walks a fresh install to its first message.
 
 Built on a **pluggable architecture**, OpenWA lets you select database engines (SQLite/PostgreSQL), backup/migration storage backends (Local/S3), and cache layers (disabled/Redis) through configuration rather than application-code changes. Message media itself is returned inline to API and webhook consumers; it is not automatically persisted to the storage backend.
 
@@ -127,6 +133,24 @@ For any deployment where ethical, legal, or regulatory compliance matters (healt
 | CIDR Whitelisting   | ✅     | IP-based access control                                                                                                                                                      |
 | Audit Logging       | ✅     | Audit trail for API-key, session, integration-instance, and infra admin operations (message sends and webhook deliveries are tracked in their own tables, not the audit log) |
 
+### Beacon additions (this fork)
+
+| Feature                   | Status | Description                                                                                                                                   |
+| ------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send + Phonebook          | ✅     | Fonnte-style sending: contact groups, spreadsheet import, WA-contact/group targets, poll templates, recurring schedules                       |
+| Autoreply + Chaining      | ✅     | Keyword autoreplies with Fonnte-style chaining to follow-up messages                                                                          |
+| Submission Forms          | ✅     | Form definitions whose answers trigger follow-up sends                                                                                        |
+| Follow Up                 | ✅     | Scheduled follow-up messages with run-now and cancellation                                                                                    |
+| Rotator                   | ✅     | Weighted sender pools that spread sends across sessions                                                                                       |
+| Flow                      | ✅     | Visual flow canvas with conditions and simulation                                                                                             |
+| AI Replies                | ✅     | Provider config, knowledge base, test panel, and usage logs for AI-assisted replies                                                           |
+| Onboarding Wizard         | ✅     | Guided first setup (connect session → email alerts → AI knowledge → test message) with friendly errors and guided empty states                |
+| Durable Send Queue        | ✅     | Sends survive restarts and resume, with observability stats and persisted failure alerts                                                      |
+| Beacon Email Alerts       | ✅     | Beacon-branded SMTP notification email (simple Gmail/Outlook/Yahoo presets, hosted logo URL, disconnect + send failure-rate alerts)           |
+| Dashboard Menu Visibility | ✅     | Admins choose which sidebar menus are shown (Settings → Email → Dashboard menus; `GET`/`PUT /settings/ui`, `UI_ENABLED_MODULES` env override) |
+| Message History           | ✅     | Live-updating send/receive history with delivery tracking                                                                                     |
+| Invoices & Packages       | ✅     | Billing packages and invoice management                                                                                                       |
+
 ### Infrastructure
 
 | Feature          | Status | Description                              |
@@ -147,7 +171,7 @@ For any deployment where ethical, legal, or regulatory compliance matters (healt
 
 ```bash
 # Clone and start
-git clone https://github.com/rmyndharis/OpenWA.git
+git clone https://github.com/210102001-rgb/OpenWA.git
 cd OpenWA
 docker compose -f docker-compose.dev.yml up -d
 
@@ -172,7 +196,7 @@ docker compose -f docker-compose.dev.yml up -d
 
 ```bash
 # Clone repository
-git clone https://github.com/rmyndharis/OpenWA.git
+git clone https://github.com/210102001-rgb/OpenWA.git
 cd OpenWA
 
 # Install the locked dependencies (includes dashboard)
@@ -444,18 +468,21 @@ Please read our [Development Guidelines](./docs/08-development-guidelines.md) fo
 
 This project is licensed under the **MIT License** – free for personal and commercial use.
 
+Beacon is a fork of [OpenWA](https://github.com/rmyndharis/OpenWA); the upstream copyright and license
+notices are preserved in [LICENSE](./LICENSE) and throughout the source tree.
+
 See [LICENSE](./LICENSE) for details.
 
 ---
 
 <div align="center">
 
-**OpenWA** – Free, Open Source WhatsApp API Gateway
+**Beacon** – Free, Open Source WhatsApp API Gateway
 
-[📖 Documentation](./docs/README.md) · [🔌 API Docs](http://localhost:2785/api/docs) · [🐛 Report Bug](https://github.com/rmyndharis/OpenWA/issues) · [💡 Request Feature](https://github.com/rmyndharis/OpenWA/issues)
+[📖 Documentation](./docs/README.md) · [🔌 API Docs](http://localhost:2785/api/docs) · [🐛 Report Bug](https://github.com/210102001-rgb/OpenWA/issues) · [💡 Request Feature](https://github.com/210102001-rgb/OpenWA/issues)
 
 <br/>
 
-<sub>Made with ❤️ by <a href="https://github.com/rmyndharis">Yudhi Armyndharis</a> and the OpenWA Community</sub>
+<sub>Beacon builds on OpenWA, made with ❤️ by <a href="https://github.com/rmyndharis">Yudhi Armyndharis</a> and the OpenWA Community</sub>
 
 </div>

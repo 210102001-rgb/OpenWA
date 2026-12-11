@@ -2,9 +2,16 @@
   <img src="logo/openwa_logo.webp" alt="OpenWA Logo" width="200"/>
 </p>
 
-<h1 align="center">OpenWA Documentation</h1>
+<h1 align="center">Beacon Documentation</h1>
 <p align="center">
   <strong>Open Source WhatsApp API Gateway</strong>
+</p>
+<p align="center">
+  Beacon is the Goffi Beacon edition of <a href="https://github.com/rmyndharis/OpenWA">OpenWA</a>.
+  These documents describe the shared gateway core; Beacon-only additions (Fonnte-style Send/Phonebook,
+  Autoreply, Submission, Follow Up, Rotator, Flow, AI replies, onboarding wizard, Beacon email alerts,
+  and dashboard menu visibility) are summarized in the <a href="../README.md#-features">README feature list</a>
+  and specified by the committed <code>openapi.json</code>.
 </p>
 
 <p align="center">

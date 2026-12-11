@@ -2394,6 +2394,16 @@
       "saved": "Email settings saved",
       "actionFailed": "Action failed: {{message}}",
       "actionFailedTitle": "Action failed"
+    },
+    "modules": {
+      "title": "Dashboard menus",
+      "hint": "Choose which menus appear in the sidebar. Hidden menus disappear for everyone and their pages redirect to the dashboard home. Sessions and Email Settings stay reachable by direct link so sending and these settings never get locked away.",
+      "alwaysShown": "Always shown",
+      "save": "Save menus",
+      "showAll": "Show all menus",
+      "saved": "Dashboard menus saved",
+      "envOverrideNote": "The UI_ENABLED_MODULES environment variable currently decides the visible menus; saves are stored but take effect only after it is removed.",
+      "loadError": "Could not load the menu settings. All menus stay visible until this loads."
     }
   },
   "onboarding": {

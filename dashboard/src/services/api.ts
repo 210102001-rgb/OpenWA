@@ -1656,6 +1656,26 @@ export const emailSettingsApi = {
 };
 
 // =============================================================================
+// UI Settings API (dashboard module visibility; read for every role, admin write)
+// =============================================================================
+
+/** GET /settings/ui shape: `enabledModules: null` = every menu enabled.
+ * `envOverride` marks a UI_ENABLED_MODULES pin shadowing the stored list. */
+export interface UiSettings {
+  enabledModules: string[] | null;
+  envOverride: boolean;
+}
+
+export const uiSettingsApi = {
+  get: () => request<UiSettings>('/settings/ui'),
+  update: (enabledModules: string[] | null) =>
+    request<UiSettings>('/settings/ui', {
+      method: 'PUT',
+      body: JSON.stringify({ enabledModules }),
+    }),
+};
+
+// =============================================================================
 // Phonebook API (mirrors src/modules/phonebook — Fonnte Phonebook)
 // =============================================================================
 
